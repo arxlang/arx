@@ -284,9 +284,9 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
         rhs_storage = numeric_operand_storage(rhs_type)
         numeric = is_numeric_type(lhs_storage) and is_numeric_type(rhs_storage)
         boolean_pair = is_boolean_type(lhs_type) and is_boolean_type(rhs_type)
-        pointer_pair = isinstance(
-            lhs_type, astx.PointerType
-        ) and same_type(lhs_type, rhs_type)
+        pointer_pair = isinstance(lhs_type, astx.PointerType) and same_type(
+            lhs_type, rhs_type
+        )
         equality_pair = operator in {"==", "!="} and (
             (is_string_type(lhs_storage) and is_string_type(rhs_storage))
             or (

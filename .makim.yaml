@@ -32,7 +32,7 @@ groups:
         help: run all lint and pre-commit checks
         run: |
           pre-commit install
-          pre-commit run --all-files --show-diff-on-failure
+          pre-commit run --all-files
 
       typecheck:
         help: run type checks for every package
