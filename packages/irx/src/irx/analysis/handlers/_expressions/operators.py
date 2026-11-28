@@ -282,9 +282,7 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
         """
         lhs_storage = numeric_operand_storage(lhs_type)
         rhs_storage = numeric_operand_storage(rhs_type)
-        numeric_pair = is_numeric_type(lhs_storage) and is_numeric_type(
-            rhs_storage
-        )
+        numeric = is_numeric_type(lhs_storage) and is_numeric_type(rhs_storage)
         boolean_pair = is_boolean_type(lhs_type) and is_boolean_type(rhs_type)
         pointer_pair = isinstance(
             lhs_type, astx.PointerType
@@ -296,7 +294,7 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
                 and same_type(lhs_type, rhs_type)
             )
         )
-        if not (numeric_pair or boolean_pair or pointer_pair or equality_pair):
+        if not (numeric or boolean_pair or pointer_pair or equality_pair):
             self.context.diagnostics.add(
                 f"comparison '{operator}' does not support operands "
                 f"of type {display_type_name(lhs_type)} and "
@@ -306,10 +304,7 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
                 code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
             )
             return False
-        if (
-            numeric_pair
-            and common_numeric_type(lhs_storage, rhs_storage) is None
-        ):
+        if numeric and common_numeric_type(lhs_storage, rhs_storage) is None:
             self.context.diagnostics.add(
                 "numeric operands have no lossless common type; use an "
                 "explicit cast",
@@ -345,9 +340,8 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
 
         first = node.comparators[0]
         source_literal = (astx.LiteralInteger, astx.LiteralFloat)
-        first_visited = isinstance(
-            node.left, source_literal
-        ) and not isinstance(first, source_literal)
+        left_literal = isinstance(node.left, source_literal)
+        first_visited = left_literal and not isinstance(first, source_literal)
         if first_visited:
             self.visit(first)
             contextualize_literal(node.left, self._expr_type(first))

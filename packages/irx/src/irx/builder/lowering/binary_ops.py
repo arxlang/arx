@@ -38,8 +38,8 @@ from irx.analysis.arrow_conversion import ARROW_RESOURCES
 from irx.analysis.resolved_nodes import (
     ImplicitConversion,
     OwnershipTransferKind,
-    ResourceKind,
     ResolvedOperator,
+    ResourceKind,
     SemanticInfo,
 )
 from irx.analysis.types import CLASS_RESOURCES
