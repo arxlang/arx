@@ -141,7 +141,7 @@ fn test_comparison_chain_evaluation() -> none:
   assert not 3 < ++checks < ++checks
   assert checks == 2
   assert 0 < ++checks < ++checks <= 4
-  assert checks == 4
+  assert checks == 4 and 1 < checks < 10
   assert not true == false == false
   assert (true == false) == false
   assert false < true >= false

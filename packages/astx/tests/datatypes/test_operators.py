@@ -8,6 +8,7 @@ from astx.base import ASTKind
 from astx.data import Variable
 from astx.literals.numeric import LiteralInt32
 from astx.operators import CompareOp, WalrusOp
+from astx.types.boolean import Boolean
 from astx.types.operators import BinaryOp, UnaryOp
 
 EXPECTED_COMPARATORS_LENGTH = 2
@@ -88,6 +89,7 @@ def test_compare_op_init() -> None:
     """
     compare = CompareOp(left=lit_1, ops=["=="], comparators=[lit_2])
     assert compare.kind == ASTKind.CompareOpKind
+    assert isinstance(compare.type_, Boolean)
     assert compare.ops == ["=="]
     assert compare.left == lit_1
     assert compare.comparators == [lit_2]

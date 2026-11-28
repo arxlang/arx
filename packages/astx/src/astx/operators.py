@@ -25,6 +25,7 @@ from astx.base import (
 )
 from astx.data import Identifier, Variable
 from astx.tools.typing import typechecked
+from astx.types.boolean import Boolean
 
 
 @public
@@ -350,6 +351,7 @@ class CompareOp(DataType):
                 raise ValueError(f"Invalid comparison operator: {op}")
         self.left = left
         self.kind = ASTKind.CompareOpKind
+        self.type_ = Boolean()
 
     def __str__(self) -> str:
         """
