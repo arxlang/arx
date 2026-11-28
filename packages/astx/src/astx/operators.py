@@ -306,6 +306,7 @@ class CompareOp(DataType):
       operator_locations: Source locations of the comparison operators.
       left: Left operand.
       kind: Kind of value or operation.
+      type_: Boolean result type of the chain.
     """
 
     ops: list[OpCodeCompare]
@@ -313,6 +314,7 @@ class CompareOp(DataType):
     operator_locations: list[SourceLocation]
     left: DataType
     kind: ASTKind
+    type_: Boolean
 
     def __init__(
         self,
