@@ -1894,13 +1894,7 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
             return value
         if is_float_type(source_type):
             zero = ir.Constant(value.type, 0.0)
-            return self._emit_numeric_compare(
-                "!=",
-                value,
-                zero,
-                unsigned=False,
-                name=name,
-            )
+            return self._llvm.ir_builder.fcmp_ordered("!=", value, zero, name)
         if is_integer_type(source_type):
             zero = ir.Constant(value.type, 0)
             return self._emit_numeric_compare(
@@ -1933,6 +1927,10 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
           shared signedness policy.'
         """
         if is_fp_type(lhs.type):
+            if op_code == "!=":
+                return self._llvm.ir_builder.fcmp_unordered(
+                    op_code, lhs, rhs, name
+                )
             return self._llvm.ir_builder.fcmp_ordered(op_code, lhs, rhs, name)
         if unsigned:
             return self._llvm.ir_builder.icmp_unsigned(
