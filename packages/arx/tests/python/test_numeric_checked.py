@@ -488,6 +488,13 @@ assert fraction32 % 2.0 == -1.5
 assert fraction64 % -2.0 == 1.5
 nan_remainder: f64 = fraction64 % 0.0
 assert not nan_remainder == nan_remainder
+assert nan_remainder != nan_remainder
+assert fraction64 != nan_remainder != fraction64
+assert not cast(nan_remainder, bool)
+nan_remainder32: f32 = fraction32 % 0.0
+assert not nan_remainder32 == nan_remainder32
+assert nan_remainder32 != nan_remainder32
+assert fraction32 != nan_remainder32 != fraction32
 negzero_remainder: f64 = -4.0 % 2.0
 assert (1.0 / negzero_remainder) < 0.0
 assert not dividend == divisor and true

@@ -750,6 +750,8 @@ Boolean behavior is part of the stable semantic boundary:
 - scalar comparisons return `Boolean`
 - numeric scalars and numeric unions support all six comparisons when their
   operands share a lossless numeric type
+- floating-point `!=` returns true if either operand is NaN. The other
+  comparisons return false when either operand is NaN.
 - strings and characters support content equality with `==` and `!=`
 - same-type native pointers compare addresses, and same-type opaque handles and
   class references support identity equality with `==` and `!=`
@@ -1025,7 +1027,8 @@ Explicit `Cast(...)` expressions allow the full scalar conversions:
 
 - numeric-to-numeric casts
 - boolean-to-numeric casts using `0` and `1`
-- numeric-to-boolean casts using `!= 0` or `!= 0.0`
+- numeric-to-boolean casts return true for nonzero values and false for zero or
+  NaN
 - string-to-string casts
 - numeric/boolean-to-string casts through runtime formatting
 

@@ -1401,6 +1401,30 @@ def test_numeric_operand_plans_translate_mixed_widths() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    "arx_type,llvm_type", [("f32", "float"), ("f64", "double")]
+)
+def test_float_inequality_uses_unordered_comparison(
+    arx_type: str, llvm_type: str
+) -> None:
+    """
+    title: Emit unordered inequality for standalone and chained comparisons.
+    parameters:
+      arx_type: Floating-point operand type in Arx.
+      llvm_type: LLVM spelling of the operand type.
+    """
+    ArxIO.string_to_buffer(
+        "```\ntitle: Floating-point inequality\n```\n"
+        f"fn differs(a: {arx_type}, b: {arx_type}, c: {arx_type}) -> bool:\n"
+        "  return a != b and a != b != c\n"
+        "fn main() -> i32:\n"
+        "  return 0\n"
+    )
+    text = ArxBuilder().translate(Parser().parse(Lexer().lex()))
+    llvm.parse_assembly(text).verify()
+    assert text.count(f"fcmp une {llvm_type} ") == 3
+
+
 @pytest.mark.parametrize("generic", [False, True])
 def test_contextual_float_arithmetic_translates_resolved_widths(
     generic: bool,
