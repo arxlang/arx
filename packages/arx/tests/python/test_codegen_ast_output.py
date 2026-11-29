@@ -2481,6 +2481,61 @@ def test_class_copy_diagnostics(member: str, code: str, message: str) -> None:
         ArxBuilder().translate(Parser().parse(Lexer().lex()))
 
 
+@pytest.mark.parametrize(
+    ("member", "body", "message"),
+    [
+        ("__next__: i32 = 0", "", "reserved for a method"),
+        (
+            "fn __iter__(self) -> i32:\n  return 0",
+            "",
+            "returning an iterator class",
+        ),
+        (
+            "fn __next__(self, offset: i32 = 0) -> i32:\n  return offset",
+            "",
+            "must be a public instance method with only self",
+        ),
+        (
+            "fn __iter__(self) -> Box:\n  return self",
+            "iter(Box())",
+            "must return an iterator",
+        ),
+    ],
+)
+def test_class_iteration_diagnostics(
+    member: str, body: str, message: str
+) -> None:
+    """
+    title: Report invalid iteration hooks before emitting LLVM.
+    parameters:
+      member: Declared field or hook.
+      body: Optional use of the protocol.
+      message: Expected semantic diagnostic.
+    """
+    ArxIO.string_to_buffer(
+        "class Box:\n"
+        + indent(member, "  ")
+        + "\nfn main() -> i32:\n"
+        + indent(body, "  ")
+        + "\n  return 0\n"
+    )
+    with pytest.raises(SemanticError, match=message):
+        ArxBuilder().translate(Parser().parse(Lexer().lex()))
+
+
+def test_iterator_constraint_uses_exact_item_type() -> None:
+    """
+    title: Reject an iterable with a different item type at the call site.
+    """
+    ArxIO.string_to_buffer(
+        "@<I: iterable[i64]>\n"
+        "fn consume(values: I) -> i32:\n  return 0\n"
+        "fn main() -> i32:\n  return consume(range(3))\n"
+    )
+    with pytest.raises(SemanticError, match=r"iterable\[Int64\]"):
+        ArxBuilder().translate(Parser().parse(Lexer().lex()))
+
+
 def test_class_copy_uses_a_class_call_without_list_runtime() -> None:
     """
     title: Verify class-only copying emits a checked method call.
@@ -3297,6 +3352,42 @@ def test_imported_template_can_call_its_private_module_helper(
     )
     source = (
         "import visible from library\nfn main() -> i32:\n  return visible(0)\n"
+    )
+    entry = tmp_path / "main.x"
+    entry.write_text(source, encoding="utf-8")
+    ArxIO.string_to_buffer(source)
+    root = ParsedModule("main", Parser().parse(Lexer().lex()), str(entry))
+    text = ArxBuilder().translate_modules(
+        root, FileImportResolver((str(entry),))
+    )
+    llvm.parse_assembly(text).verify()
+
+
+def test_imported_iterable_template_specializes_in_owner(
+    tmp_path: Path,
+) -> None:
+    """
+    title: A new specialization can see globals in its defining module.
+    parameters:
+      tmp_path: Temporary directory for imports and entry point.
+    """
+    (tmp_path / "library.x").write_text(
+        "```\ntitle: Iterable template with a private helper\n```\n"
+        "offset: i32 = 2\n"
+        "fn start() -> private :: i32:\n  return offset\n"
+        "@<I: iterable[i32]>\n"
+        "fn visible(values: I) -> i32:\n"
+        "  total: i32 = start() + offset\n"
+        "  for item in values:\n"
+        "    total += item\n"
+        "  return total\n",
+        encoding="utf-8",
+    )
+    source = (
+        "import visible from library\n"
+        "fn main() -> i32:\n"
+        "  offset: f64 = 1.0\n"
+        "  return visible(range(3)) - 7\n"
     )
     entry = tmp_path / "main.x"
     entry.write_text(source, encoding="utf-8")

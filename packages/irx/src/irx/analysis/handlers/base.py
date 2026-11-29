@@ -1544,6 +1544,22 @@ class SemanticAnalyzerCore(BaseVisitor):
             is_sequence_element,
         )
 
+        if isinstance(type_, astx.IterationConstraint):
+            if storage_required:
+                self.context.diagnostics.add(
+                    "iteration constraints are supported only as template "
+                    "bounds",
+                    node=node,
+                    code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+                )
+            self._resolve_declared_type(
+                type_.element_type,
+                node=node,
+                unknown_message=unknown_message,
+            )
+            self._set_type(type_, type_)
+            return type_
+
         if contains_inferred_type(type_):
             self.context.diagnostics.add(
                 "InferredType is only valid on initialized variable "
@@ -1983,6 +1999,11 @@ class SemanticAnalyzerCore(BaseVisitor):
         setattr(self, "_current_ast_module", module)
         try:
             with self.context.scope("module"):
+                module_scope = self.context.scopes.current
+                assert module_scope is not None
+                self.context.module_scopes[self._current_module_key()] = (
+                    module_scope
+                )
                 if not predeclared:
                     self._predeclare_module_members(module)
                     prepare_templates = getattr(

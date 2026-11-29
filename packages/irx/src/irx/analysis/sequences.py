@@ -213,7 +213,9 @@ def resolve_materialization(
         contextualize_literal(source, astx.ListType([astx.UInt8()]))
     analyzer.visit(source)
     source_type = analyzer._expr_type(source)
-    iteration = resolve_iteration_capability(source, source_type)
+    iteration = resolve_iteration_capability(
+        source, source_type, analyzer=analyzer
+    )
     element = None if iteration is None else iteration.element_type
     if (
         iteration is None
@@ -234,7 +236,8 @@ def resolve_materialization(
         )
         return
     limit = node.keywords[0].value if node.keywords else None
-    if limit is None and iteration.kind is IterationKind.GENERATOR:
+    unsized = {IterationKind.GENERATOR, IterationKind.CUSTOM}
+    if limit is None and iteration.kind in unsized:
         analyzer.context.diagnostics.add(
             f"single-pass {node.fn} materialization requires max_items",
             node=node,
@@ -265,7 +268,7 @@ def resolve_materialization(
                 node=limit,
                 code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
             )
-    if iteration.kind not in {IterationKind.GENERATOR, IterationKind.RANGE}:
+    if iteration.kind not in {*unsized, IterationKind.RANGE}:
         adapter = resolve_sequence_access(source_type, source)
         if adapter is None:
             analyzer.context.diagnostics.add(

@@ -11,7 +11,11 @@ from typing import Iterable, cast
 
 import astx
 
-from irx.analysis.handlers.base import SemanticVisitorMixinBase
+from irx.analysis.handlers.base import (
+    SemanticAnalyzerCore,
+    SemanticVisitorMixinBase,
+)
+from irx.analysis.iterables import satisfies_iteration_constraint
 from irx.analysis.module_symbols import specialized_function_basename
 from irx.analysis.resolved_nodes import (
     SemanticFunction,
@@ -157,9 +161,14 @@ class TemplateSupportVisitorMixin(SemanticVisitorMixinBase):
         returns: The finite admissible type domain for one template param.
         """
         bound = param.bound
-        if isinstance(bound, astx.UnionType):
-            return tuple(clone_type(member) for member in bound.members)
-        return (clone_type(bound),)
+        members = (
+            bound.members if isinstance(bound, astx.UnionType) else (bound,)
+        )
+        return tuple(
+            clone_type(member)
+            for member in members
+            if not isinstance(member, astx.IterationConstraint)
+        )
 
     def _type_within_template_bound(
         self,
@@ -177,6 +186,10 @@ class TemplateSupportVisitorMixin(SemanticVisitorMixinBase):
             return any(
                 self._type_within_template_bound(type_, member)
                 for member in bound.members
+            )
+        if isinstance(bound, astx.IterationConstraint):
+            return satisfies_iteration_constraint(
+                cast(SemanticAnalyzerCore, self), type_, bound
             )
         return same_type(type_, bound)
 

@@ -102,7 +102,7 @@ def lower_materialization(
     builder.branch(condition)
     builder.position_at_end(condition)
     index = builder.load(index_slot)
-    builder.cbranch(cursor.advance(), body, done)
+    cursor.advance_to(body, done)
     builder.position_at_end(body)
     visitor._guard_runtime_condition(
         node,

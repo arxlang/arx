@@ -672,6 +672,20 @@ Void and non-void usage is explicit:
 - void calls may not be used as expression values
 - non-void calls may be used as expressions or discarded as statements
 
+## Class Iteration Contract
+
+Semantic analysis binds the public instance hooks using the same method
+resolution as explicit calls. `ResolvedIteration` records the owning cursor
+declaration, checked advancement call, exact item type, and nominal builtin
+`StopIteration` descriptor. A structural iteration template bound specializes on
+the concrete type and introduces no new runtime representation.
+
+The class cursor acquires and owns a strong reference before advancement. Only a
+failed advancement matching `StopIteration` enters the exhausted edge. The item
+binding is initialized on the checked success edge and cleaned up before the
+next iteration or any transfer out of the body. List comprehensions and bounded
+numeric materialization use the same class cursor.
+
 ## Generator And Yield Contract
 
 IRx supports an initial typed generator contract for named functions:
@@ -699,10 +713,10 @@ The current LLVM lowering supports straight-line named generator bodies with
 top-level `YieldStmt` nodes. Yield suspension inside nested control flow is
 diagnosed before lowering until frame and cleanup suspension are extended.
 
-The shared cursor lowering currently serves range/generator loops and numeric
-list/bytes materialization, including indexed inputs. List/sequence loops retain
-their existing lowering paths, preserving borrowed-owner protection and
-string-element lifetimes. Loop-path consolidation is deferred; any future
+The shared cursor lowering serves range, generator, and class loops, plus
+numeric list/bytes materialization, including indexed inputs. List/sequence
+loops retain their existing lowering paths, preserving borrowed-owner protection
+and string-element lifetimes. Loop-path consolidation is deferred; any future
 unification must preserve these ownership contracts.
 
 IRx currently represents `RangeType` as an allocation-free immutable value with

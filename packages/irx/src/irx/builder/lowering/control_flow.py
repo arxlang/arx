@@ -1204,7 +1204,11 @@ class ControlFlowVisitorMixin(VisitorMixinBase):
         if iteration.kind in {IterationKind.LIST, IterationKind.SEQUENCE}:
             self._lower_list_for_in_loop(node, iteration)
             return
-        if iteration.kind in {IterationKind.RANGE, IterationKind.GENERATOR}:
+        if iteration.kind in {
+            IterationKind.RANGE,
+            IterationKind.GENERATOR,
+            IterationKind.CUSTOM,
+        }:
             lower_cursor_loop(cast(VisitorCore, self), node, iteration)
             return
         raise_lowering_error(

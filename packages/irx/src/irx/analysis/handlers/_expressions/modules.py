@@ -44,6 +44,7 @@ from irx.analysis.handlers.base import (
     SemanticAnalyzerCore,
     SemanticVisitorMixinBase,
 )
+from irx.analysis.iterables import resolve_iteration_builtin
 from irx.analysis.ownership import (
     list_resource_ownership,
     resource_ownership,
@@ -737,6 +738,22 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
         if info.materialization is not None:
             info.resource_ownership = None
         info.materialization = None
+        info.resolved_method_call = None
+        if (
+            node.fn in {"iter", "next"}
+            and self.bindings.resolve(node.fn) is None
+        ):
+            if self.context.scopes.resolve(node.fn) is not None:
+                self.context.diagnostics.add(
+                    f"name '{node.fn}' does not resolve to a function",
+                    node=node,
+                    code=DiagnosticCodes.SEMANTIC_UNRESOLVED_NAME,
+                )
+                return
+            info.resource_ownership = None
+            info.resolved_type = None
+            resolve_iteration_builtin(cast(SemanticAnalyzerCore, self), node)
+            return
         if (
             node.fn in {"list", "bytes"}
             and self.bindings.resolve(node.fn) is None

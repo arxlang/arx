@@ -202,6 +202,62 @@ dispatch. Values evaluate in source order, then omitted defaults in declaration
 order. See [Functions](functions.md#keyword-arguments). Direct lifecycle-hook
 calls remain forbidden.
 
+## Iteration Protocol
+
+An iterable class implements a public instance method `__iter__(self)` that
+returns a cursor class. The cursor implements `__next__(self) -> T`, where `T`
+is the concrete item type. An iterator that owns its current position usually
+returns `self` from its own `__iter__`. A reusable collection can return a fresh
+cursor on every call.
+
+````arx
+```
+title: Countdown iterator
+```
+class Countdown:
+  remaining: i32 = 3
+
+  fn __iter__(self) -> Countdown:
+    return self
+
+  fn __next__(self) -> i32:
+    if self.remaining == 0:
+      raise StopIteration()
+    self.remaining = self.remaining - 1
+    return self.remaining
+
+fn sum_countdown() -> i32:
+  total: i32 = 0
+  for value in Countdown():
+    total = total + value
+  return total
+````
+
+`for` acquires the cursor once. It stops when advancement raises the builtin
+`StopIteration` or a subclass. A yielded null is an item. Other exceptions from
+advancement, and exceptions from acquisition or the loop body, propagate. A loop
+releases its cursor on every exit. Breaking out of a loop leaves a cursor held
+by the caller at its current position.
+
+Use `iter(value)` and `next(cursor)` to call the corresponding hooks explicitly.
+`next` exposes `StopIteration` to the caller. Both methods take only `self`. To
+copy numeric items into a list, call `list(value, max_items=N)`.
+
+Use `iterable[T]` and `iterator[T]` as structural template bounds when a
+function accepts multiple concrete implementations. Item types match exactly.
+`iterable[T]` accepts class iterables and builtin values such as integer ranges
+and lists. `iterator[T]` also requires the value itself to implement
+advancement. Template calls specialize on the concrete type.
+
+```arx
+@<I: iterable[i32]>
+fn sum_items(values: I) -> i32:
+  total: i32 = 0
+  for value in values:
+    total = total + value
+  return total
+```
+
 ## Copying Instances
 
 Import `copy` from `stdlib.memory` to ask a class to duplicate itself. A copy

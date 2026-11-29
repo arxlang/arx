@@ -906,6 +906,67 @@ def test_nested_list_comprehension_builds_and_runs() -> None:
     )
 
 
+@pytest.mark.skipif(
+    not HAS_CLANG,
+    reason="clang is required for runtime tests",
+)
+def test_class_cursor_in_list_comprehension() -> None:
+    """
+    title: Advance nested class cursors for a direct ASTx comprehension.
+    """
+    cursor_type = astx.ClassType("Cursor")
+    acquire = astx.FunctionDef(
+        astx.FunctionPrototype("__iter__", astx.Arguments(), cursor_type),
+        _block_of(astx.FunctionReturn(astx.Identifier("self"))),
+    )
+    advance = astx.FunctionDef(
+        astx.FunctionPrototype("__next__", astx.Arguments(), astx.Int32()),
+        _block_of(
+            astx.IfStmt(
+                astx.FieldAccess(astx.Identifier("self"), "done"),
+                _block_of(
+                    astx.ThrowStmt(astx.ClassConstruct("StopIteration"))
+                ),
+            ),
+            astx.BinaryOp(
+                "=",
+                astx.FieldAccess(astx.Identifier("self"), "done"),
+                astx.LiteralBoolean(True),
+            ),
+            astx.FunctionReturn(astx.LiteralInt32(3)),
+        ),
+    )
+    cursor = astx.ClassDefStmt(
+        "Cursor",
+        methods=[acquire, advance],
+        attributes=[
+            astx.VariableDeclaration(
+                "done",
+                astx.Boolean(),
+                mutability=astx.MutabilityKind.mutable,
+                value=astx.LiteralBoolean(False),
+            ),
+        ],
+    )
+    expression = astx.ListComprehension(
+        astx.BinaryOp("+", astx.Identifier("x"), astx.Identifier("y")),
+        [
+            astx.ComprehensionClause(
+                astx.Identifier(name), astx.ClassConstruct("Cursor")
+            )
+            for name in ("x", "y")
+        ],
+    )
+    module = _main_module(
+        _mutable_decl("items", _list_i32_type(), expression),
+        astx.FunctionReturn(
+            astx.ListIndex(astx.Identifier("items"), astx.LiteralInt32(0))
+        ),
+    )
+    module.append(cursor)
+    assert_build_output(Builder(), module, "6")
+
+
 def test_set_comprehension_lowering_is_guarded() -> None:
     """
     title: Set comprehension lowering should report the runtime gap clearly.

@@ -25,6 +25,7 @@ from irx.builder.diagnostics import (
     require_lowered_value,
     require_semantic_metadata,
 )
+from irx.builder.lowering.cursors import LoweredCursor
 from irx.builder.protocols import VisitorMixinBase
 from irx.builder.runtime import safe_pop
 from irx.builder.state import CleanupAction
@@ -971,6 +972,58 @@ class ListVisitorMixin(VisitorMixinBase):
             element_type=element_type,
         )
 
+    @private
+    def lower_class_comprehension_clause(
+        self,
+        node: astx.ListComprehension,
+        clauses: list[astx.ComprehensionClause],
+        clause_index: int,
+        output_ptr: ir.Value,
+        element_type: astx.DataType,
+        iteration: ResolvedIteration,
+    ) -> None:
+        """
+        title: Use the shared cursor and release each item after its filters.
+        parameters:
+          node: List comprehension being lowered.
+          clauses: Clauses in source order.
+          clause_index: Current clause index.
+          output_ptr: List builder being populated.
+          element_type: Type of each output item.
+          iteration: Resolved class iteration plan.
+        """
+        visitor = cast(VisitorCore, self)
+        depth = len(visitor.cleanup_stack)
+        cursor = LoweredCursor(visitor, iteration)
+        item_depth = len(visitor.cleanup_stack)
+        builder = visitor._llvm.ir_builder
+        condition = builder.function.append_basic_block("class.comp.next")
+        body = builder.function.append_basic_block("class.comp.item")
+        advance = builder.function.append_basic_block("class.comp.advance")
+        done = builder.function.append_basic_block("class.comp.done")
+        builder.branch(condition)
+        builder.position_at_end(condition)
+        cursor.advance_to(body, done)
+        builder.position_at_end(body)
+        self._lower_list_comprehension_filters(
+            node=node,
+            clauses=clauses,
+            clause_index=clause_index,
+            condition_index=0,
+            advance_block=advance,
+            output_ptr=output_ptr,
+            element_type=element_type,
+        )
+        if not builder.block.is_terminated:
+            builder.branch(advance)
+        builder.position_at_end(advance)
+        visitor._emit_active_cleanups(item_depth)
+        del visitor.cleanup_stack[item_depth:]
+        builder.branch(condition)
+        builder.position_at_end(done)
+        visitor._emit_active_cleanups(depth)
+        del visitor.cleanup_stack[depth:]
+
     def _lower_list_comprehension_clause(
         self,
         *,
@@ -1006,6 +1059,16 @@ class ListVisitorMixin(VisitorMixinBase):
                 node=clause,
                 code=DiagnosticCodes.LOWERING_TYPE_MISMATCH,
             )
+        if iteration.kind is IterationKind.CUSTOM:
+            self.lower_class_comprehension_clause(
+                node,
+                clauses,
+                clause_index,
+                output_ptr,
+                element_type,
+                iteration,
+            )
+            return
         if iteration.kind is not IterationKind.LIST:
             raise_lowering_error(
                 "list comprehension lowering currently supports only list "

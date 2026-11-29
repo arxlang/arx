@@ -16,6 +16,7 @@ from astx.types.casting import (
 from astx.types.collections import (
     CollectionType,
     DictType,
+    IterationConstraint,
     ListType,
     RangeType,
     SequenceType,
@@ -103,6 +104,7 @@ __all__ = [
     "Int32",
     "Int64",
     "Integer",
+    "IterationConstraint",
     "ListType",
     "NandOp",
     "NoneType",
