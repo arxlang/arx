@@ -114,7 +114,6 @@ MAP_NAME_TO_KW_TOKEN = {
     "unary": TokenKind.unary_op,
     "var": TokenKind.kw_var,
     "const": TokenKind.kw_const,
-    "operator": TokenKind.operator,
     "then": TokenKind.kw_then,
 }
 
@@ -398,7 +397,6 @@ class Lexer:
         "const": TokenKind.kw_const,
         "binary": TokenKind.binary_op,
         "unary": TokenKind.unary_op,
-        "operator": TokenKind.operator,
     }
 
     def __init__(self) -> None:
