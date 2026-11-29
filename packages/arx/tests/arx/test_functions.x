@@ -98,6 +98,8 @@ fn test_name_first_binding_and_inference() -> none:
   values: const :: auto = [1, 2]
   values.append(box.read())
   assert values[2] == 3
+  operator: i32 = 42
+  assert operator == 42
   assert increment_local(value=2) == 3
   assert fixed_identity(values[2]) == 3
   assert fixed_identity<int64>(1) == 1

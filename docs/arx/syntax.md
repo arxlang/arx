@@ -61,9 +61,9 @@ case-sensitive.
 
 ## Reserved forms
 
-Lexical reservation does not promise parsing or lowering. In particular, `then`
-and operator declarations remain unavailable even though their spellings are
-recognized.
+Lexical reservation does not promise parsing or lowering. For example, `then` is
+reserved. The contextual spelling `operator` can be used as an ordinary
+identifier.
 
 ## Numeric literals
 
