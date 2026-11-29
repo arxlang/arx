@@ -1249,10 +1249,21 @@ class BinaryOpVisitorMixin(ClassVisitorMixin):
         parameters:
           node: Syntax node to process.
         """
-        llvm_lhs, llvm_rhs, _unsigned = self._load_binary_operands(
-            node,
-            unify_numeric=False,
+        semantic = cast(SemanticInfo | None, getattr(node, "semantic", None))
+        operation = (
+            semantic.resolved_operator if semantic is not None else None
         )
-        if self._try_set_binary_op(llvm_lhs, llvm_rhs, node.op_code):
+        scalar = (
+            operation is not None and operation.computation_type is not None
+        )
+        lhs, rhs, _unsigned = self._load_binary_operands(
+            node, unify_numeric=scalar
+        )
+        if scalar:
+            self.result_stack.append(self._llvm.ir_builder.xor(lhs, rhs))
             return
-        raise Exception(f"Binary op {node.op_code} not implemented yet.")
+        if not self._try_set_binary_op(lhs, rhs, node.op_code):
+            raise_lowering_internal_error(
+                "XOR requires a resolved integer computation or a set pair",
+                node=node,
+            )
