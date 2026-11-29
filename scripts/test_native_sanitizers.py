@@ -12,6 +12,7 @@ import argparse
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 
 from dataclasses import replace
@@ -81,9 +82,10 @@ def main() -> None:
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--no-leaks",
-        action="store_true",
-        help="disable LeakSanitizer only for restricted local sandboxes",
+        "--leaks",
+        action=argparse.BooleanOptionalAction,
+        default=sys.platform != "darwin",
+        help="enable LeakSanitizer (enabled by default outside macOS)",
     )
     args = parser.parse_args()
     cxx = shutil.which(os.environ.get("SANITIZER_CXX", "clang++"))
@@ -152,10 +154,9 @@ def main() -> None:
             ],
             check=True,
         )
-        detect_leaks = int(not args.no_leaks)
         env = dict(
             os.environ,
-            ASAN_OPTIONS=f"detect_leaks={detect_leaks}:halt_on_error=1",
+            ASAN_OPTIONS=f"detect_leaks={int(args.leaks)}:halt_on_error=1",
             UBSAN_OPTIONS="halt_on_error=1:print_stacktrace=1",
         )
         subprocess.run([str(executable)], cwd=work, env=env, check=True)
@@ -198,7 +199,7 @@ def main() -> None:
             cc,
             cxx,
         )
-    suffix = " (leak detection disabled)" if args.no_leaks else ""
+    suffix = "" if args.leaks else " (leak detection disabled)"
     print(f"Native ASan/UBSan smoke passed{suffix}")
 
 
