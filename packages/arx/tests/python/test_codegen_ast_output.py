@@ -997,6 +997,7 @@ def test_elif_condition_requires_boolean() -> None:
         ('5 == "hello"', "==", ("Int32", "String")),
         ("(1 < x) < 10", "<", ("Boolean", "Int32")),
         ('1 < x == "hello"', "==", ("Int32", "String")),
+        ("none < none", "<", ("NoneType", "NoneType")),
     ],
 )
 def test_invalid_comparison_reports_its_operator(
@@ -1028,6 +1029,91 @@ def test_invalid_comparison_reports_its_operator(
     location = diagnostic.resolved_source()
     assert location is not None
     assert (location.line, location.col) == (6, line.rindex(operator) + 1)
+
+
+@pytest.mark.parametrize(
+    "statement,message,anchor",
+    [
+        (
+            "print(noop())",
+            "PrintExpr cannot use the result of void call as a value",
+            "noop",
+        ),
+        (
+            "print(noop() == noop())",
+            "Operator '==' cannot use the result of void call as a value",
+            "noop",
+        ),
+        (
+            "x: (none | none) = none",
+            "Initializer for 'x' requires a non-void value",
+            "= none",
+        ),
+    ],
+)
+def test_invalid_none_uses_report_one_located_diagnostic(
+    statement: str, message: str, anchor: str
+) -> None:
+    """
+    title: Locate the first invalid operand or the initializer expression.
+    parameters:
+      statement: Invalid use of a void result or an untyped null literal.
+      message: Expected diagnostic message.
+      anchor: Source spelling identifying the start of the error.
+    """
+    line = f"  {statement}"
+    ArxIO.string_to_buffer(
+        "```\ntitle: Invalid none use\n```\n"
+        "fn noop() -> none:\n  return none\n"
+        "fn main() -> i32:\n"
+        f"{line}\n"
+        "  return 0\n"
+    )
+    with pytest.raises(SemanticError) as error:
+        ArxBuilder().translate(Parser().parse(Lexer().lex()))
+    (diagnostic,) = error.value.diagnostics.diagnostics
+    assert diagnostic.code == DiagnosticCodes.SEMANTIC_TYPE_MISMATCH
+    assert diagnostic.message == message
+    location = diagnostic.resolved_source()
+    assert location is not None
+    column = line.index(anchor) + 1
+    if anchor == "= none":
+        column += len("= ")
+    assert (location.line, location.col) == (7, column)
+
+
+@pytest.mark.parametrize(
+    "argument,anchor",
+    [("none", "(none"), ('"text"', "sqrt")],
+)
+def test_compute_shape_error_has_a_source_location(
+    argument: str, anchor: str
+) -> None:
+    """
+    title: Point compute shape errors to the operand or its located call.
+    parameters:
+      argument: Operand with an unsupported compute shape.
+      anchor: Source spelling identifying the start of the diagnostic.
+    """
+    line = f"  a: nullable[f64] = math.sqrt<nullable[f64]>({argument})"
+    ArxIO.string_to_buffer(
+        "```\ntitle: Invalid compute shape\n```\n"
+        "import math from stdlib\n"
+        "fn main() -> i32:\n"
+        f"{line}\n"
+        "  return 0\n"
+    )
+    with pytest.raises(SemanticError) as error:
+        ArxBuilder().translate(Parser().parse(Lexer().lex()))
+    (diagnostic,) = error.value.diagnostics.diagnostics
+    assert diagnostic.code == DiagnosticCodes.SEMANTIC_TYPE_MISMATCH
+    assert diagnostic.message.startswith("compute call requires")
+    location = diagnostic.resolved_source()
+    assert location is not None
+    column = line.index(anchor) + 1
+    if anchor == "(none":
+        column += 1
+    assert (location.line, location.col) == (6, column)
 
 
 def test_class_equality_compares_identity() -> None:

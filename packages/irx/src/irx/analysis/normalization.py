@@ -20,6 +20,7 @@ from irx.analysis.resolved_nodes import (
 from irx.analysis.types import (
     common_numeric_type,
     is_boolean_type,
+    is_none_type,
     is_numeric_type,
     is_string_type,
     is_unsigned_type,
@@ -136,5 +137,13 @@ def normalize_operator(
             op_code in {"==", "!="}
             and is_string_type(lhs_storage)
             and is_string_type(rhs_storage)
+        ),
+        constant_result=(
+            op_code == "=="
+            if op_code in {"==", "!="}
+            and is_boolean_type(result_type)
+            and is_none_type(lhs_type)
+            and is_none_type(rhs_type)
+            else None
         ),
     )

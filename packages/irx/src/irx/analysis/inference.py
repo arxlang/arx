@@ -80,7 +80,7 @@ def resolve_initializer_type(
         )
         return FailedInferenceType()
     if not analyzer._require_value_expression(
-        value, context=f"Initializer for '{node.name}'"
+        value, context=f"Initializer for '{node.name}'", fallback=node
     ):
         return FailedInferenceType() if inferred else None
     if inferred:

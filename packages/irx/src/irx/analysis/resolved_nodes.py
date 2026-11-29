@@ -1391,6 +1391,7 @@ class ResolvedOperator:
       lhs_conversion: Left operand conversion.
       rhs_conversion: Right operand conversion.
       string_comparison: Whether equality compares text contents.
+      constant_result: Known Boolean result for equality of null literals.
     """
 
     op_code: str
@@ -1403,6 +1404,7 @@ class ResolvedOperator:
     lhs_conversion: ImplicitConversion | None = None
     rhs_conversion: ImplicitConversion | None = None
     string_comparison: bool = False
+    constant_result: bool | None = None
 
 
 @public

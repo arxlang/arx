@@ -45,7 +45,7 @@ from irx.analysis.types import (
     same_type,
 )
 from irx.builtins.collections.column_types import column_arrow_type
-from irx.diagnostics import DiagnosticCodes
+from irx.diagnostics import DiagnosticCodes, get_node_source_location
 from irx.native import COMPUTE_CATALOG, ComputeKernel, validate_compute_kernel
 from irx.typecheck import copy_type, typechecked
 
@@ -350,6 +350,10 @@ class ComputeAnalysisVisitor(TableIOAnalysisVisitor):
                 "compute call requires a supported f64 scalar/Series shape "
                 "matching its declaration and explicit specialization",
                 node=argument,
+                source=(
+                    get_node_source_location(argument)
+                    or get_node_source_location(node)
+                ),
                 code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
             )
             return

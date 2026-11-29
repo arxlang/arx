@@ -474,7 +474,7 @@ class ExpressionParserMixin(ParserMixinBase):
         title: Parse the none expression.
         returns: Parsed the none expression.
         """
-        result = astx.LiteralNone()
+        result = astx.LiteralNone(loc=self.tokens.cur_tok.location)
         self.tokens.get_next_token()
         return result
 

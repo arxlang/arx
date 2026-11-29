@@ -69,7 +69,7 @@ from irx.analysis.types import (
     union_storage_type,
 )
 from irx.base.visitors.base import BaseVisitor
-from irx.diagnostics import DiagnosticCodes
+from irx.diagnostics import DiagnosticCodes, get_node_source_location
 from irx.typecheck import typechecked
 
 
@@ -712,12 +712,14 @@ class SemanticVisitorMixinTypingBase:
         node: astx.AST | None,
         *,
         context: str,
+        fallback: astx.AST | None = None,
     ) -> bool:
         """
         title: Require one expression context to receive a non-void value.
         parameters:
           node: Syntax node to process.
           context: Context for the operation.
+          fallback: Enclosing source node when the operand has no location.
         returns: 'Result of this operation: require one expression context
           to receive a non-void value.'
         """
@@ -1904,12 +1906,14 @@ class SemanticAnalyzerCore(BaseVisitor):
         node: astx.AST | None,
         *,
         context: str,
+        fallback: astx.AST | None = None,
     ) -> bool:
         """
         title: Require one expression context to receive a non-void value.
         parameters:
           node: Syntax node to process.
           context: Context for the operation.
+          fallback: Enclosing source node when the operand has no location.
         returns: 'Result of this operation: require one expression context
           to receive a non-void value.'
         """
@@ -1921,15 +1925,19 @@ class SemanticAnalyzerCore(BaseVisitor):
         if not isinstance(resolved_type, astx.NoneType):
             return True
         semantic = cast(SemanticInfo | None, getattr(node, "semantic", None))
-        if semantic is not None and semantic.resolved_call is not None:
-            self.context.diagnostics.add(
-                f"{context} cannot use the result of void call as a value",
-                node=node,
-            )
-            return False
+        reason = (
+            "cannot use the result of void call as a value"
+            if semantic is not None and semantic.resolved_call is not None
+            else "requires a non-void value"
+        )
         self.context.diagnostics.add(
-            f"{context} requires a non-void value",
+            f"{context} {reason}",
             node=node,
+            source=(
+                get_node_source_location(node)
+                or get_node_source_location(fallback)
+            ),
+            code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
         )
         return False
 
