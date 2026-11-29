@@ -2,6 +2,7 @@
 #include "irx_arrow_runtime.h"
 #include "irx_arrow_common.h"
 #include "irx_record_batch.h"
+#include <arrow/c/bridge.h>
 #include <cassert>
 #include <cmath>
 #include <cstdlib>
@@ -187,7 +188,43 @@ static void check_tensor_lifetimes() {
   }
 }
 
+static void check_record_batch_type_errors() {
+  ArrowSchema exported{};
+  auto unsupported = arrow::schema({
+      arrow::field("elapsed", arrow::duration(arrow::TimeUnit::MICRO))});
+  assert(arrow::ExportSchema(*unsupported, &exported).ok());
+  auto* schema = reinterpret_cast<IrxRbSchema*>(1);
+  assert(irx_rb_schema_import(&exported, &schema) == IRX_ERR_TYPE);
+  assert(schema == nullptr && exported.release == nullptr);
+
+  auto rich = arrow::schema({arrow::field("id", arrow::int32()),
+                            arrow::field("payload", arrow::binary())});
+  assert(arrow::ExportSchema(*rich, &exported).ok());
+  assert(irx_rb_schema_import(&exported, &schema) == IRX_OK);
+  assert(irx_type_primitive(IRX_COL_BINARY) == nullptr);
+  assert(irx_rb_schema_add_field(schema, "extra", IRX_COL_BINARY, 1) ==
+         IRX_ERR_TYPE);
+  assert(irx_rb_schema_num_fields(schema) == 2);
+  auto* builder = reinterpret_cast<IrxRbBuilder*>(1);
+  assert(irx_rb_builder_create(schema, &builder) == IRX_ERR_TYPE);
+  assert(builder == nullptr);
+  assert(std::strstr(irx_record_batch_errmsg(), "payload") != nullptr);
+  irx_rb_schema_release(schema);
+
+  builder = reinterpret_cast<IrxRbBuilder*>(1);
+  assert(irx_rb_builder_create(nullptr, &builder) == IRX_ERR_NULLPTR);
+  assert(builder == nullptr);
+  assert(irx_rb_schema_create(&schema) == IRX_OK);
+  assert(irx_rb_schema_add_field(schema, "id", IRX_COL_INT32, 0) == IRX_OK);
+  builder = reinterpret_cast<IrxRbBuilder*>(1);
+  fail_allocation = true;
+  assert(irx_rb_builder_create(schema, &builder) == IRX_ERR_ALLOC);
+  assert(!fail_allocation && builder == nullptr);
+  irx_rb_schema_release(schema);
+}
+
 int main() {
+  check_record_batch_type_errors();
   check_compute_abi();
   check_compute_promotion();
   check_tensor_lifetimes();

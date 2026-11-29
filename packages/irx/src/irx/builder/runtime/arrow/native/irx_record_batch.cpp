@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -79,11 +80,27 @@ static std::shared_ptr<arrow::DataType> arrow_type(IrxColumnType t) {
     case IRX_COL_TIME32_MS:    return arrow::time32(arrow::TimeUnit::MILLI);
     case IRX_COL_TIME64_US:    return arrow::time64(arrow::TimeUnit::MICRO);
     case IRX_COL_TIME64_NS:    return arrow::time64(arrow::TimeUnit::NANO);
+    // Rich types use the full schema or nested descriptors.
+    case IRX_COL_LIST:
+    case IRX_COL_STRUCT:
+    case IRX_COL_BINARY:
+    case IRX_COL_LARGE_BINARY:
+    case IRX_COL_FIXED_BINARY:
+    case IRX_COL_DECIMAL128:
+    case IRX_COL_DECIMAL256:
+    case IRX_COL_LARGE_LIST:
+    case IRX_COL_FIXED_LIST:
+    case IRX_COL_MAP:
+    case IRX_COL_DICTIONARY:
+    case IRX_COL_EXTENSION:
+    case IRX_COL_NULL:
+        break;
     }
     return nullptr;
 }
 
-static IrxColumnType col_type_from_arrow(const arrow::DataType &dt) {
+static std::optional<IrxColumnType>
+col_type_from_arrow(const arrow::DataType &dt) {
     switch (dt.id()) {
     case arrow::Type::BINARY: return IRX_COL_BINARY;
     case arrow::Type::LARGE_BINARY: return IRX_COL_LARGE_BINARY;
@@ -119,14 +136,14 @@ static IrxColumnType col_type_from_arrow(const arrow::DataType &dt) {
         case arrow::TimeUnit::MICRO:  return IRX_COL_TIMESTAMP_US;
         case arrow::TimeUnit::NANO:   return IRX_COL_TIMESTAMP_NS;
         }
-        return static_cast<IrxColumnType>(-1);
+        return std::nullopt;
     }
     case arrow::Type::TIME32: {
         const auto &tt = static_cast<const arrow::Time32Type &>(dt);
         switch (tt.unit()) {
         case arrow::TimeUnit::SECOND: return IRX_COL_TIME32_S;
         case arrow::TimeUnit::MILLI:  return IRX_COL_TIME32_MS;
-        default: return static_cast<IrxColumnType>(-1);
+        default: return std::nullopt;
         }
     }
     case arrow::Type::TIME64: {
@@ -134,10 +151,10 @@ static IrxColumnType col_type_from_arrow(const arrow::DataType &dt) {
         switch (tt.unit()) {
         case arrow::TimeUnit::MICRO: return IRX_COL_TIME64_US;
         case arrow::TimeUnit::NANO:  return IRX_COL_TIME64_NS;
-        default: return static_cast<IrxColumnType>(-1);
+        default: return std::nullopt;
         }
     }
-    default:                   return static_cast<IrxColumnType>(-1);
+    default:                   return std::nullopt;
     }
 }
 
@@ -184,7 +201,7 @@ void irx_type_release(IrxRbType *type) {
  * field (each with its `name`). The tree keeps nesting composable, so a
  * list-of-struct or struct-of-list slots in without a second representation. */
 struct ColDesc {
-    IrxColumnType            type{static_cast<IrxColumnType>(-1)};
+    IrxColumnType            type{};
     std::string              name;
     std::vector<ColDesc>     children;
 };
@@ -210,8 +227,8 @@ static bool build_desc(const arrow::DataType &dt, ColDesc &out) {
         return true;
     }
     auto ct = col_type_from_arrow(dt);
-    if (static_cast<int>(ct) < 0) return false;
-    out.type = ct;
+    if (!ct) return false;
+    out.type = *ct;
     for (const auto &field : dt.fields()) {
         out.children.emplace_back();
         out.children.back().name = field->name();
@@ -303,7 +320,7 @@ int irx_rb_schema_add_field(IrxRbSchema *s,
     GUARD(s); GUARD(name);
     auto dt = arrow_type(type);
     if (!dt)
-        return set_err("unknown IrxColumnType", IRX_ERR_TYPE);
+        return set_err("unsupported primitive column type", IRX_ERR_TYPE);
 
     auto field = arrow::field(name, dt, nullable != 0);
     auto new_schema = s->schema->AddField(s->schema->num_fields(), field);
@@ -378,39 +395,58 @@ make_builder(IrxColumnType t, arrow::MemoryPool *pool) {
     case IRX_COL_TIME64_NS:
         b = std::make_unique<arrow::Time64Builder>(arrow_type(t), pool);
         break;
+    // List and struct builders use the complete schema field.
+    case IRX_COL_LIST:
+    case IRX_COL_STRUCT:
+    // Imported column types without typed append support.
+    case IRX_COL_BINARY:
+    case IRX_COL_LARGE_BINARY:
+    case IRX_COL_FIXED_BINARY:
+    case IRX_COL_DECIMAL128:
+    case IRX_COL_DECIMAL256:
+    case IRX_COL_LARGE_LIST:
+    case IRX_COL_FIXED_LIST:
+    case IRX_COL_MAP:
+    case IRX_COL_DICTIONARY:
+    case IRX_COL_EXTENSION:
+    case IRX_COL_NULL:
+        break;
     }
     return b;
 }
 
 int irx_rb_builder_create(const IrxRbSchema *schema, IrxRbBuilder **out) {
-    GUARD(schema); GUARD(out);
-    auto *b = new IrxRbBuilder_();
-    b->schema_snapshot = *schema;
-    b->schema_ref = &b->schema_snapshot;
-    auto *pool = arrow::default_memory_pool();
-    for (int i = 0; i < (int)schema->col_types.size(); ++i) {
-        std::unique_ptr<arrow::ArrayBuilder> bldr;
-        if (schema->col_types[i] == IRX_COL_LIST ||
-            schema->col_types[i] == IRX_COL_STRUCT ||
-            schema->schema->field(i)->type()->id() == arrow::Type::TIMESTAMP) {
-            /* Preserve nested fields and timestamp timezone parameters. */
-            auto st = arrow::MakeBuilder(pool, schema->schema->field(i)->type(),
-                                         &bldr);
-            if (!st.ok()) {
-                delete b;
-                return set_err(st);
+    GUARD(out);
+    *out = nullptr;
+    GUARD(schema);
+    try {
+        auto b = std::make_unique<IrxRbBuilder_>();
+        b->schema_snapshot = *schema;
+        b->schema_ref = &b->schema_snapshot;
+        auto *pool = arrow::default_memory_pool();
+        for (int i = 0; i < (int)schema->col_types.size(); ++i) {
+            auto kind = schema->col_types[i];
+            const auto &field = schema->schema->field(i);
+            std::unique_ptr<arrow::ArrayBuilder> bldr;
+            if (kind == IRX_COL_LIST || kind == IRX_COL_STRUCT ||
+                field->type()->id() == arrow::Type::TIMESTAMP) {
+                // Preserve nested fields and timestamp timezone parameters.
+                auto st = arrow::MakeBuilder(pool, field->type(), &bldr);
+                if (!st.ok()) return set_err(st);
+            } else {
+                bldr = make_builder(kind, pool);
             }
-        } else {
-            bldr = make_builder(schema->col_types[i], pool);
+            if (!bldr)
+                return set_err("unsupported RecordBatch builder column '" +
+                               field->name() + "': " + field->type()->ToString(),
+                               IRX_ERR_TYPE);
+            b->builders.push_back(std::move(bldr));
         }
-        if (!bldr) {
-            delete b;
-            return set_err("failed to create column builder", IRX_ERR_ARROW);
-        }
-        b->builders.push_back(std::move(bldr));
+        *out = b.release();
+        return IRX_OK;
+    } catch (const std::exception &error) {
+        return set_err(error.what(), irx::native_exception_status(error));
     }
-    *out = b;
-    return IRX_OK;
 }
 
 /* Append helpers are written out longhand: Arrow builder class names
@@ -1647,8 +1683,8 @@ arrow::Status csv_schema(const arrow::Schema &schema) {
         if (name.empty() || name.find('\0') != std::string::npos ||
             !arrow::util::ValidateUTF8(name) || !names.insert(name).second)
             return arrow::Status::Invalid("CSV requires unique nonempty UTF-8 column names: '", name, "'");
-        if (col_type_from_arrow(*field->type()) < IRX_COL_INT8 ||
-            col_type_from_arrow(*field->type()) > IRX_COL_TIME64_NS)
+        auto kind = col_type_from_arrow(*field->type());
+        if (!kind || *kind > IRX_COL_TIME64_NS)
             return arrow::Status::TypeError("Unsupported CSV column '", name, "' (",
                 field->type()->ToString(), "); use an explicit supported schema");
     }
