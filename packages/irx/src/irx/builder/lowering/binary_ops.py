@@ -403,6 +403,7 @@ class BinaryOpVisitorMixin(ClassVisitorMixin):
             )
 
         self._llvm.ir_builder.position_at_start(rhs_block)
+        rhs_cleanup_depth = len(self.cleanup_stack)
         self.visit(node.rhs)
         llvm_rhs = safe_pop(self.result_stack)
         if (
@@ -414,6 +415,9 @@ class BinaryOpVisitorMixin(ClassVisitorMixin):
                 "logical operator rhs must lower to Boolean i1",
                 node=node.rhs,
             )
+        # The other path reaches the merge without acquiring these values.
+        if len(self.cleanup_stack) > rhs_cleanup_depth:
+            self._emit_temporary_cleanups(rhs_cleanup_depth)
         rhs_end_block = self._llvm.ir_builder.block
         if rhs_end_block.is_terminated:
             raise_lowering_internal_error(

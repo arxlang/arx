@@ -915,6 +915,20 @@ def test_compound_semantic_restrictions(body: str, message: str) -> None:
         ArxBuilder().translate(Parser().parse(Lexer().lex()))
 
 
+def test_short_circuit_string_temporaries_verify() -> None:
+    """
+    title: Verify cleanup of owned text from nested short-circuit operands.
+    """
+    ArxIO.string_to_buffer(
+        "```\ntitle: Guarded text comparisons\n```\n"
+        "fn matches(text: str, target: str) -> bool:\n"
+        "  return len(text) > 0 and "
+        "(text[0] == target or text[1:] == target)\n"
+    )
+    text = ArxBuilder().translate(Parser().parse(Lexer().lex()))
+    llvm.parse_assembly(text).verify()
+
+
 def test_scalar_remainder_and_word_not_translate() -> None:
     """
     title: Surface operators reach checked remainder and Boolean LLVM plans.
