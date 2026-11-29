@@ -73,6 +73,24 @@ def _make_binop_visitor(
             if node.name in mapping:
                 builder.result_stack.append(mapping[node.name])
                 return
+        if isinstance(node, astx.BinaryOp):
+            # Lowering can read the operator plan before loading operands.
+            unsigned = getattr(node, "unsigned", False)
+            type_ = astx.UInt32() if unsigned else astx.Int32()
+            flags = normalize_flags(node, lhs_type=type_, rhs_type=type_)
+            info = SemanticInfo(
+                resolved_type=type_,
+                semantic_flags=flags,
+                resolved_operator=normalize_operator(
+                    node.op_code,
+                    result_type=type_,
+                    lhs_type=type_,
+                    rhs_type=type_,
+                    flags=flags,
+                    mode=astx.NumericMode.WRAPPING,
+                ),
+            )
+            setattr(node, "semantic", info)
         return original_visit(node, *args, **kwargs)
 
     builder.visit = mock_visit  # type: ignore[method-assign]
@@ -94,21 +112,6 @@ def _make_binop_visitor(
             lhs, rhs = builder._unify_numeric_operands(
                 lhs, rhs, unsigned=unsigned
             )
-        type_ = astx.UInt32() if unsigned else astx.Int32()
-        node.semantic = SemanticInfo(
-            resolved_type=type_,
-            semantic_flags=normalize_flags(
-                node, lhs_type=type_, rhs_type=type_
-            ),
-            resolved_operator=normalize_operator(
-                node.op_code,
-                result_type=type_,
-                lhs_type=type_,
-                rhs_type=type_,
-                flags=normalize_flags(node, lhs_type=type_, rhs_type=type_),
-                mode=astx.NumericMode.WRAPPING,
-            ),
-        )
         return lhs, rhs, unsigned
 
     # These are raw LLVM emission tests, not a source-language typing path.
