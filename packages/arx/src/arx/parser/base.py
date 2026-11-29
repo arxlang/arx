@@ -416,6 +416,7 @@ class ParserMixinBase:
           allow_field_compound: Whether to allow field addition in a statement.
         returns: Parsed one expression.
         """
+        del allow_field_compound
         raise NotImplementedError
 
     def parse_block(
