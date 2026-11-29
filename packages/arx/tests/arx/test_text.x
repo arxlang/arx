@@ -84,6 +84,17 @@ fn test_text_parsing() -> none:
   fields = []
   assert saved == "a"
 
+fn test_guarded_text_comparisons() -> none:
+  ```
+  title: Guard owned text indexing on both short-circuit paths
+  ```
+  word: str = ""
+  assert not (len(word) > 0 and word[0] == "x")
+  assert len(word) == 0 or word[0] == "x"
+  word = "x"
+  assert len(word) > 0 and word[0] == "x"
+  assert len(word) == 0 or word[0] == "x"
+
 fn test_text_argument_order() -> none:
   ```
   title: Preserve receiver storage and evaluate named arguments in source order
