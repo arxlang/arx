@@ -1083,6 +1083,78 @@ def test_invalid_none_uses_report_one_located_diagnostic(
 
 
 @pytest.mark.parametrize(
+    ("annotation", "alias"),
+    [
+        ("i64 | none", ""),
+        ("(i64 | none)", ""),
+        ("nullable[i64]", ""),
+        ("Maybe", "type Maybe = i64 | none\n"),
+    ],
+)
+def test_borrowed_list_requires_concrete_element_storage(
+    annotation: str, alias: str
+) -> None:
+    """
+    title: Reject unsupported list element storage in borrowed parameters.
+    parameters:
+      annotation: Element annotation to check.
+      alias: Optional type alias declaration.
+    """
+    ArxIO.string_to_buffer(
+        "```\ntitle: Invalid list element storage\n```\n"
+        f"{alias}fn length(values: &list[{annotation}]) -> i64:\n"
+        "  return len(values)\n"
+    )
+    with pytest.raises(SemanticError) as error:
+        ArxBuilder().translate(Parser().parse(Lexer().lex()))
+    (diagnostic,) = error.value.diagnostics.diagnostics
+    assert diagnostic.code == DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP
+    assert diagnostic.message == (
+        "owned list elements require a concrete non-nullable type"
+    )
+    location = diagnostic.resolved_source()
+    assert location is not None
+    assert location.line == 4 + alias.count("\n")
+
+
+@pytest.mark.parametrize(
+    ("payload", "alias"),
+    [
+        ("i64 | none", ""),
+        ("(i64 | none)", ""),
+        ("nullable[i64]", ""),
+        ("Maybe", "type Maybe = i64 | none\n"),
+    ],
+)
+def test_nullable_annotation_requires_non_nullable_payload(
+    payload: str, alias: str
+) -> None:
+    """
+    title: Diagnose redundant nullability at the declaration.
+    parameters:
+      payload: Payload annotation to check.
+      alias: Optional type alias declaration.
+    """
+    ArxIO.string_to_buffer(
+        "```\ntitle: Redundant nullable annotation\n```\n"
+        f"{alias}fn main() -> i32:\n"
+        f"  value: nullable[{payload}] = none\n"
+        "  return 0\n"
+    )
+    with pytest.raises(SemanticError) as error:
+        ArxBuilder().translate(Parser().parse(Lexer().lex()))
+    (diagnostic,) = error.value.diagnostics.diagnostics
+    assert diagnostic.code == DiagnosticCodes.SEMANTIC_TYPE_MISMATCH
+    assert diagnostic.message == (
+        "nullable[T] requires a non-nullable payload. "
+        "Use nullable[T] with a concrete T or write T | none"
+    )
+    location = diagnostic.resolved_source()
+    assert location is not None
+    assert location.line == 5 + alias.count("\n")
+
+
+@pytest.mark.parametrize(
     "argument,anchor",
     [("none", "(none"), ('"text"', "sqrt")],
 )

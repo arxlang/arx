@@ -435,7 +435,10 @@ class TypeParserMixin(ParserMixinBase):
             elif type_name == "nullable":
                 self.tokens.get_next_token()
                 self._consume_operator("[")
-                inner = self.parse_type(type_context=TypeUseContext.NESTED)
+                inner = self.parse_type(
+                    allow_union=True,
+                    type_context=TypeUseContext.NESTED,
+                )
                 self._consume_operator("]")
                 type_ = astx.NullableType(inner)
             elif (
@@ -458,7 +461,7 @@ class TypeParserMixin(ParserMixinBase):
                 self._consume_operator("[")
                 elem_type = self.parse_type(
                     allow_template_vars=allow_template_vars,
-                    allow_union=allow_union,
+                    allow_union=type_name == "list" or allow_union,
                     type_context=TypeUseContext.NESTED,
                 )
                 if self._is_operator(","):

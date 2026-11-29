@@ -69,6 +69,7 @@ from irx.analysis.types import (
     union_storage_type,
 )
 from irx.base.visitors.base import BaseVisitor
+from irx.builtins.collections.list import list_element_type
 from irx.diagnostics import DiagnosticCodes, get_node_source_location
 from irx.typecheck import typechecked
 
@@ -1590,6 +1591,36 @@ class SemanticAnalyzerCore(BaseVisitor):
                 code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
             )
             return type_
+        if storage_required and isinstance(type_, astx.ListType):
+            element_type = list_element_type(type_)
+            if isinstance(
+                element_type,
+                astx.NoneType | astx.NullableType | astx.UnionType,
+            ):
+                self.context.diagnostics.add(
+                    "owned list elements require a concrete non-nullable type",
+                    node=node,
+                    source=get_node_source_location(element_type),
+                    code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,
+                )
+                return FailedInferenceType()
+        if isinstance(type_, astx.NullableType):
+            payload = type_.value_type
+            if isinstance(payload, astx.NullableType) or (
+                isinstance(payload, astx.UnionType)
+                and any(
+                    isinstance(member, astx.NoneType)
+                    for member in payload.members
+                )
+            ):
+                self.context.diagnostics.add(
+                    "nullable[T] requires a non-nullable payload. "
+                    "Use nullable[T] with a concrete T or write T | none",
+                    node=node,
+                    source=get_node_source_location(payload),
+                    code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+                )
+                return FailedInferenceType()
         if contains_bytes(type_) and not isinstance(type_, astx.Bytes):
             self.context.diagnostics.add(
                 "bytes inside containers/unions require unsupported "
