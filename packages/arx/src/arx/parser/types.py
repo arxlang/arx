@@ -303,11 +303,13 @@ class TypeParserMixin(ParserMixinBase):
         parameters:
           allow_template_vars: Whether to use allow template vars.
           allow_union: Whether to consume unparenthesized union members.
-          allow_nullable_union: Whether to consume nullable shorthand.
+          allow_nullable_union: Whether to handle declaration unions and
+            normalize nullable shorthand.
           type_context: Type context.
         returns: Parsed a type annotation.
         """
         type_: astx.DataType
+        type_location = self.tokens.cur_tok.location
         if self._is_operator("("):
             previous_layout = self.tokens.ignore_indentation
             self.tokens.ignore_indentation = True
@@ -316,6 +318,8 @@ class TypeParserMixin(ParserMixinBase):
                 type_ = self.parse_type(
                     allow_template_vars=allow_template_vars,
                     allow_union=True,
+                    # Normalize after collecting the enclosing union.
+                    allow_nullable_union=False,
                     type_context=type_context,
                 )
                 if not self._is_operator(")"):
@@ -330,7 +334,7 @@ class TypeParserMixin(ParserMixinBase):
             self._consume_operator(")")
         elif self.tokens.cur_tok.kind == TokenKind.none_literal:
             self.tokens.get_next_token()  # eat none
-            type_ = astx.NoneType()
+            type_ = astx.NoneType(loc=type_location)
         else:
             if self.tokens.cur_tok.kind not in {
                 TokenKind.identifier,
@@ -339,7 +343,6 @@ class TypeParserMixin(ParserMixinBase):
                 raise ParserException("Parser: Expected a type name")
 
             type_name = cast(str, self.tokens.cur_tok.value)
-            type_location = self.tokens.cur_tok.location
             if type_name == "auto":
                 if type_context not in {
                     TypeUseContext.VARIABLE,
@@ -620,6 +623,8 @@ class TypeParserMixin(ParserMixinBase):
                     )
                 elif type_name in self.type_aliases:
                     type_ = self._clone_type_for_alias(type_name)
+                    if isinstance(type_, astx.UnionType | astx.NoneType):
+                        type_.loc = type_location
                 elif (
                     type_name in self.known_class_names
                     or type_name in self.imported_type_names
@@ -641,32 +646,39 @@ class TypeParserMixin(ParserMixinBase):
         }
         if not (allow_union or nullable_annotation):
             return type_
-        pipe = self.tokens.cur_tok
         # Unindented statements have no indentation marker of their own.
-        has_pipe = self._is_operator("|") and (
-            allow_union or pipe.location.col > 1
-        )
-        if has_pipe:
-            members = (
-                list(type_.members)
-                if isinstance(type_, astx.UnionType)
-                else [type_]
-            )
-            while self._is_operator("|") and (
-                allow_union or self.tokens.cur_tok.location.col > 1
-            ):
+        if self._is_operator("|") and (
+            allow_union or self.tokens.cur_tok.location.col > 1
+        ):
+            members: list[astx.DataType] = []
+            seen_none = False
+            while True:
+                group = (
+                    type_.members
+                    if isinstance(type_, astx.UnionType)
+                    else (type_,)
+                )
+                for member in group:
+                    if isinstance(member, astx.NoneType):
+                        if seen_none:
+                            continue
+                        seen_none = True
+                    members.append(member)
+                if not self._is_operator("|") or (
+                    not allow_union and self.tokens.cur_tok.location.col <= 1
+                ):
+                    break
                 self._consume_operator("|")
-                member_type = self.parse_type(
+                type_ = self.parse_type(
                     allow_template_vars=allow_template_vars,
                     allow_union=False,
                     allow_nullable_union=False,
                     type_context=type_context,
                 )
-                if isinstance(member_type, astx.UnionType):
-                    members.extend(member_type.members)
-                else:
-                    members.append(member_type)
+            if seen_none and len(members) == 1:
+                return astx.NoneType(loc=type_location)
             type_ = astx.UnionType(members)
+            type_.loc = type_location
 
         # Union aliases can also describe template bounds and column types.
         # Normalize their scalar uses here.
@@ -685,10 +697,4 @@ class TypeParserMixin(ParserMixinBase):
                 if type_.alias_name is not None:
                     setattr(nullable_type, "alias_name", type_.alias_name)
                 return nullable_type
-        if has_pipe and not allow_union:
-            raise ParserException(
-                "Parenthesize a union type in this annotation.",
-                pipe.location,
-                code="ARX-PARSE-TYPE-UNION-001",
-            )
         return type_

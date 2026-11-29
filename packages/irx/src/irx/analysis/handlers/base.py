@@ -1546,6 +1546,26 @@ class SemanticAnalyzerCore(BaseVisitor):
             is_sequence_element,
         )
 
+        if (
+            storage_required
+            and isinstance(type_, astx.NoneType)
+            and isinstance(
+                node,
+                astx.Argument
+                | astx.VariableDeclaration
+                | astx.InlineVariableDeclaration,
+            )
+            and node.type_ is type_
+        ):
+            self.context.diagnostics.add(
+                "none cannot be used as a storage type; choose a concrete "
+                "type or a nullable type",
+                node=node,
+                source=get_node_source_location(type_),
+                code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+            )
+            return FailedInferenceType()
+
         if isinstance(type_, astx.IterationConstraint):
             if storage_required:
                 self.context.diagnostics.add(
@@ -1701,14 +1721,17 @@ class SemanticAnalyzerCore(BaseVisitor):
                     unknown_message=unknown_message,
                     storage_required=storage_required,
                 )
-            self._semantic(type_).numeric_storage = union_storage_type(type_)
-            if storage_required and union_storage_type(type_) is None:
+            storage = union_storage_type(type_)
+            self._semantic(type_).numeric_storage = storage
+            if storage_required and storage is None:
                 self.context.diagnostics.add(
                     "union has no lossless scalar storage; use an explicit "
                     "concrete type",
                     node=node,
+                    source=get_node_source_location(type_),
                     code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
                 )
+                return FailedInferenceType()
             self._set_type(type_, type_)
             return type_
         if isinstance(type_, astx.TemplateTypeVar):

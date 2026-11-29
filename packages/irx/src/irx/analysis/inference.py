@@ -40,7 +40,9 @@ def resolve_initializer_type(
     inferred = isinstance(node.type_, astx.InferredType)
     missing = node.value is None or isinstance(node.value, astx.Undefined)
     if not inferred:
-        analyzer._resolve_declared_type(node.type_, node=node)
+        declared = analyzer._resolve_declared_type(node.type_, node=node)
+        if isinstance(declared, FailedInferenceType):
+            return declared
     if missing and (
         inferred or node.mutability == astx.MutabilityKind.constant
     ):

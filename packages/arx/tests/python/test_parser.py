@@ -1576,7 +1576,15 @@ def test_grouped_type_annotations_preserve_block_layout() -> None:
 
 @pytest.mark.parametrize(
     "annotation",
-    ["nullable[i64]", "i64 | none", "none | i64", "(i64 | none)"],
+    [
+        "nullable[i64]",
+        "i64 | none",
+        "none | i64",
+        "(i64 | none)",
+        "i64 | none | none",
+        "(i64 | none) | none",
+        "none | (none | i64)",
+    ],
 )
 def test_nullable_scalar_annotations(annotation: str) -> None:
     """
@@ -1619,7 +1627,7 @@ def test_nullable_alias_preserves_dataframe_column_nullability() -> None:
     title: An aliased nullable column retains its Arrow type and validity.
     """
     tree = _parse_module(
-        "type Label = str | none\n"
+        "type Label = str | none | none\n"
         "fn read(frame: dataframe[label: Label]) -> i32:\n"
         "  return 0\n"
     )
@@ -1638,7 +1646,7 @@ def test_nullable_union_alias_remains_a_membership_domain() -> None:
     title: A nullable union alias still models a template membership bound.
     """
     tree = _parse_module(
-        "type Maybe = i64 | none\n"
+        "type Maybe = i64 | none | none\n"
         "@<T: Maybe>\n"
         "fn check(value: T) -> bool:\n"
         "  return true\n"
@@ -1647,30 +1655,24 @@ def test_nullable_union_alias_remains_a_membership_domain() -> None:
     assert isinstance(function, astx.FunctionDef)
     (parameter,) = astx.get_template_params(function.prototype)
     assert isinstance(parameter.bound, astx.UnionType)
+    assert tuple(map(type, parameter.bound.members)) == (
+        astx.Int64,
+        astx.NoneType,
+    )
 
 
-@pytest.mark.parametrize(
-    "declaration",
-    [
-        "total: i32 | i64 = 0",
-        "total: i32 | i64 | none = 0",
-    ],
-)
-def test_ungrouped_variable_union_reports_pipe(declaration: str) -> None:
+def test_ungrouped_variable_union_preserves_members() -> None:
     """
-    title: Report an ungrouped variable union at its annotation operator.
-    parameters:
-      declaration: Local declaration containing the union.
+    title: Pass all members of an ungrouped variable union to analysis.
     """
-    line = f"  {declaration}"
-    with pytest.raises(ParserException) as error:
-        _parse_module(f"fn main() -> i32:\n{line}\n  return 0\n")
-    diagnostic = error.value
-    assert diagnostic.code == "ARX-PARSE-TYPE-UNION-001"
-    assert "Parenthesize a union type" in diagnostic.message
-    location = diagnostic.location
-    assert location is not None
-    assert (location.line, location.col) == (2, line.index("|") + 1)
+    tree = _parse_module("total: i32 | i64 = 0\n")
+    (declaration,) = tree.nodes
+    assert isinstance(declaration, astx.VariableDeclaration)
+    assert isinstance(declaration.type_, astx.UnionType)
+    assert tuple(map(type, declaration.type_.members)) == (
+        astx.Int32,
+        astx.Int64,
+    )
 
 
 @pytest.mark.parametrize("annotation", ["i32", "i32 | none"])

@@ -1045,7 +1045,7 @@ def test_invalid_comparison_reports_its_operator(
             "noop",
         ),
         (
-            "x: (none | none) = none",
+            "x: i64 = none",
             "Initializer for 'x' requires a non-void value",
             "= none",
         ),

@@ -454,7 +454,8 @@ class ParserMixinBase:
         parameters:
           allow_template_vars: Whether to use allow template vars.
           allow_union: Whether to consume unparenthesized union members.
-          allow_nullable_union: Whether to consume nullable shorthand.
+          allow_nullable_union: Whether to handle declaration unions and
+            normalize nullable shorthand.
           type_context: Type context.
         returns: Parsed one type annotation.
         """
