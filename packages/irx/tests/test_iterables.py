@@ -67,9 +67,11 @@ def test_range_binding_and_cursor_plan(
     analyze(module)
     info = cast(SemanticInfo, call.semantic)
     plan = info.range_construction
-    assert plan is not None and plan.arguments is not None
-    assert plan.arguments.indices == indices
-    assert tuple(id(item) for item in plan.arguments.evaluations) == tuple(
+    assert plan is not None and plan.call.arguments is not None
+    assert plan.call.arguments.indices == indices
+    assert tuple(
+        id(item) for item in plan.call.arguments.evaluations
+    ) == tuple(
         id(item)
         for item in (*call.args, *(key.value for key in call.keywords))
     )
@@ -147,22 +149,71 @@ def test_range_reanalysis_respects_new_function_identity() -> None:
     [
         astx.LiteralBoolean(True),
         astx.LiteralFloat64(1.0),
-        astx.LiteralInt64(3),
     ],
 )
-def test_range_rejects_implicit_input_conversion(
+def test_range_rejects_noninteger_input(
     argument: astx.DataType,
 ) -> None:
     """
-    title: Range inputs neither coerce Boolean nor narrow typed scalar widths.
+    title: Range inputs require integer operands.
     parameters:
       argument: Argument.
     """
     call = astx.FunctionCall("range", [argument])
     module = _main_module(call, astx.FunctionReturn(astx.LiteralInt32(0)))
-    with pytest.raises(SemanticError, match="expects Int32"):
+    with pytest.raises(SemanticError, match="requires a fixed-width integer"):
         analyze(module)
     assert cast(SemanticInfo, call.semantic).range_construction is None
+
+
+@pytest.mark.parametrize(
+    "argument",
+    [
+        astx.LiteralInt8(3),
+        astx.LiteralInt16(3),
+        astx.LiteralInt32(3),
+        astx.LiteralInt64(3),
+        astx.LiteralUInt8(3),
+        astx.LiteralUInt16(3),
+        astx.LiteralUInt32(3),
+        astx.LiteralUInt64(3),
+    ],
+)
+def test_range_infers_concrete_integer_element(argument: astx.Literal) -> None:
+    """
+    title: Each supported integer type can supply the range element type.
+    parameters:
+      argument: One concretely typed bound.
+    """
+    call = astx.FunctionCall("range", [argument])
+    access = astx.SubscriptExpr(call, index=astx.LiteralInt32(0))
+    analyze(_main_module(access, astx.FunctionReturn(astx.LiteralInt32(0))))
+    result = cast(SemanticInfo, call.semantic).resolved_type
+    assert isinstance(result, astx.RangeType)
+    assert type(result.element_type) is type(argument.type_)
+    assert type(cast(SemanticInfo, access.semantic).resolved_type) is type(
+        argument.type_
+    )
+
+
+def test_range_requires_concrete_integer_output() -> None:
+    """
+    title: Reject incompatible inferred bounds and a noninteger explicit type.
+    """
+    call = astx.FunctionCall(
+        "range", [astx.LiteralInt64(1), astx.LiteralUInt64(3)]
+    )
+    module = _main_module(call, astx.FunctionReturn(astx.LiteralInt32(0)))
+    with pytest.raises(SemanticError, match="no lossless common integer type"):
+        analyze(module)
+    astx.set_template_args(call, (astx.Float64(),))
+    with pytest.raises(SemanticError, match="element type must be"):
+        analyze(module)
+    astx.set_template_args(call, (astx.UInt8(),))
+    analyze(module)
+    result = cast(SemanticInfo, call.semantic).resolved_type
+    assert isinstance(result, astx.RangeType)
+    assert isinstance(result.element_type, astx.UInt8)
 
 
 @pytest.mark.parametrize(

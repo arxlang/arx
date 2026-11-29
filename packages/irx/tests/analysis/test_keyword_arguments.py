@@ -93,7 +93,7 @@ def test_range_argument_diagnostics_use_source_positions(
     assert diagnostic.code == DiagnosticCodes.SEMANTIC_TYPE_MISMATCH
     assert diagnostic.message == (
         f"argument {invalid_index + 1} of call to 'range' "
-        "expects Int32 but got Float32"
+        "requires a fixed-width integer, got Float32"
     )
     assert diagnostic.node is values[invalid_index]
 

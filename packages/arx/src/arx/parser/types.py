@@ -456,6 +456,15 @@ class TypeParserMixin(ParserMixinBase):
                 type_ = astx.IterationConstraint(
                     element, requires_iterator=type_name == "iterator"
                 )
+            elif type_name == "range" and self._peek_token().value == "[":
+                self.tokens.get_next_token()
+                self._consume_operator("[")
+                element = self.parse_type(
+                    allow_template_vars=allow_template_vars,
+                    type_context=TypeUseContext.NESTED,
+                )
+                self._consume_operator("]")
+                type_ = astx.RangeType(element)
             elif type_name in {"list", "sequence"}:
                 self.tokens.get_next_token()  # eat list
                 self._consume_operator("[")

@@ -114,6 +114,17 @@ class TemplateResolutionVisitorMixin(TemplateBuildVisitorMixin):
                 node=node,
                 diagnose=diagnose,
             )
+        if isinstance(expected_type, astx.RangeType) and isinstance(
+            actual_type, astx.RangeType
+        ):
+            return self._collect_inferred_template_bindings(
+                expected_type.element_type,
+                actual_type.element_type,
+                inferred,
+                function=function,
+                node=node,
+                diagnose=diagnose,
+            )
         if isinstance(expected_type, astx.NullableType) and isinstance(
             actual_type, astx.NullableType
         ):

@@ -1281,7 +1281,9 @@ class ExpressionLiteralVisitorMixin(SemanticVisitorMixinBase):
             self._set_type(node, value_type)
             return
         if isinstance(value_type, astx.RangeType):
-            resolve_range_index(cast(SemanticAnalyzerCore, self), node)
+            resolve_range_index(
+                cast(SemanticAnalyzerCore, self), node, value_type
+            )
             return
         if resolve_collection_access(cast(SemanticAnalyzerCore, self), node):
             return

@@ -73,6 +73,8 @@ class TemplateSupportVisitorMixin(SemanticVisitorMixinBase):
             return "Nullable_" + self._type_identity_name(type_.value_type)
         if isinstance(type_, astx.GeneratorType):
             return "Generator_" + self._type_identity_name(type_.yield_type)
+        if isinstance(type_, astx.RangeType):
+            return "Range_" + self._type_identity_name(type_.element_type)
         if isinstance(
             type_,
             (

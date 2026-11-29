@@ -9,7 +9,7 @@ import astx
 from llvmlite import ir
 from public import private
 
-from irx.analysis.resolved_nodes import CallResolution, SemanticInfo
+from irx.analysis.resolved_nodes import ResolvedRangeConstruction, SemanticInfo
 from irx.analysis.types import is_unsigned_type
 from irx.builder.core import VisitorCore
 from irx.builder.diagnostics import (
@@ -26,21 +26,28 @@ if TYPE_CHECKING:
 @private
 @typechecked
 def lower_range_call(
-    visitor: VisitorCore, node: astx.FunctionCall, plan: CallResolution
+    visitor: VisitorCore,
+    node: astx.FunctionCall,
+    plan: ResolvedRangeConstruction,
 ) -> None:
     """
-    title: Construct a fixed-size range after checking a nonzero i32 stride.
+    title: Construct a fixed-size range and check the requested element domain.
     parameters:
       visitor: Visitor performing the traversal or lowering.
       node: Syntax node to process.
       plan: Resolved semantic execution plan.
     """
     calls: FunctionVisitorMixin = cast("FunctionVisitorMixin", visitor)
-    stop, start, step = calls.lower_bound_call_arguments(plan)
     builder = visitor._llvm.ir_builder
-    integer = ir.IntType(64)
-    start, stop, step = (
-        builder.sext(value, integer) for value in (start, stop, step)
+    integer = ir.IntType(plan.arithmetic_width)
+    stop, start, step = (
+        visitor._cast_value_to_type(
+            value, integer, unsigned=is_unsigned_type(parameter.type_)
+        )
+        for value, parameter in zip(
+            calls.lower_bound_call_arguments(plan.call),
+            plan.call.signature.parameters,
+        )
     )
     zero = ir.Constant(integer, 0)
     one = ir.Constant(integer, 1)
@@ -63,16 +70,50 @@ def lower_range_call(
     length = builder.udiv(
         builder.add(distance, builder.sub(stride, one)), stride
     )
-    value = ir.Constant(ir.LiteralStructType([integer] * 3), None)
+    if plan.element_limits is not None:
+        lower, upper = plan.element_limits
+        last = builder.add(start, builder.mul(builder.sub(length, one), step))
+        minimum = builder.select(ascending, start, last)
+        maximum = builder.select(ascending, last, start)
+        fits = builder.and_(
+            builder.icmp_signed(">=", minimum, ir.Constant(integer, lower)),
+            builder.icmp_signed("<=", maximum, ir.Constant(integer, upper)),
+        )
+        visitor._guard_runtime_condition(
+            node,
+            builder.or_(builder.icmp_unsigned("==", length, zero), fits),
+            code="ARX-RUNTIME-RANGE-002",
+            message="range values exceed the requested integer type",
+            block_name="range.elements",
+            exception_role="OverflowError",
+        )
+
+    storage = cast(
+        ir.LiteralStructType,
+        require_semantic_metadata(
+            visitor._llvm_type_for_ast_type(plan.call.result_type),
+            node=node,
+            metadata="concrete range type",
+            context="range construction",
+        ),
+    )
+    value = ir.Constant(storage, None)
     for index, field in enumerate((start, step, length)):
-        value = builder.insert_value(value, field, index)
+        value = builder.insert_value(
+            value,
+            visitor._cast_value_to_type(field, storage.elements[index]),
+            index,
+        )
     visitor.result_stack.append(value)
 
 
 @private
 @typechecked
 def range_item(
-    visitor: VisitorCore, value: ir.Value, index: ir.Value
+    visitor: VisitorCore,
+    value: ir.Value,
+    index: ir.Value,
+    element: ir.Type,
 ) -> ir.Value:
     """
     title: Compute an element after a caller has proved index below length.
@@ -80,14 +121,17 @@ def range_item(
       visitor: Visitor performing the traversal or lowering.
       value: Value to process.
       index: Index selecting the item.
+      element: LLVM type for the resolved element.
     returns: Computed an element after a caller has proved index below length.
     """
     builder = visitor._llvm.ir_builder
-    wide = builder.add(
-        builder.extract_value(value, 0),
-        builder.mul(index, builder.extract_value(value, 1)),
-    )
-    return builder.trunc(wide, ir.IntType(32))
+    start = builder.extract_value(value, 0)
+    step = builder.extract_value(value, 1)
+    # The element fits by construction. Only the low bits of its exact value
+    # are needed, even for large indices or a negative stride.
+    index = visitor._cast_value_to_type(index, start.type)
+    wide = builder.add(start, builder.mul(index, step))
+    return visitor._cast_value_to_type(wide, element)
 
 
 @private
@@ -118,7 +162,21 @@ def lower_range_query(
     builder = visitor._llvm.ir_builder
     length = builder.extract_value(value, 2)
     if isinstance(node, astx.CollectionLength):
-        visitor.result_stack.append(length)
+        result_type = ir.IntType(64)
+        if length.type != result_type:
+            visitor._guard_runtime_condition(
+                node,
+                builder.icmp_unsigned(
+                    "<=", length, ir.Constant(length.type, (1 << 63) - 1)
+                ),
+                code="ARX-RUNTIME-RANGE-003",
+                message="range length exceeds i64",
+                block_name="range.length",
+                exception_role="OverflowError",
+            )
+        visitor.result_stack.append(
+            visitor._cast_value_to_type(length, result_type)
+        )
         return True
     visitor.visit(node.index)
     index = require_lowered_value(
@@ -126,7 +184,7 @@ def lower_range_query(
     )
     index = visitor._cast_value_to_type(
         index,
-        ir.IntType(64),
+        length.type,
         unsigned=is_unsigned_type(visitor._resolved_ast_type(node.index)),
     )
     visitor._guard_runtime_condition(
@@ -137,5 +195,11 @@ def lower_range_query(
         block_name="range.index",
         exception_role="IndexError",
     )
-    visitor.result_stack.append(range_item(visitor, value, index))
+    element = require_semantic_metadata(
+        visitor._llvm_type_for_ast_type(visitor._resolved_ast_type(node)),
+        node=node,
+        metadata="concrete range element type",
+        context="range indexing",
+    )
+    visitor.result_stack.append(range_item(visitor, value, index, element))
     return True

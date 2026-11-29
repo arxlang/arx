@@ -216,6 +216,7 @@ def contains_template_variables(type_: astx.DataType | None) -> bool:
             astx.SeriesType,
             astx.TensorType,
             astx.BufferViewType,
+            astx.RangeType,
         ),
     ):
         return contains_template_variables(type_.element_type)
@@ -417,6 +418,8 @@ def clone_type(type_: astx.DataType) -> astx.DataType:
         )
     if isinstance(type_, astx.SequenceType):
         return with_alias(astx.SequenceType(clone_type(type_.element_type)))
+    if isinstance(type_, astx.RangeType):
+        return with_alias(astx.RangeType(clone_type(type_.element_type)))
     if isinstance(type_, astx.ColumnType):
         return with_alias(
             astx.ColumnType(
@@ -584,7 +587,11 @@ def display_type_name(type_: astx.DataType | None) -> str:
     if (payload := nullable_class_type(type_)) is not None:
         return f"{display_type_name(payload)} | none"
     if isinstance(
-        type_, (astx.NullableType, astx.ColumnType, astx.SequenceType)
+        type_,
+        astx.NullableType
+        | astx.ColumnType
+        | astx.SequenceType
+        | astx.RangeType,
     ):
         return str(type_)
     if isinstance(type_, astx.UnionType):
@@ -702,6 +709,8 @@ def same_type(lhs: astx.DataType | None, rhs: astx.DataType | None) -> bool:
     if isinstance(lhs, astx.SequenceType) and isinstance(
         rhs, astx.SequenceType
     ):
+        return same_type(lhs.element_type, rhs.element_type)
+    if isinstance(lhs, astx.RangeType) and isinstance(rhs, astx.RangeType):
         return same_type(lhs.element_type, rhs.element_type)
     if isinstance(lhs, astx.WeakClassType) and isinstance(
         rhs, astx.WeakClassType
@@ -1421,6 +1430,8 @@ def substitute_type(
         return astx.WeakClassType(substitute_type(type_.target, bindings))
     if isinstance(type_, astx.SequenceType):
         return astx.SequenceType(substitute_type(type_.element_type, bindings))
+    if isinstance(type_, astx.RangeType):
+        return astx.RangeType(substitute_type(type_.element_type, bindings))
     if isinstance(type_, astx.SeriesType):
         return astx.SeriesType(
             None
