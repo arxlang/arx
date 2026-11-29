@@ -1492,7 +1492,14 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
         if type_ is None:
             return None
         if isinstance(type_, astx.RangeType):
-            return ir.LiteralStructType([ir.IntType(64)] * 3)
+            count_width = (
+                128
+                if isinstance(type_.element_type, astx.Int64 | astx.UInt64)
+                else 64
+            )
+            return ir.LiteralStructType(
+                [ir.IntType(64), ir.IntType(64), ir.IntType(count_width)]
+            )
         if isinstance(type_, astx.SequenceType):
             return sequence_view_type()
         if isinstance(type_, astx.WeakClassType):

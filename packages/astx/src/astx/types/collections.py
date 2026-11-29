@@ -9,6 +9,7 @@ from public import public
 from astx.base import DataType, ExprType
 from astx.tools.typing import typechecked
 from astx.types.base import AnyType
+from astx.types.numeric import Int32
 
 
 @typechecked
@@ -48,14 +49,29 @@ class RangeType(CollectionType):
       list storage or a stateful generator. Supported numeric domains,
       representation, construction, access, and iteration validity
       belong to semantic hosts.
+    attributes:
+      element_type: Type of the values yielded by the range.
     """
+
+    element_type: DataType
+
+    def __init__(self, element_type: DataType | None = None) -> None:
+        """
+        title: Create a range type with an Int32 default.
+        parameters:
+          element_type: Optional concrete or template element type.
+        """
+        super().__init__()
+        self.element_type = Int32() if element_type is None else element_type
 
     def __str__(self) -> str:
         """
-        title: Render the range type name.
+        title: Render the bare name for the default Int32 range.
         returns: String representation of this instance.
         """
-        return "RangeType"
+        if type(self.element_type) is Int32:
+            return "RangeType"
+        return f"RangeType[{_format_type_name(self.element_type)}]"
 
 
 @public

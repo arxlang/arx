@@ -1539,6 +1539,7 @@ class SemanticAnalyzerCore(BaseVisitor):
         from irx.analysis.nullable import (  # noqa: PLC0415
             validate_column_declaration,
         )
+        from irx.analysis.numeric_policy import integer_bounds  # noqa: PLC0415
         from irx.analysis.types import (  # noqa: PLC0415
             contains_bytes,
             contains_inferred_type,
@@ -1580,6 +1581,30 @@ class SemanticAnalyzerCore(BaseVisitor):
                 node=node,
                 unknown_message=unknown_message,
             )
+            self._set_type(type_, type_)
+            return type_
+
+        if isinstance(type_, astx.RangeType):
+            element = type_.element_type
+            bound = (
+                element.bound
+                if isinstance(element, astx.TemplateTypeVar)
+                else element
+            )
+            members = (
+                bound.members
+                if isinstance(bound, astx.UnionType)
+                else (bound,)
+            )
+            if isinstance(element, astx.UnionType) or any(
+                integer_bounds(member) is None for member in members
+            ):
+                self.context.diagnostics.add(
+                    "range elements must use one fixed-width integer type",
+                    node=node,
+                    code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+                )
+                return FailedInferenceType()
             self._set_type(type_, type_)
             return type_
 

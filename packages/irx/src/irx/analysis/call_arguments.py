@@ -403,12 +403,17 @@ def collect_literal_context(
 @dispatch
 @typechecked
 def collect_literal_context(
-    expected: astx.SeriesType | astx.TensorType | astx.BufferViewType,
+    expected: (
+        astx.SeriesType
+        | astx.TensorType
+        | astx.BufferViewType
+        | astx.RangeType
+    ),
     actual: astx.DataType | None,
     bindings: dict[str, astx.DataType],
 ) -> None:
     """
-    title: Gather storage element contexts only for matching source kinds.
+    title: Gather element contexts only for matching source kinds.
     parameters:
       expected: Expected result for this case.
       actual: Actual.

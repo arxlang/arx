@@ -61,6 +61,7 @@ class LoweredCursor:
       protocol: Protocol.
       source: Source input to process.
       item: Item to process.
+      element: LLVM type of one cursor item.
       position: Position.
       active: Active.
       length: Number of elements.
@@ -105,16 +106,23 @@ class LoweredCursor:
             metadata="concrete element storage",
             context="cursor acquisition",
         )
+        self.element: ir.Type = element
         self.item: ir.Value = visitor.create_entry_block_alloca(
             "cursor.item", element
         )
+        self.length: ir.Value | None = None
+        if self.protocol is CursorProtocol.RANGE:
+            assert self.source is not None
+            self.length = builder.extract_value(self.source, 2)
+        position_type = (
+            self.length.type if self.length is not None else ir.IntType(64)
+        )
         self.position: ir.Value = visitor.create_entry_block_alloca(
-            "cursor.position", ir.IntType(64)
+            "cursor.position", position_type
         )
         self.active: ir.Value = visitor.create_entry_block_alloca(
             "cursor.active", ir.IntType(1)
         )
-        self.length: ir.Value | None = None
         self.view: ir.Value | None = None
         self.header: ir.Value | None = None
         self.frame: ir.Value | None = None
@@ -123,11 +131,9 @@ class LoweredCursor:
         if self.protocol is CursorProtocol.CLASS:
             return
         assert self.source is not None
-        builder.store(ir.Constant(ir.IntType(64), 0), self.position)
+        builder.store(ir.Constant(position_type, 0), self.position)
         builder.store(ir.Constant(ir.IntType(1), 1), self.active)
-        if self.protocol is CursorProtocol.RANGE:
-            self.length = builder.extract_value(self.source, 2)
-        elif self.protocol is CursorProtocol.INDEXED:
+        if self.protocol is CursorProtocol.INDEXED:
             adapter = require_semantic_metadata(
                 plan.sequence_access,
                 node=plan.iterable_node,
@@ -168,7 +174,7 @@ class LoweredCursor:
             self.resume = builder.bitcast(
                 builder.extract_value(self.source, 1), signature.as_pointer()
             )
-        else:
+        elif self.protocol is not CursorProtocol.RANGE:
             raise_lowering_error(
                 "unsupported cursor protocol",
                 node=plan.iterable_node,
@@ -224,7 +230,7 @@ class LoweredCursor:
         has_item = builder.icmp_unsigned("<", index, self.length)
         with builder.if_then(has_item):
             value = (
-                range_item(visitor, self.source, index)
+                range_item(visitor, self.source, index, self.element)
                 if self.protocol is CursorProtocol.RANGE
                 else read_sequence(
                     visitor,
@@ -236,7 +242,7 @@ class LoweredCursor:
             )
             builder.store(value, self.item)
             builder.store(
-                builder.add(index, ir.Constant(ir.IntType(64), 1)),
+                builder.add(index, ir.Constant(index.type, 1)),
                 self.position,
             )
         return has_item

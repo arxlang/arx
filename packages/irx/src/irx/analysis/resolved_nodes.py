@@ -2042,6 +2042,23 @@ class ResolvedTextOperation:
     cache_receiver: bool = False
 
 
+@private
+@typechecked
+@dataclass(frozen=True)
+class ResolvedRangeConstruction:
+    """
+    title: Bound operands and integer domains for a lazy range.
+    attributes:
+      call: Bound call preserving operand types and evaluation order.
+      arithmetic_width: Signed width for exact intermediate arithmetic.
+      element_limits: Inclusive output bounds when a check is required.
+    """
+
+    call: CallResolution
+    arithmetic_width: int
+    element_limits: tuple[int, int] | None
+
+
 @public
 @typechecked
 @dataclass
@@ -2123,7 +2140,7 @@ class SemanticInfo:
       extras: Extras.
     """
 
-    range_construction: CallResolution | None = None
+    range_construction: ResolvedRangeConstruction | None = None
     range_access: bool = False
     materialization: ResolvedMaterialization | None = None
     sequence_access: ResolvedSequenceAccess | None = None

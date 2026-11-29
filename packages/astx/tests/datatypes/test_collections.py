@@ -34,6 +34,8 @@ def test_range_type_exports_and_storage_independence() -> None:
     assert isinstance(value, astx.RangeType)
     assert not isinstance(value, (astx.ListType, astx.SequenceType))
     assert str(value) == "RangeType"
+    assert str(RangeType(astx.Int32())) == "RangeType"
+    assert str(RangeType(astx.UInt64())) == "RangeType[UInt64]"
 
 
 def test_literal_list_creation() -> None:

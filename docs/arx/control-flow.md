@@ -82,13 +82,30 @@ fn range_loop(n: i32) -> i32:
   return total
 ````
 
-`range(stop)` and `range(start, stop[, step])` produce immutable `range` values,
-not lists. Named `start`, `stop`, and `step` are supported. Endpoints and
-elements are `i32`; internal arithmetic and `len` use `i64`. Storage is
-constant-size, and each iteration has an independent cursor. Rebinding the input
-does not replace an active cursor's snapshot. Integer indexing is checked;
-negative indices and slicing are unsupported. Zero step raises `AssertionError`,
-even for an empty interval.
+`range(stop)` and `range(start, stop[, step])` produce lazy, stop-exclusive
+integer progressions. Named `start`, `stop`, and `step` are supported. All
+signed and unsigned integer widths from 8 through 64 bits are accepted. The step
+has its own type, so a negative step can count down between unsigned bounds.
+Zero step raises `AssertionError`, even for an empty interval.
+
+Iteration and indexing yield the element type of `range[T]`. A bare `range`
+annotation means `range[i32]`. Without an explicit type argument, the bounds
+select the smallest lossless common integer type. A literal uses the type of a
+concrete bound when it fits. Otherwise ordinary literals use `i32` when they
+fit, widening to `i64` or `u64` for larger values. For example,
+`range(len(values))` yields `i64` indices.
+
+Use `range<T>(...)` to choose the element type explicitly, including for bounds
+with no common integer type. The first and last yielded values must fit `T`, and
+construction raises `OverflowError` before publishing a range that would yield
+an unrepresentable value. `range<u8>(256)` yields 0 through 255. An empty
+progression has no element to check.
+
+Storage is constant-size, and each iteration has an independent cursor.
+Rebinding the input does not replace an active cursor's snapshot. Integer
+indexing checks bounds. Negative indices and slicing are unsupported. `len`
+returns `i64` and raises `OverflowError` when the count exceeds that type.
+Indexing and iteration remain available for such a range.
 
 Request list storage explicitly with `list(values, max_items=N)`; exceeding the
 bound raises `ValueError` without publishing a truncated prefix. There is no

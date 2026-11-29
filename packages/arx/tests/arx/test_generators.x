@@ -106,6 +106,108 @@ fn make_range() -> range:
   RangeOwner.calls = RangeOwner.calls + 1
   return range(4)
 
+@<T: i64 | u8>
+fn first_typed_range(values: range[T], fallback: T) -> T:
+  ```
+  title: Infer a template argument from a typed range
+  ```
+  if len(values) == 0:
+    return fallback
+  return values[0]
+
+fn test_range_integer_element_types() -> none:
+  ```
+  title: Infer or select range elements independently of the step type
+  ```
+  values: list[i64] = [10, 20]
+  indices: range[i64] = range(len(values))
+  total: i64 = 0
+  for index in indices:
+    assert isinstance(index, i64)
+    total += values[index]
+  assert total == 30
+  assert first_typed_range(indices, 10) == 0
+  assert first_typed_range(range<u8>(0), 10) == 10
+  copy: list[i64] = list(indices)
+  assert len(copy) == 2 and copy[1] == 1
+  assert isinstance(range<i64>(3)[2], i64)
+  assert isinstance(range<i32>(len(values))[1], i32)
+
+  start: i32 = -1
+  stop: u32 = 5
+  mixed: range[i64] = range(start, stop)
+  assert mixed[0] == -1
+  assert mixed[5] == 4
+  small: u8 = 2
+  inferred: range[u8] = range(0, small)
+  assert inferred[1] == 1
+  octets: range[u8] = range<u8>(256)
+  assert octets[255] == 255
+  assert len(bytes(octets)) == 256
+  assert len(range<u8>(400, 200)) == 0
+  assert range<i8>(127, 300, 200)[0] == 127
+
+  limit: i64 = 257
+  try:
+    range<u8>(limit)
+    assert false, "a yielded value would overflow u8"
+  except OverflowError:
+    assert true
+  try:
+    range<u8>(0, 0, 0)
+    assert false, "an empty range still requires a nonzero step"
+  except AssertionError:
+    assert true
+
+fn test_range_full_width_boundaries() -> none:
+  ```
+  title: Iterate and index ranges even when their length exceeds i64
+  ```
+  high: u64 = 18446744073709551615
+  previous: u64 = high - 1
+  down: range[u64] = range(high, previous, -1)
+  for item in down:
+    assert isinstance(item, u64)
+    assert item == high
+  assert len(down) == 1
+
+  entire: range[u64] = range<u64>(high, -1, -1)
+  assert entire[0] == high
+  assert entire[high] == 0
+  for item in entire:
+    assert item == high
+    break
+  try:
+    len(entire)
+    assert false, "the full u64 domain exceeds i64 length"
+  except OverflowError:
+    assert true
+  try:
+    list(entire, max_items=10)
+    assert false, "max_items must reject a full-width range before allocation"
+  except ValueError:
+    assert true
+  try:
+    list(entire)
+    assert false, "materialized length must fit in i64"
+  except OverflowError:
+    assert true
+  try:
+    entire[-1]
+    assert false, "negative indexing fails even for a full-width range"
+  except IndexError:
+    assert true
+
+  low: i64 = -9223372036854775807 - 1
+  middle: u64 = 9223372036854775808
+  signed: range[i64] = range<i64>(low, middle)
+  assert signed[high] == 9223372036854775807
+  assert signed[middle] == 0
+  wide_step: range[i64] = range<i64>(low, high, high)
+  assert len(wide_step) == 2
+  assert wide_step[1] == 9223372036854775807
+  assert len(range<u64>(0, high, high)) == 1
+
 fn test_lazy_range_workflows() -> none:
   ```
   title: Use independent positions, checked access, and explicit materialization.

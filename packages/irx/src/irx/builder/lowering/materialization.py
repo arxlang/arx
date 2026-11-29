@@ -65,6 +65,18 @@ def lower_materialization(
                 visitor._resolved_ast_type(plan.max_items)
             ),
         )
+    elif length is not None and length.type != integer:
+        visitor._guard_runtime_condition(
+            node,
+            builder.icmp_unsigned(
+                "<=", length, ir.Constant(length.type, (1 << 63) - 1)
+            ),
+            code="ARX-RUNTIME-LIST-001",
+            message="input length exceeds i64",
+            block_name="list.length",
+            exception_role="OverflowError",
+        )
+        limit = visitor._cast_value_to_type(length, integer)
     limit = require_semantic_metadata(
         limit,
         node=node,
@@ -82,7 +94,9 @@ def lower_materialization(
     if length is not None:
         visitor._guard_runtime_condition(
             node,
-            builder.icmp_signed("<=", length, limit),
+            builder.icmp_unsigned(
+                "<=", length, visitor._cast_value_to_type(limit, length.type)
+            ),
             code="ARX-RUNTIME-LIST-001",
             message="input exceeds max_items",
             block_name="list.bound",

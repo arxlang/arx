@@ -98,7 +98,7 @@ def resolve_iteration_capability(
         return ResolvedIteration(
             iterable_node=iterable_node,
             iterable_type=iterable_type,
-            element_type=astx.Int32(),
+            element_type=iterable_type.element_type,
             kind=IterationKind.RANGE,
             order=IterationOrder.INDEX,
             cursor_protocol=CursorProtocol.RANGE,

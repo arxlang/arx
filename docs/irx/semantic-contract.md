@@ -719,15 +719,18 @@ loops retain their existing lowering paths, preserving borrowed-owner protection
 and string-element lifetimes. Loop-path consolidation is deferred; any future
 unification must preserve these ownership contracts.
 
-IRx currently represents `RangeType` as an allocation-free immutable value with
-i32 endpoints/elements and i64 length/position arithmetic. These are IRx support
-restrictions, not universal properties of the ASTx type. Each
-`IterationKind.RANGE` acquisition has an independent cursor. The unshadowed
-`range` intrinsic uses normal argument validation and a source-ordered
-bound-call plan; `range_construction` and `range_access` sidecars authorize
-lowering. Range values do not implicitly become contiguous sequence views;
-`list(range_value, max_items=N)` requests owned materialization explicitly. A
-sized excess is rejected before allocation.
+IRx represents `RangeType` as an allocation-free immutable progression with a
+concrete signed or unsigned integer element type. `RangeType()` defaults to
+`Int32`. The unshadowed `range` intrinsic binds operands in source evaluation
+order. Semantic analysis selects the element domain, intermediate arithmetic
+width, and required output bound check before lowering. Each
+`IterationKind.RANGE` acquisition has an independent cursor and yields an
+element of the resolved type. Counts and indices preserve the full progression
+domain, while `len` checks for overflow when returning `i64`.
+
+Use `list(range_value, max_items=N)` to request owned materialization. Sized
+excess is rejected before allocation. With no explicit limit, the sized count
+must fit `i64` before storage can be allocated.
 
 ## `main` Contract
 
