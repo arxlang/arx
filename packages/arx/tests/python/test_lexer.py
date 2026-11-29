@@ -764,6 +764,17 @@ def test_lexer_dot_as_operator_alone() -> None:
     assert lexer.get_token() == Token(TokenKind.operator, "+")
 
 
+def test_lexer_integer_xor_operator() -> None:
+    """
+    title: Expose XOR as an operator in the syntax manifest and the lexer.
+    """
+    operators = load_syntax_manifest().data["operators"]
+    assert "^" in operators["single_char"]
+    assert "^" in operators["bitwise"]
+    ArxIO.string_to_buffer("^")
+    assert Lexer().get_token() == Token(TokenKind.operator, "^")
+
+
 def test_lexer_rejects_multiple_decimal_points() -> None:
     """
     title: Multiple dots in one numeric lexeme raise LexerError.

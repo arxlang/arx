@@ -288,15 +288,17 @@ def test_binop_precedence() -> None:
         ("a + b % c * d / e", "a + (((b % c) * d) / e)"),
         ("-a % b", "(-a) % b"),
         ("a * b % c", "(a * b) % c"),
+        ("a + b ^ c == d", "((a + b) ^ c) == d"),
+        ("a ^ b ^ c", "(a ^ b) ^ c"),
         ("a + +b", "a + (+b)"),
         ("a - -b", "a - (-b)"),
         ("a + ++b", "a + (++b)"),
         ("a - --b", "a - (--b)"),
     ],
 )
-def test_prefix_and_remainder_grouping(source: str, grouped: str) -> None:
+def test_scalar_operator_grouping(source: str, grouped: str) -> None:
     """
-    title: Word negation binds comparisons while remainder associates left.
+    title: Check precedence and left associativity of scalar operators.
     parameters:
       source: Source input to process.
       grouped: Grouped.
@@ -320,6 +322,8 @@ def test_prefix_and_remainder_grouping(source: str, grouped: str) -> None:
         ("!not b", "Parenthesize 'not'"),
         ("% a", "requires a left operand"),
         ("a % % b", "requires a left operand"),
+        ("^ a", "requires a left operand"),
+        ("a ^", "expecting an expression"),
         (
             "++return 0",
             "Unary operator '\\+\\+' requires an expression operand",
@@ -329,7 +333,7 @@ def test_prefix_and_remainder_grouping(source: str, grouped: str) -> None:
 )
 def test_invalid_prefix_operand(source: str, message: str) -> None:
     """
-    title: Reject misplaced word negation and missing remainder operands.
+    title: Reject misplaced word negation and missing binary operands.
     parameters:
       source: Source input to process.
       message: Diagnostic or output message.

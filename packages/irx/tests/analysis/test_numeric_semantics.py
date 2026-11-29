@@ -53,6 +53,53 @@ def test_remainder_requires_numeric_scalars(operand: astx.DataType) -> None:
         analyze(astx.BinaryOp("%", operand, astx.LiteralInt32(2)))
 
 
+def test_integer_xor_promotes_and_folds() -> None:
+    """
+    title: Promote mixed signedness before folding an integer XOR.
+    """
+    expression = astx.BinaryOp(
+        "^", astx.LiteralInt8(-1), astx.LiteralUInt8(255)
+    )
+    analyze(expression)
+    plan = getattr(expression, "semantic").resolved_operator
+    assert type(plan.computation_type) is astx.Int16
+    assert type(plan.result_type) is astx.Int16
+    expected = -256
+    assert numeric_constant(expression) == expected
+
+
+@pytest.mark.parametrize(
+    "operand",
+    [
+        astx.LiteralBoolean(True),
+        astx.LiteralFloat32(2.0),
+        astx.LiteralUTF8String("mask"),
+        astx.LiteralList([astx.LiteralInt32(1)]),
+        astx.Cast(astx.LiteralInt32(1), astx.NullableType(astx.Int32())),
+    ],
+)
+def test_integer_xor_rejects_other_scalar_domains(
+    operand: astx.DataType,
+) -> None:
+    """
+    title: Reject operands outside the integer XOR domain during analysis.
+    parameters:
+      operand: Operand to reject.
+    """
+    with pytest.raises(SemanticError, match="requires fixed-width integer"):
+        analyze(astx.BinaryOp("^", operand, astx.LiteralInt32(2)))
+
+
+def test_integer_xor_rejects_incompatible_integer_domains() -> None:
+    """
+    title: Require a lossless common integer type for XOR.
+    """
+    with pytest.raises(SemanticError, match="no lossless common type"):
+        analyze(
+            astx.BinaryOp("^", astx.LiteralInt64(1), astx.LiteralUInt64(2))
+        )
+
+
 def _semantic_type(node: astx.AST) -> astx.DataType | None:
     """
     title: Return the resolved semantic type attached to one node.

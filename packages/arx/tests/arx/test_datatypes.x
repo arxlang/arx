@@ -176,3 +176,18 @@ fn test_scalar_remainder_and_negation() -> none:
   assert 3 - -2 == 5
   assert -move == 5
   assert 17 % 5 * 2 == 4
+
+fn test_integer_xor() -> none:
+  ```
+  title: Toggle integer bits with lossless operand promotion
+  ```
+  signed: i8 = -1
+  mask: u8 = 255
+  mixed: i16 = signed ^ mask
+  assert mixed == -256
+  high: u64 = 9223372036854775808
+  assert high ^ 1 == 9223372036854775809
+  assert 1 + 1 ^ 3 == 1
+  calls: i64 = 0
+  assert (++calls + 2) ^ ++calls == 1
+  assert calls == 2

@@ -553,6 +553,25 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
             )
             self._set_type(node, None)
             return
+        if node.op_code == "^" and not (
+            (
+                lhs_type is not None
+                and rhs_type is not None
+                and integer_bounds(lhs_type) is not None
+                and integer_bounds(rhs_type) is not None
+            )
+            or (
+                isinstance(lhs_type, astx.SetType)
+                and isinstance(rhs_type, astx.SetType)
+            )
+        ):
+            self.context.diagnostics.add(
+                "bitwise XOR '^' requires fixed-width integer scalars",
+                node=node,
+                code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+            )
+            self._set_type(node, None)
+            return
         if resolve_column_binary(cast(SemanticAnalyzerCore, self), node):
             return
         flags = normalize_flags(node, lhs_type=lhs_type, rhs_type=rhs_type)

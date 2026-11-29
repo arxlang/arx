@@ -296,6 +296,8 @@ def analyze_constant_operation(
         value = left - right
     elif op == "*":
         value = left * right
+    elif op == "^":
+        value = left ^ right
     elif op in {"/", "%"}:
         invalid = right == 0 or (
             bounds[0] < 0 and left == bounds[0] and right == -1

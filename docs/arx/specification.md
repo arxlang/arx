@@ -109,6 +109,17 @@ must have the same integer type, or an explicit lossless specialization such as
 `wrapping_add<i64>(narrow, 1)`. Boolean and floating operands are rejected.
 These forms do not change surrounding expressions' checked behavior.
 
+### Integer bitwise XOR
+
+`lhs ^ rhs` sets each result bit when the corresponding bits of two fixed-width
+integer scalars differ. Both operands convert to their lossless common type
+before the operation. The result has that type. For example, `i8` XOR `u8`
+computes in `i16`, sign-extending the signed operand and zero-extending the
+unsigned operand. XOR produces a result within that type's bit width.
+
+XOR associates left and binds below addition and above comparisons, so
+`a + b ^ mask == value` means `((a + b) ^ mask) == value`.
+
 ### Integer division and remainder failures
 
 Signed integer `/` truncates toward zero. Scalar `%` is the remainder from that
