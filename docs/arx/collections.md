@@ -124,8 +124,8 @@ Bracket expressions evaluate once, left to right, and produce owned lists; only
 an explicit fixed-shape tensor target selects tensor storage. An explicit list
 target types fresh literal elements first. Otherwise all elements must have a
 common lossless domain, independent of order. Empty lists need a target, for
-example `values: list[i64] = []`. Nested owned lists remain unsupported.
-List literals can span multiple lines. Inside their brackets, line breaks and
+example `values: list[i64] = []`. Nested owned lists remain unsupported. List
+literals can span multiple lines. Inside their brackets, line breaks and
 continuation indentation are treated as whitespace.
 
 Direct indexing of an integer literal list such as `[-1, 0, 1][index]` can use
