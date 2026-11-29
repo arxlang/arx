@@ -1803,6 +1803,24 @@ class CursorProtocol(str, Enum):
     INDEXED = "indexed"
     RANGE = "range"
     GENERATOR = "generator"
+    CLASS = "class"
+
+
+@public
+@typechecked
+@dataclass(frozen=True)
+class ResolvedClassIteration:
+    """
+    title: Checked class iterator acquisition and advancement.
+    attributes:
+      cursor: Owning local initialized by the bound acquisition hook.
+      next_call: Bound advancement hook on the acquired cursor.
+      exhaustion: Trusted nominal exception that terminates advancement.
+    """
+
+    cursor: astx.VariableDeclaration
+    next_call: astx.MethodCall
+    exhaustion: ResolvedExceptionType
 
 
 @public
@@ -1826,6 +1844,9 @@ class ResolvedIteration:
         during iteration.
       extras: Extras.
       cursor_protocol: Cursor protocol.
+      class_iteration: Bound acquisition and advancement for class
+        cursors.
+      item_binding: Owning local for one successful class advancement.
       element_ownership: Scalars are copied values. String-list elements
         borrow their source until the existing loop adapter creates
         an independent local owner.
@@ -1843,6 +1864,8 @@ class ResolvedIteration:
     extras: dict[str, Any] = field(default_factory=dict)
     cursor_protocol: CursorProtocol | None = None
     element_ownership: Literal["value", "borrowed"] = "value"
+    class_iteration: ResolvedClassIteration | None = None
+    item_binding: astx.VariableDeclaration | None = None
 
 
 @public

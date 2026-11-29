@@ -60,6 +60,41 @@ class RangeType(CollectionType):
 
 @public
 @typechecked
+class IterationConstraint(DataType):
+    """
+    title: Structural iteration bound for a concrete template argument.
+    attributes:
+      element_type: Exact type of yielded items.
+      requires_iterator: Whether the input must itself support advancement.
+    """
+
+    element_type: DataType
+    requires_iterator: bool
+
+    def __init__(
+        self, element_type: DataType, *, requires_iterator: bool = False
+    ) -> None:
+        """
+        title: Require an iterable or iterator over a specific item type.
+        parameters:
+          element_type: Exact type of yielded items.
+          requires_iterator: Require advancement on the input itself.
+        """
+        super().__init__()
+        self.element_type = element_type
+        self.requires_iterator = requires_iterator
+
+    def __str__(self) -> str:
+        """
+        title: Render the constraint and its item type.
+        returns: Name with the required item type.
+        """
+        kind = "iterator" if self.requires_iterator else "iterable"
+        return f"{kind}[{_format_type_name(self.element_type)}]"
+
+
+@public
+@typechecked
 class SequenceType(CollectionType):
     """
     title: Read-only ordered, sized, indexable sequence parameter contract.

@@ -6,6 +6,8 @@ attributes:
   CONTEXT_ENTER_HOOK: Context enter hook.
   CONTEXT_EXIT_HOOK: Context exit hook.
   COPY_HOOK: Class copy protocol hook.
+  ITER_HOOK: Iterator acquisition hook.
+  NEXT_HOOK: Iterator advancement hook.
   CLASS_HOOKS: Class hooks.
   LIFECYCLE_HOOKS: Lifecycle hooks.
   DUNDER_MIN_LENGTH: Dunder min length.
@@ -92,6 +94,12 @@ CONTEXT_EXIT_HOOK: Final = ClassHookSpec(
 COPY_HOOK: Final = ClassHookSpec(
     "__copy__", accepts_parameters=False, is_lifecycle=False
 )
+ITER_HOOK: Final = ClassHookSpec(
+    "__iter__", accepts_parameters=False, is_lifecycle=False
+)
+NEXT_HOOK: Final = ClassHookSpec(
+    "__next__", accepts_parameters=False, is_lifecycle=False
+)
 CLASS_HOOKS: Final[Mapping[str, ClassHookSpec]] = MappingProxyType(
     {
         hook.name: hook
@@ -101,6 +109,8 @@ CLASS_HOOKS: Final[Mapping[str, ClassHookSpec]] = MappingProxyType(
             CONTEXT_ENTER_HOOK,
             CONTEXT_EXIT_HOOK,
             COPY_HOOK,
+            ITER_HOOK,
+            NEXT_HOOK,
         )
     }
 )

@@ -115,6 +115,9 @@ fn list_loop() -> i32:
   return total
 ````
 
+Class values can supply their own cursors through the
+[iteration protocol](classes.md#iteration-protocol).
+
 The old colon range header syntax was removed. Use builtin `range(...)` or any
 other supported iterable expression instead.
 

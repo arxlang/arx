@@ -35,6 +35,12 @@ class RuntimeError(Exception):
   summary: Nominal Exception subtype with an inherited message constructor.
   ```
 
+class StopIteration(Exception):
+  ```
+  title: StopIteration
+  summary: Signals that an iterator has no further items.
+  ```
+
 class AssertionError(Exception):
   ```
   title: AssertionError

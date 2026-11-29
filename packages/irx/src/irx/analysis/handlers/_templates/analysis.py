@@ -6,6 +6,7 @@ summary: Prepare generated specializations and analyze their concrete function
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from itertools import product
 from typing import cast
 
@@ -171,8 +172,16 @@ class TemplateAnalysisVisitorMixin(TemplateResolutionVisitorMixin):
         if getattr(definition, _SPECIALIZATION_ANALYZED_ATTR, False):
             return
         diagnostic_count_before = len(self.context.diagnostics.diagnostics)
-        self._analyze_specialized_function_body(function)
+        # Recursive calls reuse this specialization while its body is active.
         setattr(definition, _SPECIALIZATION_ANALYZED_ATTR, True)
+        scope = (
+            self.context.specialization_scope(function)
+            if self.context.current_function is not None
+            or self.context.current_module_key != function.module_key
+            else nullcontext()
+        )
+        with scope:
+            self._analyze_specialized_function_body(function)
         if (
             len(self.context.diagnostics.diagnostics)
             == diagnostic_count_before

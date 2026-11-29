@@ -43,6 +43,8 @@ def test_hook_registry_and_phase_metadata() -> None:
         "__enter__",
         "__exit__",
         "__copy__",
+        "__iter__",
+        "__next__",
     }
     assert set(LIFECYCLE_HOOKS) == {"__init__", "__del__"}
     initializer = hook_method("__init__")

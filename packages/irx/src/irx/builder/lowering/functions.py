@@ -739,6 +739,14 @@ class FunctionVisitorMixin(ClassVisitorMixin):
         ):
             self.visit(info.collection_length)
             return
+        if isinstance(info, SemanticInfo) and info.resolved_method_call:
+            result = self.lower_instance_method(
+                node, node.args[0], info.resolved_method_call
+            )
+            if result is not None:
+                self._register_call_result_cleanup(node, result)
+                self.result_stack.append(result)
+            return
         if self.emit_operation(node):
             return
         semantic = getattr(node, "semantic", None)

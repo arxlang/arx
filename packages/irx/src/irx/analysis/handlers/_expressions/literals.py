@@ -11,7 +11,6 @@ summary: Handle literal expressions, list operations, and generic subscript
 from __future__ import annotations
 
 from contextlib import ExitStack, contextmanager
-from dataclasses import replace
 from datetime import date, datetime, time
 from typing import Iterator, cast
 
@@ -32,7 +31,10 @@ from irx.analysis.handlers.base import (
     SemanticAnalyzerCore,
     SemanticVisitorMixinBase,
 )
-from irx.analysis.iterables import resolve_iteration_capability
+from irx.analysis.iterables import (
+    bind_iteration_target,
+    resolve_iteration_capability,
+)
 from irx.analysis.normalization import normalize_flags, normalize_operator
 from irx.analysis.nullable import resolve_column_index
 from irx.analysis.numeric_literals import (
@@ -217,6 +219,7 @@ class ExpressionLiteralVisitorMixin(SemanticVisitorMixinBase):
         iteration = resolve_iteration_capability(
             clause.iterable,
             iterable_type,
+            analyzer=cast(SemanticAnalyzerCore, self),
         )
         if iteration is None:
             self.context.diagnostics.add(
@@ -235,7 +238,9 @@ class ExpressionLiteralVisitorMixin(SemanticVisitorMixinBase):
             kind="comprehension",
             iteration_kind=iteration.kind,
         )
-        resolved_iteration = replace(iteration, target_symbol=symbol)
+        resolved_iteration = bind_iteration_target(
+            cast(SemanticAnalyzerCore, self), iteration, clause.target, symbol
+        )
         self._set_iteration(clause.iterable, resolved_iteration)
         self._set_iteration(clause, resolved_iteration)
         self._set_type(clause, iteration.element_type)

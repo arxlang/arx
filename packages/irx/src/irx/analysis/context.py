@@ -22,7 +22,7 @@ from irx.analysis.resolved_nodes import (
     SemanticStruct,
     SemanticSymbol,
 )
-from irx.analysis.scopes import ScopeStack
+from irx.analysis.scopes import Scope, ScopeStack
 from irx.diagnostics import DiagnosticBag
 from irx.native import ComputeKernel, MemoryOperation, TableIOOperation
 from irx.typecheck import typechecked
@@ -63,6 +63,7 @@ class SemanticContext:
       and transient current-node context for the analyzer.
     attributes:
       scopes: Scopes.
+      module_scopes: Module lexical scopes for on-demand specialization.
       diagnostics: Collected structured diagnostics.
       functions: Functions.
       structs: Structs.
@@ -120,6 +121,7 @@ class SemanticContext:
     runtime_exception_types: dict[str, ResolvedExceptionType] = field(
         default_factory=dict
     )
+    module_scopes: dict[ModuleKey, Scope] = field(default_factory=dict)
     _symbol_counter: int = 0
     _method_slot_counter: int = 0
 
@@ -317,6 +319,53 @@ class SemanticContext:
             yield
         finally:
             self.current_class = previous
+
+    @private
+    @contextmanager
+    @typechecked
+    def specialization_scope(
+        self, function: SemanticFunction
+    ) -> Iterator[None]:
+        """
+        title: Analyze a specialization in its defining lexical environment.
+        parameters:
+          function: Concrete specialization with its owning module.
+        returns: Context that restores the caller after specialization.
+        """
+        saved_scopes = self.scopes
+        saved_class = self.current_class
+        saved_control = (
+            self.loop_depth,
+            self.exception_region_depth,
+            self.check_constant_expressions,
+            self.local_list_moves,
+        )
+        scopes = ScopeStack()
+        root = self.module_scopes.get(function.module_key)
+        if root is not None:
+            scopes.push("module").symbols.update(root.symbols)
+        self.scopes = scopes
+        owner = function.signature.metadata.get("class_name")
+        self.current_class = (
+            self.get_class(function.module_key, owner)
+            if isinstance(owner, str)
+            else None
+        )
+        self.loop_depth = 0
+        self.exception_region_depth = 0
+        self.check_constant_expressions = True
+        try:
+            with self.in_module(function.module_key):
+                yield
+        finally:
+            self.scopes = saved_scopes
+            self.current_class = saved_class
+            (
+                self.loop_depth,
+                self.exception_region_depth,
+                self.check_constant_expressions,
+                self.local_list_moves,
+            ) = saved_control
 
     @contextmanager
     def in_module(self, module_key: ModuleKey) -> Iterator[None]:

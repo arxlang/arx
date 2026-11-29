@@ -8,7 +8,7 @@ summary: Handle returns, loops, and branch-level validation while using shared
 
 from __future__ import annotations
 
-from dataclasses import replace
+from typing import cast
 
 import astx
 
@@ -25,7 +25,10 @@ from irx.analysis.handlers.base import (
     SemanticAnalyzerCore,
     SemanticVisitorMixinBase,
 )
-from irx.analysis.iterables import resolve_iteration_capability
+from irx.analysis.iterables import (
+    bind_iteration_target,
+    resolve_iteration_capability,
+)
 from irx.analysis.normalization import normalize_flags, normalize_operator
 from irx.analysis.numeric_literals import contextualize_literal
 from irx.analysis.ownership import (
@@ -816,6 +819,7 @@ class ControlFlowVisitorMixin(SemanticVisitorMixinBase):
             iteration = resolve_iteration_capability(
                 node.iterable,
                 iterable_type,
+                analyzer=cast(SemanticAnalyzerCore, self),
             )
             if iteration is None:
                 self.context.diagnostics.add(
@@ -834,7 +838,12 @@ class ControlFlowVisitorMixin(SemanticVisitorMixinBase):
                 kind="for-in",
                 iteration_kind=iteration.kind,
             )
-            resolved_iteration = replace(iteration, target_symbol=symbol)
+            resolved_iteration = bind_iteration_target(
+                cast(SemanticAnalyzerCore, self),
+                iteration,
+                node.target,
+                symbol,
+            )
             self._set_iteration(node.iterable, resolved_iteration)
             self._set_iteration(node, resolved_iteration)
             with (

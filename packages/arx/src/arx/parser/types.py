@@ -435,6 +435,21 @@ class TypeParserMixin(ParserMixinBase):
                 inner = self.parse_type(type_context=TypeUseContext.NESTED)
                 self._consume_operator("]")
                 type_ = astx.NullableType(inner)
+            elif (
+                type_name in {"iterable", "iterator"}
+                and self._peek_token().value == "["
+            ):
+                if type_context is not TypeUseContext.TEMPLATE_BOUND:
+                    raise ParserException(
+                        f"{type_name}[T] is a template bound"
+                    )
+                self.tokens.get_next_token()
+                self._consume_operator("[")
+                element = self.parse_type(type_context=TypeUseContext.NESTED)
+                self._consume_operator("]")
+                type_ = astx.IterationConstraint(
+                    element, requires_iterator=type_name == "iterator"
+                )
             elif type_name in {"list", "sequence"}:
                 self.tokens.get_next_token()  # eat list
                 self._consume_operator("[")

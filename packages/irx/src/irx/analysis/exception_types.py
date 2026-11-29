@@ -36,6 +36,7 @@ EXCEPTION_HIERARCHY = (
     ("ValueError", "Exception"),
     ("TypeError", "Exception"),
     ("RuntimeError", "Exception"),
+    ("StopIteration", "Exception"),
     ("AssertionError", "Exception"),
     ("OSError", "Exception"),
     ("ArithmeticError", "Exception"),

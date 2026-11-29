@@ -19,7 +19,9 @@ from public import private
 from irx.analysis.class_lifecycle import (
     COPY_HOOK,
     INITIALIZER_HOOK,
+    ITER_HOOK,
     LIFECYCLE_HOOKS,
+    NEXT_HOOK,
     field_resource,
     unsupported_class_field,
     validate_file_fields,
@@ -84,9 +86,13 @@ class DeclarationClassMemberVisitorMixin(DeclarationClassMethodVisitorMixin):
                     code=DiagnosticCodes.SEMANTIC_INVALID_FIELD_ACCESS,
                 )
                 continue
-            if attribute.name == COPY_HOOK.name:
+            if attribute.name in {
+                COPY_HOOK.name,
+                ITER_HOOK.name,
+                NEXT_HOOK.name,
+            }:
                 self.context.diagnostics.add(
-                    "__copy__ is reserved for a method",
+                    f"{attribute.name} is reserved for a method",
                     node=attribute,
                     code=DiagnosticCodes.SEMANTIC_INVALID_FIELD_ACCESS,
                 )
@@ -307,6 +313,11 @@ class DeclarationClassMemberVisitorMixin(DeclarationClassMethodVisitorMixin):
                 class_, method, signature, is_static=is_static
             ):
                 continue
+            if method.name in {ITER_HOOK.name, NEXT_HOOK.name}:
+                if not self.valid_iteration_hook(
+                    method, signature, is_static=is_static
+                ):
+                    continue
             signature_key = self._method_signature_key(
                 method.name,
                 signature,
@@ -536,6 +547,50 @@ class DeclarationClassMemberVisitorMixin(DeclarationClassMethodVisitorMixin):
             f"copy hook must be an instance method "
             f"'__copy__(self) -> {class_.name}' without additional "
             "parameters, templates, or an extern declaration",
+            node=method,
+            code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+        )
+        return False
+
+    @private
+    def valid_iteration_hook(
+        self,
+        method: astx.FunctionDef,
+        signature: FunctionSignature,
+        *,
+        is_static: bool,
+    ) -> bool:
+        """
+        title: Validate the public instance shape of an iteration hook.
+        parameters:
+          method: Hook declaration.
+          signature: Visible signature without the receiver.
+          is_static: Whether the hook lacks an instance receiver.
+        returns: Whether the declaration satisfies the protocol.
+        """
+        result = signature.return_type
+        if (
+            not is_static
+            and not signature.parameters
+            and not signature.is_extern
+            and not signature.is_variadic
+            and not astx.is_template_node(method.prototype)
+            and method.prototype.visibility is astx.VisibilityKind.public
+            and (
+                isinstance(result, astx.ClassType)
+                if method.name == ITER_HOOK.name
+                else not isinstance(result, astx.NoneType)
+            )
+        ):
+            return True
+        expected = (
+            "an iterator class"
+            if method.name == ITER_HOOK.name
+            else "an item type"
+        )
+        self.context.diagnostics.add(
+            f"'{method.name}' must be a public instance method with only "
+            f"self, returning {expected}",
             node=method,
             code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
         )

@@ -19,7 +19,7 @@ from irx.builder.diagnostics import (
 from irx.builder.lowering.ranges import range_item
 from irx.builder.lowering.sequences import adapt_sequence, read_sequence
 from irx.builder.runtime import safe_pop
-from irx.builder.state import CleanupAction
+from irx.builder.state import CleanupAction, ExceptionTarget
 from irx.diagnostics import DiagnosticCodes
 from irx.typecheck import typechecked
 
@@ -86,12 +86,18 @@ class LoweredCursor:
             metadata="cursor_protocol",
             context="cursor acquisition",
         )
-        visitor.visit(plan.iterable_node)
-        self.source: ir.Value = require_lowered_value(
-            safe_pop(visitor.result_stack),
-            node=plan.iterable_node,
-            context="cursor input",
-        )
+        self.source: ir.Value | None = None
+        if plan.class_iteration is not None:
+            depth = len(visitor.cleanup_stack)
+            visitor.visit(plan.class_iteration.cursor)
+            visitor._emit_temporary_cleanups(depth)
+        else:
+            visitor.visit(plan.iterable_node)
+            self.source = require_lowered_value(
+                safe_pop(visitor.result_stack),
+                node=plan.iterable_node,
+                context="cursor input",
+            )
         builder = visitor._llvm.ir_builder
         element = require_semantic_metadata(
             visitor._llvm_type_for_ast_type(plan.element_type),
@@ -108,14 +114,17 @@ class LoweredCursor:
         self.active: ir.Value = visitor.create_entry_block_alloca(
             "cursor.active", ir.IntType(1)
         )
-        builder.store(ir.Constant(ir.IntType(64), 0), self.position)
-        builder.store(ir.Constant(ir.IntType(1), 1), self.active)
         self.length: ir.Value | None = None
         self.view: ir.Value | None = None
         self.header: ir.Value | None = None
         self.frame: ir.Value | None = None
         self.resume: ir.Value | None = None
         self.produced: ir.Value | None = None
+        if self.protocol is CursorProtocol.CLASS:
+            return
+        assert self.source is not None
+        builder.store(ir.Constant(ir.IntType(64), 0), self.position)
+        builder.store(ir.Constant(ir.IntType(1), 1), self.active)
         if self.protocol is CursorProtocol.RANGE:
             self.length = builder.extract_value(self.source, 2)
         elif self.protocol is CursorProtocol.INDEXED:
@@ -210,7 +219,7 @@ class LoweredCursor:
             )
             exceptions.propagate_status(self.plan.iterable_node, status)
             return builder.load(self.produced)
-        assert self.length is not None
+        assert self.length is not None and self.source is not None
         index = builder.load(self.position)
         has_item = builder.icmp_unsigned("<", index, self.length)
         with builder.if_then(has_item):
@@ -231,6 +240,72 @@ class LoweredCursor:
                 self.position,
             )
         return has_item
+
+    def advance_to(self, body: ir.Block, exhausted: ir.Block) -> None:
+        """
+        title: Bind owned items only after successful advancement.
+        parameters:
+          body: Block entered with a valid item.
+          exhausted: Block entered when the cursor is exhausted.
+        """
+        visitor = self.visitor
+        builder = visitor._llvm.ir_builder
+        plan = self.plan.class_iteration
+        if plan is None:
+            builder.cbranch(self.advance(), body, exhausted)
+            return
+
+        exceptions = cast("ExceptionVisitorMixin", visitor)
+        initial = list(visitor.cleanup_stack)
+        failed = builder.function.append_basic_block("cursor.failed")
+        stopped = builder.function.append_basic_block("cursor.exhausted")
+        propagate = builder.function.append_basic_block("cursor.propagate")
+        visitor.exception_targets.append(ExceptionTarget(failed, len(initial)))
+        try:
+            if self.plan.item_binding is not None:
+                visitor.visit(self.plan.item_binding)
+            else:
+                visitor.visit(plan.next_call)
+                value = require_lowered_value(
+                    safe_pop(visitor.result_stack),
+                    node=plan.next_call,
+                    context="cursor item",
+                )
+                builder.store(value, self.item)
+        finally:
+            visitor.exception_targets.pop()
+
+        visitor._emit_temporary_cleanups(len(initial))
+        builder.branch(body)
+        success_actions = visitor.cleanup_stack
+        visitor.cleanup_stack = initial
+        try:
+            builder.position_at_end(failed)
+            ctx = exceptions.context_value()
+            matches = exceptions.exception_call(
+                "matches",
+                [
+                    ctx,
+                    exceptions.exception_string(
+                        plan.exhaustion.class_.qualified_name
+                    ),
+                ],
+            )
+            builder.cbranch(
+                builder.icmp_signed(
+                    "!=", matches, ir.Constant(matches.type, 0)
+                ),
+                stopped,
+                propagate,
+            )
+            builder.position_at_end(stopped)
+            token = exceptions.exception_call("handler_enter", [ctx])
+            exceptions.exception_call("handler_leave", [ctx, token])
+            builder.branch(exhausted)
+            builder.position_at_end(propagate)
+            exceptions.emit_exception_transfer(plan.next_call)
+        finally:
+            visitor.cleanup_stack = success_actions
 
     def require_view(self) -> ir.Value:
         """
@@ -281,29 +356,41 @@ def lower_cursor_loop(
         metadata="target storage",
         context="cursor loop",
     )
-    storage = visitor.create_entry_block_alloca(target.name, type_)
+    storage = (
+        visitor.create_entry_block_alloca(target.name, type_)
+        if plan.item_binding is None
+        else None
+    )
     condition, body, done = control._append_basic_blocks(
         "cursor", "next", "body", "done"
     )
     builder = visitor._llvm.ir_builder
     builder.branch(condition)
     builder.position_at_end(condition)
-    builder.cbranch(cursor.advance(), body, done)
     with control._loop_scope(break_target=done, continue_target=condition):
+        item_depth = len(visitor.cleanup_stack)
+        cursor.advance_to(body, done)
         builder.position_at_end(body)
-        item = visitor._cast_ast_value(
-            builder.load(cursor.item),
-            source_type=plan.element_type,
-            target_type=target.type_,
-        )
-        builder.store(item, storage)
-        key = semantic_symbol_key(node.target, target.name)
-        with control._temporary_named_value(
-            key, storage, is_constant=not target.is_mutable
-        ):
+        if plan.item_binding is None:
+            item = visitor._cast_ast_value(
+                builder.load(cursor.item),
+                source_type=plan.element_type,
+                target_type=target.type_,
+            )
+            assert storage is not None
+            builder.store(item, storage)
+            key = semantic_symbol_key(node.target, target.name)
+            with control._temporary_named_value(
+                key, storage, is_constant=not target.is_mutable
+            ):
+                control._discard_child_results(node.body)
+        else:
             control._discard_child_results(node.body)
         if not builder.block.is_terminated:
+            if plan.item_binding is not None:
+                visitor._emit_active_cleanups(item_depth)
             builder.branch(condition)
+        del visitor.cleanup_stack[item_depth:]
     builder.position_at_end(done)
     visitor._emit_active_cleanups(depth)
     del visitor.cleanup_stack[depth:]

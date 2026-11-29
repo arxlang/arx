@@ -410,6 +410,11 @@ def clone_type(type_: astx.DataType) -> astx.DataType:
                 ),
             )
         )
+    if isinstance(type_, astx.IterationConstraint):
+        return astx.IterationConstraint(
+            clone_type(type_.element_type),
+            requires_iterator=type_.requires_iterator,
+        )
     if isinstance(type_, astx.SequenceType):
         return with_alias(astx.SequenceType(clone_type(type_.element_type)))
     if isinstance(type_, astx.ColumnType):
@@ -573,6 +578,9 @@ def display_type_name(type_: astx.DataType | None) -> str:
     alias_name = getattr(type_, "alias_name", None)
     if isinstance(alias_name, str):
         return alias_name
+    if isinstance(type_, astx.IterationConstraint):
+        kind = "iterator" if type_.requires_iterator else "iterable"
+        return f"{kind}[{display_type_name(type_.element_type)}]"
     if (payload := nullable_class_type(type_)) is not None:
         return f"{display_type_name(payload)} | none"
     if isinstance(
@@ -685,6 +693,12 @@ def same_type(lhs: astx.DataType | None, rhs: astx.DataType | None) -> bool:
     """
     if lhs is None or rhs is None:
         return False
+    if isinstance(lhs, astx.IterationConstraint) and isinstance(
+        rhs, astx.IterationConstraint
+    ):
+        return lhs.requires_iterator == rhs.requires_iterator and same_type(
+            lhs.element_type, rhs.element_type
+        )
     if isinstance(lhs, astx.SequenceType) and isinstance(
         rhs, astx.SequenceType
     ):
