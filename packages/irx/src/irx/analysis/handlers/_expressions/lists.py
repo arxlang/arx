@@ -11,6 +11,11 @@ import astx
 
 from public import private
 
+from irx.analysis.borrows import (
+    LIST_INDEX_WIDTH,
+    analyze_list_index_base,
+    check_borrow_access,
+)
 from irx.analysis.handlers.base import (
     SemanticAnalyzerCore,
     SemanticVisitorMixinBase,
@@ -19,14 +24,22 @@ from irx.analysis.numeric_literals import (
     contextualize_literal,
     literal_semantic,
 )
-from irx.analysis.ownership import list_resource_ownership, resource_ownership
+from irx.analysis.ownership import (
+    list_resource_ownership,
+    resource_ownership,
+    symbol_resource_ownership,
+)
 from irx.analysis.resolved_nodes import (
+    FailedInferenceType,
     OwnershipKind,
     ResolvedGeneratorFunction,
+    ResolvedListStore,
     ResourceKind,
 )
 from irx.analysis.types import (
+    bit_width,
     is_assignable,
+    is_integer_type,
     is_numeric_type,
     is_string_type,
     same_type,
@@ -144,6 +157,134 @@ def borrow_list_projection(node: astx.AST) -> None:
             ).resource_ownership = list_resource_ownership(
                 OwnershipKind.BORROWED
             )
+
+
+@private
+@typechecked
+def resolve_list_store(
+    analyzer: SemanticAnalyzerCore, node: astx.BinaryOp
+) -> bool:
+    """
+    title: Analyze an indexed assignment to a named list or list parameter.
+    summary: Evaluate the value first, then check the target indices in order.
+      Protect an outer element address from writes while computing a deeper
+      index. Check write permission separately from reads.
+    parameters:
+      analyzer: Active analyzer.
+      node: Source assignment.
+    returns: Whether the assignment uses a named list projection.
+    """
+    root: astx.AST = node.lhs
+    projections: list[astx.ListIndex | astx.SubscriptExpr] = []
+    while isinstance(root, (astx.ListIndex, astx.SubscriptExpr)):
+        if isinstance(root, astx.SubscriptExpr) and root.is_slice:
+            return False
+        projections.append(root)
+        root = root.base if isinstance(root, astx.ListIndex) else root.value
+    if not projections or not isinstance(root, astx.Identifier):
+        return False
+    context = analyzer.context
+    symbol = context.scopes.resolve(root.name)
+    if symbol is None or not isinstance(symbol.type_, astx.ListType):
+        return False
+    projections.reverse()
+    element_type: astx.DataType | None = symbol.type_
+    for projection in projections:
+        element_type = list_element_type(element_type)
+        analyzer._set_type(projection, element_type)
+        analyzer._semantic(projection).resource_ownership = None
+
+    analyzer._set_type(node, astx.NoneType())
+    contextualize_literal(node.rhs, element_type)
+    analyzer.visit(node.rhs)
+    analyze_list_index_base(analyzer, root)
+
+    indices = tuple(projection.index for projection in projections)
+    analyzer.visit(indices[0])
+    if len(indices) > 1:
+        with context.pin_list_store_root(symbol.symbol_id):
+            for index in indices[1:]:
+                analyzer.visit(index)
+    for index in indices:
+        index_type = analyzer._expr_type(index)
+        if isinstance(index_type, FailedInferenceType):
+            continue
+        if (
+            not is_integer_type(index_type)
+            or bit_width(index_type) > LIST_INDEX_WIDTH
+        ):
+            context.diagnostics.add(
+                "a list assignment requires an integer index up to 64 bits",
+                node=index,
+                code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+            )
+
+    if element_type is None or not list_supports_owned_element(element_type):
+        context.diagnostics.add(
+            "assignment requires a path through lists to a supported element",
+            node=node.lhs,
+            code=DiagnosticCodes.SEMANTIC_INVALID_ASSIGNMENT_TARGET,
+        )
+        return True
+    ownership = symbol_resource_ownership(symbol)
+    declaration = symbol.declaration
+    if isinstance(declaration, astx.Argument):
+        writable = declaration.borrow_access is astx.BorrowAccess.exclusive
+    else:
+        writable = (
+            symbol.is_mutable
+            and ownership is not None
+            and ownership.kind is OwnershipKind.OWNED
+        )
+    if not writable:
+        context.diagnostics.add(
+            f"cannot assign through '{symbol.name}': list assignment requires "
+            "a mutable owner or exclusive list parameter",
+            node=root,
+            code=DiagnosticCodes.SEMANTIC_INVALID_ASSIGNMENT_TARGET,
+        )
+        return True
+    if not check_borrow_access(
+        context, symbol, node.lhs, write=True, index=indices[0]
+    ):
+        return True
+
+    if analyzer._require_value_expression(
+        node.rhs, context="list element assignment"
+    ):
+        validate_assignment(
+            context.diagnostics,
+            target_name="list element",
+            target_type=element_type,
+            value_type=analyzer._expr_type(node.rhs),
+            node=node.rhs,
+        )
+    kind = None
+    if isinstance(element_type, astx.ListType):
+        kind = ResourceKind.LIST
+        validate_nested_list_element(context.diagnostics, node.rhs)
+        borrow_list_projection(node.rhs)
+    elif is_string_type(element_type):
+        kind = ResourceKind.STRING
+    function = context.current_function
+    if (
+        kind is not None
+        and function is not None
+        and isinstance(
+            function.signature.metadata.get("generator"),
+            ResolvedGeneratorFunction,
+        )
+    ):
+        context.diagnostics.add(
+            "owned list item assignments in generators require "
+            "lifecycle cleanup",
+            node=node,
+            code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,
+        )
+    analyzer._semantic(node).resolved_list_store = ResolvedListStore(
+        root, indices, element_type, kind
+    )
+    return True
 
 
 @private

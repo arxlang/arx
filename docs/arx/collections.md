@@ -129,10 +129,12 @@ example `values: list[i64] = []`. List literals can span multiple lines. Inside
 their brackets, line breaks and continuation indentation are treated as
 whitespace.
 
-Lists can hold other lists, including empty rows and rows of different lengths.
-Inserting a child list copies it recursively. Indexing and iteration yield
-independent child values. Chained reads such as `rows[i][0]` can read a child
-directly when evaluating the remaining index cannot mutate the owner.
+Lists can nest to any depth and can include empty or ragged rows. Each index
+selects an element, and the next index uses the rules for that element's type.
+For example, `labels[i][j]` selects a character from a `list[str]`. Inserting a
+child list copies it recursively. Indexing and iteration yield independent child
+values. Chained reads can use a child's storage directly when the next index
+expression cannot mutate its owner.
 
 ```arx
 rows: list[list[i64]] = [[10, 20], []]
@@ -141,6 +143,19 @@ assert rows[2][0] == 30
 row: list[i64] = rows[0]
 row.append(40)
 assert len(rows[0]) == 2
+```
+
+Use an assignment statement with one or more indices to update a mutable list
+binding or an exclusive list parameter. Arx evaluates the right-hand side once,
+then evaluates and checks the indices from outermost to innermost. Deeper index
+expressions can read the target list. Mutating that list within a deeper index
+expression is a compile-time error. Replacing a string or child list copies the
+incoming value before releasing the old element.
+
+```arx
+layers: list[list[list[i64]]] = [[[10, 20], []]]
+layers[0][0][1] = 25
+layers[0][1] = [30]
 ```
 
 Direct indexing of an integer literal list such as `[-1, 0, 1][index]` can use

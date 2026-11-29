@@ -74,6 +74,7 @@ class SemanticContext:
       check_constant_expressions: Whether to use check constant expressions.
       loop_depth: Loop depth.
       active_list_iteration_owners: Active list iteration owners.
+      pinned_list_store_roots: List roots with an active indexed address.
       list_index_base: Receiver currently visited for projected list access.
       borrow_accesses: Resolved accesses in the current callable.
       local_list_moves: Number of resolved moves from named list bindings.
@@ -106,6 +107,7 @@ class SemanticContext:
     check_constant_expressions: bool = True
     loop_depth: int = 0
     active_list_iteration_owners: frozenset[str] = frozenset()
+    pinned_list_store_roots: frozenset[str] = frozenset()
     list_index_base: astx.Identifier | None = None
     borrow_accesses: dict[int, list[BorrowAccessCheck]] = field(
         default_factory=dict
@@ -147,6 +149,22 @@ class SemanticContext:
             yield
         finally:
             self.active_list_iteration_owners = previous
+
+    @contextmanager
+    @typechecked
+    def pin_list_store_root(self, symbol_id: str) -> Iterator[None]:
+        """
+        title: Keep projected storage live during deeper index evaluation.
+        parameters:
+          symbol_id: Identity of the list binding to protect.
+        returns: '...'
+        """
+        previous = self.pinned_list_store_roots
+        self.pinned_list_store_roots = previous | {symbol_id}
+        try:
+            yield
+        finally:
+            self.pinned_list_store_roots = previous
 
     @contextmanager
     def constant_diagnostics(self, enabled: bool) -> Iterator[None]:

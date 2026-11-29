@@ -56,6 +56,7 @@ from irx.builder.diagnostics import (
     require_semantic_metadata,
 )
 from irx.builder.lowering.classes import ClassVisitorMixin
+from irx.builder.lowering.list import ListVisitorMixin
 from irx.builder.lowering.nullable import NullableVisitorMixin
 from irx.builder.numeric import integer_operation, resolved_integer_operation
 from irx.builder.runtime import safe_pop
@@ -662,6 +663,15 @@ class BinaryOpVisitorMixin(ClassVisitorMixin):
         """
         if cast(NullableVisitorMixin, self).lower_column_operation(node):
             return
+        semantic = getattr(node, "semantic", None)
+        if (
+            isinstance(semantic, SemanticInfo)
+            and semantic.resolved_list_store is not None
+        ):
+            cast(ListVisitorMixin, self).lower_list_store(
+                node, semantic.resolved_list_store
+            )
+            return
         var_lhs = node.lhs
         if not isinstance(
             var_lhs,
@@ -685,7 +695,6 @@ class BinaryOpVisitorMixin(ClassVisitorMixin):
                 f"Cannot assign to '{lhs_name}': declared as constant"
             )
 
-        semantic = getattr(node, "semantic", None)
         managed = (
             semantic.resolved_resource_store if semantic is not None else None
         )

@@ -2145,6 +2145,54 @@ def owned_list_ir() -> tuple[ArxBuilder, str]:
     return builder, text
 
 
+@pytest.mark.parametrize(
+    ("body", "message"),
+    [
+        (
+            "fixed: const :: list[i32] = [1]\nfixed[0] = 2",
+            "requires a mutable owner",
+        ),
+        ("values[0.5] = 2", "requires an integer index"),
+        ("values[0] = true", "cannot assign"),
+        (
+            "saved: &i32 = &values[0]\nvalues[0] = 2",
+            "cannot write 'values' while it is borrowed",
+        ),
+        (
+            "rows: list[list[i32]] = [[1]]\nrows[0][grow(&&rows)] = 2",
+            "while evaluating a nested assignment index",
+        ),
+    ],
+)
+def test_invalid_indexed_list_stores(body: str, message: str) -> None:
+    """
+    title: Reject invalid types and overlapping writes to indexed places.
+    parameters:
+      body: Assignment or call exercising an invalid store.
+      message: Expected semantic diagnostic.
+    """
+    ArxIO.string_to_buffer(
+        "fn grow(rows: &&list[list[i32]]) -> i32:\n"
+        "  rows.append([3])\n"
+        "  return 0\n"
+        "fn main() -> i32:\n"
+        "  values: list[i32] = [1]\n" + indent(body, "  ") + "\n  return 0\n"
+    )
+    with pytest.raises(SemanticError, match=message):
+        ArxBuilder().translate(Parser().parse(Lexer().lex()))
+
+
+def test_read_only_list_parameter_rejects_indexed_store() -> None:
+    """
+    title: Require exclusive access to update an item through a parameter.
+    """
+    ArxIO.string_to_buffer(
+        "fn edit(values: &list[i32]) -> none:\n  values[0] = 2\n"
+    )
+    with pytest.raises(SemanticError, match="requires a mutable owner"):
+        ArxBuilder().translate(Parser().parse(Lexer().lex()))
+
+
 def test_immediate_nested_list_reads_do_not_clone_rows() -> None:
     """
     title: Read a scalar or length without copying its containing list.
