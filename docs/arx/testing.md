@@ -80,15 +80,14 @@ the nullable Series native header and compiled kernel calls.
 A separate Linux job runs `makim irx.test-sanitizers`: registered Arrow and
 Parquet runtime artifacts are compiled with AddressSanitizer and UBSan. Its
 standalone harness exercises ownership/release, nullable scalar and Series
-outputs, invalid indices, overflow, and durable atomic Parquet round trips.
-The harness uses the installed third-party Arrow libraries as provided.
+outputs, invalid indices, overflow, and durable atomic Parquet round trips. The
+harness uses the installed third-party Arrow libraries as provided.
 
 Run `python scripts/test_native_sanitizers.py` for local ASan and UBSan checks.
 Leak detection is enabled in Linux CI and defaults to off on macOS for
-compatibility with Apple Clang. Use `--leaks` on macOS if your sanitizer
-runtime supports it. Use `--no-leaks` in restricted local environments to run
-ASan and UBSan without a leak check. The runner reports when leak detection
-is disabled.
+compatibility with Apple Clang. Use `--leaks` on macOS if your sanitizer runtime
+supports it. Use `--no-leaks` in restricted local environments to run ASan and
+UBSan without a leak check. The runner reports when leak detection is disabled.
 
 Live cloud-provider compatibility requires provisioned services and credentials
 and is not covered by these jobs. Local URI and unsupported transaction/error
