@@ -206,6 +206,19 @@ fn test_indexed_list_stores() -> none:
   words[0][0] = "re" + "placement"
   words[0][0] = words[0][0]
   assert saved == "original" and words[0][0] == "replacement"
+  assert words[0][0][1] == "e"
+
+  blocks: list[list[list[list[i32]]]] = [
+    [[[1]]],
+    [[[2, 3]], [[4], [5, 6, 7]]],
+  ]
+  column: i64 = 2
+  blocks[1][1][1][column] = 40
+  assert blocks[1][1][1][column] == 40
+  assert blocks[1][0][0][1] == 3
+  row: list[i32] = blocks[1][1][1]
+  blocks[1][1][1] = [11]
+  assert row[column] == 40 and blocks[1][1][1][0] == 11
 
 fn test_indexed_list_store_failures() -> none:
   ```
@@ -229,6 +242,15 @@ fn test_indexed_list_store_failures() -> none:
   except ValueError:
     assert log.value == 14269
   assert rows[0][0] == 7
+
+  blocks: list[list[list[list[i32]]]] = [[[[8]]]]
+  log.value = 0
+  try:
+    blocks[0][0][record(log, 2)][record(log, 3)] = record(log, 1)
+    assert false
+  except IndexError:
+    assert log.value == 12
+  assert blocks[0][0][0][0] == 8
 
   words: list[list[str]] = [["keep"]]
   try:
