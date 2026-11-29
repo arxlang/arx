@@ -28,6 +28,7 @@ from irx.analysis.arrow_conversion import (
 )
 from irx.analysis.builtin_file import reject_native_file_cast
 from irx.analysis.class_lifecycle import class_ownership, resolve_store
+from irx.analysis.handlers._expressions.lists import resolve_list_store
 from irx.analysis.handlers.base import (
     SemanticAnalyzerCore,
     SemanticVisitorMixinBase,
@@ -416,9 +417,22 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
         """
         self._semantic(node).resource_ownership = None
         self._semantic(node).resolved_resource_store = None
+        self._semantic(node).resolved_list_store = None
         self._semantic(node).lifecycle_field_store = False
         expected = self._semantic(node).literal_context
         self._semantic(node).literal_context = None
+        if (
+            node.op_code == "="
+            and isinstance(node.lhs, (astx.ListIndex, astx.SubscriptExpr))
+            and resolve_list_store(cast(SemanticAnalyzerCore, self), node)
+        ):
+            specialized = specialize_binary_op(node)
+            if specialized is not node:
+                setattr(specialized, "semantic", self._semantic(node))
+            self._semantic(node).extras[SPECIALIZED_BINARY_OP_EXTRA] = (
+                specialized
+            )
+            return
         if expected is not None:
             contextualize_literal(node.lhs, expected)
             contextualize_literal(node.rhs, expected)

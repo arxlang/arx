@@ -165,6 +165,89 @@ fn test_nested_list_cleanup() -> none:
   assert caught
   assert rows[1][0] == 7
 
+fn store_through_borrow(rows: &&list[list[i32]], log: Trace) -> none:
+  ```
+  title: Update an original row through an exclusive list parameter
+  ```
+  rows[record(log, 2) - 2][record(log, 3) - 3] = record(log, 1)
+
+fn grow_and_select(values: &&list[i32]) -> i32:
+  ```
+  title: Grow a source list while choosing a replacement position
+  ```
+  for index in range(8):
+    values.append(index)
+  return 0
+
+fn test_indexed_list_stores() -> none:
+  ```
+  title: Update scalars, strings, and whole rows in owned lists
+  ```
+  flat: list[i8] = [1, 2]
+  first: &&i8 = &&flat[0]
+  flat[1] = 127
+  assert first == 1 and flat[1] == 127
+
+  rows: list[list[i32]] = [[8], [7]]
+  log: Trace = Trace()
+  store_through_borrow(&&rows, log)
+  assert log.value == 123 and rows[0][0] == 1
+  rows[0] = rows[1]
+  rows[1][0] = 6
+  assert rows[0][0] == 7
+
+  source: list[i32] = [4]
+  rows[grow_and_select(&&source)] = source
+  assert len(source) == 9
+  assert len(rows[0]) == 1 and rows[0][0] == 4
+
+  words: list[list[str]] = [["original"], []]
+  saved: str = words[0][0]
+  words[0][0] = "re" + "placement"
+  words[0][0] = words[0][0]
+  assert saved == "original" and words[0][0] == "replacement"
+
+fn test_indexed_list_store_failures() -> none:
+  ```
+  title: Keep the destination on failed evaluation or bounds checks
+  ```
+  rows: list[list[i32]] = [[7]]
+  log: Trace = Trace()
+  try:
+    rows[record(log, 4)][record(log, 5)] = record(log, 1)
+    assert false
+  except IndexError:
+    assert log.value == 14
+  try:
+    rows[0][record(log, 6)] = record(log, 2)
+    assert false
+  except IndexError:
+    assert log.value == 1426
+  try:
+    rows[record(log, 3)][0] = record(log, 9)
+    assert false
+  except ValueError:
+    assert log.value == 14269
+  assert rows[0][0] == 7
+
+  words: list[list[str]] = [["keep"]]
+  try:
+    words[1] = ["partial" + " row"]
+    assert false
+  except IndexError:
+    assert words[0][0] == "keep"
+  try:
+    words[0][1] = "partial" + " value"
+    assert false
+  except IndexError:
+    assert words[0][0] == "keep"
+
+  try:
+    words[0] = FallibleCopySource().words()
+    assert false
+  except ValueError:
+    assert words[0][0] == "keep"
+
 fn return_iterated_list() -> list[i32]:
   ```
   title: Return the iterated owner without losing its storage

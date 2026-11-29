@@ -18,6 +18,7 @@ from irx.analysis.resolved_nodes import (
     IterationKind,
     OwnershipKind,
     ResolvedIteration,
+    ResolvedListStore,
     ResourceKind,
     SemanticInfo,
 )
@@ -390,6 +391,95 @@ class ListVisitorMixin(VisitorMixinBase):
             element_type.as_pointer(),
             name="irx_list_at_typed_ptr",
         )
+
+    @private
+    def prepare_list_store_value(
+        self, node: astx.BinaryOp, plan: ResolvedListStore
+    ) -> tuple[ir.Value, CleanupAction | None]:
+        """
+        title: Snapshot the assignment value before evaluating any indices.
+        parameters:
+          node: Analyzed indexed assignment.
+          plan: Resolved leaf type and ownership policy.
+        returns: Converted value and rollback action for a pending owner.
+        """
+        builder = self._llvm.ir_builder
+        if plan.resource_kind is ResourceKind.LIST:
+            original = self._list_pointer_for_call(
+                node.rhs, name="list.store.input"
+            )
+            output = self.create_entry_block_alloca(
+                "list.store.copy", self._llvm_list_type()
+            )
+            self.clone_list_into(node, original, output)
+            return builder.load(output), self.track_list_construction(
+                output, keep_during_temporary_cleanup=True
+            )
+
+        self.visit(node.rhs)
+        value = self._cast_ast_value(
+            require_lowered_value(
+                safe_pop(self.result_stack),
+                node=node.rhs,
+                context="list store",
+            ),
+            source_type=self._resolved_ast_type(node.rhs),
+            target_type=plan.element_type,
+        )
+        if plan.resource_kind is not ResourceKind.STRING:
+            return value, None
+        owned = self._copy_string_to_heap(node, value)
+        free = self.require_runtime_symbol("libc", "free")
+
+        def release() -> None:
+            """
+            title: Free an unpublished replacement string.
+            """
+            self._llvm.ir_builder.call(free, [owned])
+
+        rollback = CleanupAction(release, fallible=False, lexical=True)
+        self.cleanup_stack.append(rollback)
+        return owned, rollback
+
+    @private
+    def lower_list_store(
+        self, node: astx.BinaryOp, plan: ResolvedListStore
+    ) -> None:
+        """
+        title: Store into the checked address of an original list element.
+        parameters:
+          node: Indexed assignment statement.
+          plan: Analyzed writable storage path.
+        """
+        depth = len(self.cleanup_stack)
+        value, rollback = self.prepare_list_store_value(node, plan)
+        list_ptr = self._lvalue_address(plan.root)
+        for index in plan.indices[:-1]:
+            list_ptr = self.list_element_address(
+                index,
+                list_ptr,
+                self.list_index_value(index),
+                self._llvm_list_type(),
+            )
+        leaf = plan.indices[-1]
+        address = self.list_element_address(
+            leaf, list_ptr, self.list_index_value(leaf), value.type
+        )
+        if len(self.cleanup_stack) > depth:
+            self._emit_temporary_cleanups(depth)
+
+        builder = self._llvm.ir_builder
+        if plan.resource_kind is ResourceKind.LIST:
+            destroy = self.require_runtime_symbol(
+                LIST_RUNTIME_FEATURE, LIST_DESTROY_SYMBOL
+            )
+            builder.call(destroy, [address])
+        elif plan.resource_kind is ResourceKind.STRING:
+            free = self.require_runtime_symbol("libc", "free")
+            builder.call(free, [builder.load(address)])
+        builder.store(value, address)
+        if rollback is not None:
+            self.cleanup_stack.remove(rollback)
 
     def _literal_list_pointer_for_runtime(
         self,

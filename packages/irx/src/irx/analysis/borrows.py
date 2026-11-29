@@ -469,6 +469,14 @@ def check_borrow_access(
             code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,
         )
         return False
+    if write and symbol.symbol_id in context.pinned_list_store_roots:
+        context.diagnostics.add(
+            f"cannot write to '{symbol.name}' while evaluating a nested "
+            "assignment index",
+            node=node,
+            code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,
+        )
+        return False
     record_borrow_access(
         context,
         symbol,

@@ -181,6 +181,8 @@ def main() -> None:
                 "test_list_copy_cleanup",
                 "test_nested_list_values",
                 "test_nested_list_cleanup",
+                "test_indexed_list_stores",
+                "test_indexed_list_store_failures",
             ),
             work,
             flags,

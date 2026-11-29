@@ -143,6 +143,19 @@ row.append(40)
 assert len(rows[0]) == 2
 ```
 
+Use an assignment statement with one or more indices to update a mutable list
+binding or an exclusive list parameter. Arx evaluates the right-hand side once,
+then evaluates and checks the indices from outermost to innermost. Deeper index
+expressions can read the target list. Mutating that list within a deeper index
+expression is a compile-time error. Replacing a string or child list copies the
+incoming value before releasing the old element.
+
+```arx
+rows: list[list[i64]] = [[10, 20], []]
+rows[0][1] = 25
+rows[1] = [30]
+```
+
 Direct indexing of an integer literal list such as `[-1, 0, 1][index]` can use
 static data and still checks bounds. For other lists and for fixed-shape tensors
 reused in a hot loop, construct the collection before the loop to avoid repeated

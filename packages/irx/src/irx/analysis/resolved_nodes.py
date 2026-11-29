@@ -102,6 +102,25 @@ class ResolvedBorrow:
     access: astx.BorrowAccess
 
 
+@private
+@typechecked
+@dataclass(frozen=True)
+class ResolvedListStore:
+    """
+    title: Resolve a writable path through dynamically owned lists.
+    attributes:
+      root: Identifier for the owning or exclusively borrowed list.
+      indices: Index expressions in outer-to-inner evaluation order.
+      element_type: Exact storage type at the final index.
+      resource_kind: Copy and release contract for an owned element.
+    """
+
+    root: astx.Identifier
+    indices: tuple[astx.AST, ...]
+    element_type: astx.DataType
+    resource_kind: ResourceKind | None = None
+
+
 @public
 @typechecked
 @dataclass(frozen=True, init=False)
@@ -2097,6 +2116,7 @@ class SemanticInfo:
       resolved_operator: Resolved operator.
       comparison_chain: Resolved comparisons for adjacent operands.
       resolved_assignment: Resolved assignment.
+      resolved_list_store: Resolved list element store.
       resolved_borrow: Resolved local borrow creation or retargeting.
       call_borrow_place: Resolved place passed by address to a callable.
       resolved_aug_assignment: Resolved aug assignment.
@@ -2168,6 +2188,7 @@ class SemanticInfo:
     resolved_operator: ResolvedOperator | None = None
     comparison_chain: tuple[ResolvedOperator, ...] = ()
     resolved_assignment: ResolvedAssignment | None = None
+    resolved_list_store: ResolvedListStore | None = None
     resolved_borrow: ResolvedBorrow | None = None
     call_borrow_place: ResolvedBorrowPlace | None = None
     resolved_aug_assignment: ResolvedAugAssignment | None = None
