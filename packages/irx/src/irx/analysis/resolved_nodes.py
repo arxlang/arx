@@ -29,7 +29,7 @@ from irx.typecheck import typechecked
 @typechecked
 class FailedInferenceType(astx.DataType):
     """
-    title: Track a value whose declaration already failed type inference.
+    title: Track a value whose declaration already failed type resolution.
     summary: This analysis-only type keeps name lookup available after an
       error. It carries no storage or lowering contract.
     """

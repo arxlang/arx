@@ -301,7 +301,8 @@ RecordBatch IPC, and current interoperability details.
 Use `nullable[T]` or `T | none` to annotate a nullable scalar. Both forms store
 a fixed-width numeric or Boolean scalar plus a validity bit. The two spellings
 work in variable, field, parameter, return, and type alias annotations.
-`none | T` is equivalent. A nullable column is spelled `series[T | none]`.
+`none | T` and `T | none | none` are equivalent. A nullable column is spelled
+`series[T | none]`.
 Indexing a nullable column returns `nullable[T]`; indexing a non-nullable column
 returns `T`. Indices are zero-based; negative or out-of-range indices fail at
 runtime.

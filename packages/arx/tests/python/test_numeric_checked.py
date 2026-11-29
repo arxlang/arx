@@ -734,35 +734,82 @@ def test_contextual_mutation_and_container_literals(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("body", "message"),
+    ("annotation", "initializer", "message"),
     [
         (
-            "value: (i64 | f64) = 1",
+            "i64 | f64",
+            "1",
             "union has no lossless scalar storage; "
             "use an explicit concrete type",
         ),
         (
-            "frame: dataframe[x:i8] = dataframe({x:[1]})\n"
-            "target: series[i64] = cast(frame.x, series[i64])",
-            "unsupported cast from SeriesType[Int8] to SeriesType[Int64]",
+            "(i64 | f64)",
+            "1",
+            "union has no lossless scalar storage; "
+            "use an explicit concrete type",
+        ),
+        (
+            "i64 | f64",
+            "none",
+            "union has no lossless scalar storage; "
+            "use an explicit concrete type",
+        ),
+        (
+            "none | none",
+            "none",
+            "none cannot be used as a storage type; choose a concrete "
+            "type or a nullable type",
+        ),
+        (
+            "(none | none)",
+            "none",
+            "none cannot be used as a storage type; choose a concrete "
+            "type or a nullable type",
         ),
     ],
 )
-def test_unsupported_storage_conversions_are_semantic_errors(
-    body: str, message: str
+def test_unsupported_union_storage_reports_annotation(
+    annotation: str, initializer: str, message: str
 ) -> None:
     """
-    title: Reject lossy union storage and unsupported collection casts before
-      LLVM.
+    title: Report unusable union storage at the type annotation.
     parameters:
-      body: Statements forming the body.
+      annotation: Grouped or ungrouped union type.
+      initializer: Source expression initializing the variable.
       message: Expected semantic diagnostic.
     """
     with pytest.raises(SemanticError) as error:
-        translate_numeric(numeric_program(body))
+        translate_numeric(
+            numeric_program(f"value: {annotation} = {initializer}")
+        )
+    (diagnostic,) = error.value.diagnostics.diagnostics
+    assert diagnostic.code == DiagnosticCodes.SEMANTIC_TYPE_MISMATCH
+    assert diagnostic.message == message
+    location = diagnostic.resolved_source()
+    assert location is not None
+    assert (location.line, location.col) == (
+        5,
+        10 + int(annotation.startswith("(")),
+    )
+
+
+def test_unsupported_collection_cast_is_a_semantic_error() -> None:
+    """
+    title: Reject an unsupported collection cast before LLVM.
+    """
+    with pytest.raises(SemanticError) as error:
+        translate_numeric(
+            numeric_program(
+                "frame: dataframe[x:i8] = dataframe({x:[1]})\n"
+                "target: series[i64] = cast(frame.x, series[i64])"
+            )
+        )
     diagnostics = error.value.diagnostics.diagnostics
     assert [(item.code, item.message) for item in diagnostics] == [
-        (DiagnosticCodes.SEMANTIC_TYPE_MISMATCH, message)
+        (
+            DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+            "unsupported cast from SeriesType[Int8] to SeriesType[Int64]",
+        )
     ]
 
 
@@ -784,6 +831,31 @@ def test_evaluated_constant_and_column_range_errors(body: str) -> None:
     """
     with pytest.raises(SemanticError):
         translate_numeric(numeric_program(body))
+
+
+def test_redundant_nullable_union_preserves_payload(tmp_path: Path) -> None:
+    """
+    title: Preserve null and the exact payload through a redundant union.
+    parameters:
+      tmp_path: Temporary directory for this test.
+    """
+    result = run_numeric(
+        tmp_path,
+        "skip()\n"
+        "exact: i64 | none | none = 9007199254740993\n"
+        "missing: i64 | none | none = none\n"
+        "assert fill_null(keep(exact), 0) == 9007199254740993\n"
+        "assert is_null(keep(missing))\n"
+        "wide: i32 | i64 = 9007199254740993\n"
+        "assert wide == 9007199254740993",
+        definitions=(
+            "fn keep(value: i64 | none | none) -> (i64 | none) | none:\n"
+            "  return value\n"
+            "fn skip() -> none | none:\n"
+            "  return\n"
+        ),
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_generic_union_bound_needs_no_runtime_storage(tmp_path: Path) -> None:
