@@ -1,6 +1,44 @@
 # Release Notes
 ---
 
+# [1.31.0](https://github.com/arxlang/arx/compare/1.30.0...1.31.0) (2026-11-29)
+
+
+### Bug Fixes
+
+* **arx:** accept nullable scalar union annotations ([#221](https://github.com/arxlang/arx/issues/221)) ([0e24e64](https://github.com/arxlang/arx/commit/0e24e6488d28735da28005164afa5130c21350a6))
+* **arx:** handle none literals and locate void diagnostics ([#245](https://github.com/arxlang/arx/issues/245)) ([c8c8d49](https://github.com/arxlang/arx/commit/c8c8d499e5e2d3258581b5bb7aed5a71a6216da8))
+* **arx:** locate print errors and suppress cascades ([#222](https://github.com/arxlang/arx/issues/222)) ([3693c4d](https://github.com/arxlang/arx/commit/3693c4d3e6ce4abf2f8435f8d75e2e27f7ed4e30))
+* **arx:** normalize nullable unions and report storage errors ([#246](https://github.com/arxlang/arx/issues/246)) ([da15228](https://github.com/arxlang/arx/commit/da15228e108dbf3909ae6d60243abdf33d043181))
+* **arx:** reject trailing tokens in blocks ([#216](https://github.com/arxlang/arx/issues/216)) ([c1bd546](https://github.com/arxlang/arx/commit/c1bd546fcb04c555fee785d28620ba76688e3a79))
+* **arx:** support Python-style chained comparisons ([#239](https://github.com/arxlang/arx/issues/239)) ([b42825e](https://github.com/arxlang/arx/commit/b42825e58111e52e0cc97f9377964fdfcd4a4a97))
+* **irx:** avoid rescanning strings for repeated text queries ([#217](https://github.com/arxlang/arx/issues/217)) ([73c8107](https://github.com/arxlang/arx/commit/73c8107f7ee0a8af370a7bb5d010ebbe82c9e36e))
+* **irx:** handle NaN in floating-point inequality ([#242](https://github.com/arxlang/arx/issues/242)) ([9a41401](https://github.com/arxlang/arx/commit/9a414016abe6ebc0abaedcaf9883ff2131fbfc34))
+* **irx:** preserve failed inference bindings ([#223](https://github.com/arxlang/arx/issues/223)) ([3f96ba6](https://github.com/arxlang/arx/commit/3f96ba66cab4c247ce437023d0dbbf33d94806aa))
+* **irx:** support string reassignment and local list moves ([#219](https://github.com/arxlang/arx/issues/219)) ([928c2aa](https://github.com/arxlang/arx/commit/928c2aa4c7e670fbd86f3f91a21a2c144549cea8))
+* **irx:** suppress cascading for-in inference diagnostics ([#243](https://github.com/arxlang/arx/issues/243)) ([12ef348](https://github.com/arxlang/arx/commit/12ef348007f67dfaf1132e38549940da0109a74a))
+* **irx:** validate comparison operand types ([#220](https://github.com/arxlang/arx/issues/220)) ([bb3442d](https://github.com/arxlang/arx/commit/bb3442d4b645650c5c7e75d29e5f99bdeb96666b))
+
+
+### Features
+
+* **arx:** add call-scoped list borrows ([#226](https://github.com/arxlang/arx/issues/226)) ([2e8c6f7](https://github.com/arxlang/arx/commit/2e8c6f74d77d2519f83c887d65052e1ee7d2b1a8))
+* **arx:** add direct lexical borrow aliases ([#225](https://github.com/arxlang/arx/issues/225)) ([2545394](https://github.com/arxlang/arx/commit/2545394e1ea6b52c20765f50e0da0d9fca6651d4))
+* **arx:** borrow immutable class fields ([#230](https://github.com/arxlang/arx/issues/230)) ([eb50363](https://github.com/arxlang/arx/commit/eb503634b8e3f19977a9127e8cfad4eaeea9916e))
+* **arx:** expose list copying through stdlib.memory ([#232](https://github.com/arxlang/arx/issues/232)) ([a5c2878](https://github.com/arxlang/arx/commit/a5c2878f017fa864c11a51a682d4cb75f852ec9a))
+* **arx:** retarget borrows across control flow ([#231](https://github.com/arxlang/arx/issues/231)) ([64010cc](https://github.com/arxlang/arx/commit/64010cc8f8d25e8b3015586528593223cfa62619))
+* **arx:** support call-scoped list element borrows ([#229](https://github.com/arxlang/arx/issues/229)) ([e323597](https://github.com/arxlang/arx/commit/e323597e593fe7cb9d8d6604fb5a995493243c2c))
+* **arx:** support class copy hooks ([#233](https://github.com/arxlang/arx/issues/233)) ([be0ab1e](https://github.com/arxlang/arx/commit/be0ab1ef9d310acf8c6e8d806b74ab693536f9ee))
+* **arx:** support class iteration protocols ([#244](https://github.com/arxlang/arx/issues/244)) ([564006c](https://github.com/arxlang/arx/commit/564006c6b3ba199516d5bdfe81f2b0fd51cbe356))
+* **arx:** support list borrows in methods and constructors ([#227](https://github.com/arxlang/arx/issues/227)) ([c03dfff](https://github.com/arxlang/arx/commit/c03dfff63079d94c7fae59637f1df4d9bd9ce1d0))
+* **arx:** support local list element borrows ([#228](https://github.com/arxlang/arx/issues/228)) ([37b87b7](https://github.com/arxlang/arx/commit/37b87b7ac0b1dd07a8e353cd8fbb961eb066e441))
+* **arx:** support weak class handles ([#234](https://github.com/arxlang/arx/issues/234)) ([825cb9c](https://github.com/arxlang/arx/commit/825cb9c049e0318f0e6531480f776069aea035b3))
+
+
+### Performance Improvements
+
+* **irx:** avoid allocation for inline integer list reads ([#224](https://github.com/arxlang/arx/issues/224)) ([8eabca1](https://github.com/arxlang/arx/commit/8eabca18152eed90a9a9bb828c860cbbe945d249))
+
 # [1.30.0](https://github.com/arxlang/arx/compare/1.29.0...1.30.0) (2026-11-22)
 
 
