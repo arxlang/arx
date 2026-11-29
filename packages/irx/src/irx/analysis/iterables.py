@@ -17,12 +17,14 @@ from plum import dispatch
 from public import private, public
 
 from irx.analysis.class_lifecycle import ITER_HOOK, NEXT_HOOK
-from irx.analysis.ownership import resource_ownership
+from irx.analysis.ownership import list_resource_ownership, resource_ownership
 from irx.analysis.resolved_nodes import (
     CursorProtocol,
     IterationKind,
     IterationOrder,
+    OwnershipKind,
     ResolvedClassIteration,
+    ResolvedGeneratorFunction,
     ResolvedIteration,
     ResourceKind,
     SemanticClass,
@@ -317,7 +319,7 @@ def bind_iteration_target(
     symbol: SemanticSymbol | None,
 ) -> ResolvedIteration:
     """
-    title: Give each class iterator item ordinary local assignment semantics.
+    title: Resolve the local ownership of each iterator item.
     parameters:
       analyzer: Active analyzer.
       plan: Resolved iterable capabilities.
@@ -325,9 +327,31 @@ def bind_iteration_target(
       symbol: Validated target binding.
     returns: Iteration plan with its resolved target and ownership metadata.
     """
-    if plan.class_iteration is None or symbol is None:
+    if symbol is None:
         return replace(plan, target_symbol=symbol)
     visitor = cast("SemanticAnalyzer", analyzer)
+    if plan.kind is IterationKind.LIST and isinstance(
+        plan.element_type, astx.ListType
+    ):
+        function = visitor.context.current_function
+        if function is not None and isinstance(
+            function.signature.metadata.get("generator"),
+            ResolvedGeneratorFunction,
+        ):
+            visitor.context.diagnostics.add(
+                "owned list items in generators require lifecycle cleanup",
+                node=target,
+                code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,
+            )
+        visitor._set_type(target, symbol.type_)
+        visitor._set_resource_ownership(
+            target,
+            list_resource_ownership(
+                OwnershipKind.OWNED, owner_symbol_id=symbol.symbol_id
+            ),
+        )
+    if plan.class_iteration is None:
+        return replace(plan, target_symbol=symbol)
     item = astx.VariableDeclaration(
         symbol.name,
         symbol.type_,

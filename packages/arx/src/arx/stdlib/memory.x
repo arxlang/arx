@@ -4,6 +4,8 @@ summary: >-
   copy returns the same static type as its operand. For classes it calls
   __copy__(self), which defines what to duplicate. For dynamic lists, numeric
   and Boolean elements copy by value and each string owns its bytes.
+  The listed scalar domains also admit lists nested to any depth.
+  Copying such a list recursively copies all its elements.
   Owned expressions and borrowed list parameters are valid inputs.
   Import weak to declare a weak class reference. downgrade preserves
   its strong input. upgrade acquires a strong reference or returns none.

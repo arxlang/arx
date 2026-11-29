@@ -13,9 +13,12 @@ import astx
 from llvmlite import ir
 from public import private
 
+from irx.analysis.ownership import resource_ownership
 from irx.analysis.resolved_nodes import (
     IterationKind,
+    OwnershipKind,
     ResolvedIteration,
+    ResourceKind,
     SemanticInfo,
 )
 from irx.analysis.types import is_string_type, sequence_element_type
@@ -34,6 +37,9 @@ from irx.builtins.collections.list import (
     LIST_AT_SYMBOL,
     LIST_CLONE_SYMBOL,
     LIST_DESTROY_SYMBOL,
+    LIST_ELEMENT_LIST,
+    LIST_ELEMENT_STRING,
+    LIST_ELEMENT_TRIVIAL,
     LIST_FIELD_INDICES,
     LIST_RUNTIME_FEATURE,
     LIST_STATUS_MESSAGE_SYMBOL,
@@ -198,6 +204,12 @@ class ListVisitorMixin(VisitorMixinBase):
           length: Number of elements in the storage.
         returns: A list value with length and capacity matching the storage.
         """
+        element_type = list_element_type(type_)
+        element_kind = LIST_ELEMENT_TRIVIAL
+        if isinstance(element_type, astx.ListType):
+            element_kind = LIST_ELEMENT_LIST
+        elif is_string_type(element_type):
+            element_kind = LIST_ELEMENT_STRING
         return ir.Constant(
             cast(ir.LiteralStructType, self._llvm_list_type()),
             [
@@ -208,10 +220,7 @@ class ListVisitorMixin(VisitorMixinBase):
                     self._llvm.INT64_TYPE,
                     self._list_element_size_from_type(type_),
                 ),
-                ir.Constant(
-                    self._llvm.INT32_TYPE,
-                    int(is_string_type(list_element_type(type_))),
-                ),
+                ir.Constant(self._llvm.INT32_TYPE, element_kind),
             ],
         )
 
@@ -507,6 +516,27 @@ class ListVisitorMixin(VisitorMixinBase):
         return action
 
     @private
+    def clone_list_into(
+        self, node: astx.AST, source: ir.Value, output: ir.Value
+    ) -> None:
+        """
+        title: Construct an independent list in a fresh descriptor slot.
+        parameters:
+          node: Syntax used for native failure diagnostics.
+          source: Address of the original dynamic list.
+          output: Destination address, with no live owner.
+        """
+        builder = self._llvm.ir_builder
+        builder.store(ir.Constant(self._llvm_list_type(), None), output)
+        status = builder.call(
+            self.require_runtime_symbol(
+                LIST_RUNTIME_FEATURE, LIST_CLONE_SYMBOL
+            ),
+            [source, output],
+        )
+        self.check_list_status(node, status)
+
+    @private
     def lower_list_clone(self, node: astx.AST, source: astx.DataType) -> None:
         """
         title: Copy a borrowed descriptor and publish its independent owner.
@@ -516,24 +546,29 @@ class ListVisitorMixin(VisitorMixinBase):
         """
         depth = len(self.cleanup_stack)
         original = self._list_pointer_for_call(source, name="list.clone.input")
+        self.publish_list_clone(node, original, depth)
+
+    @private
+    def publish_list_clone(
+        self, node: astx.AST, original: ir.Value, depth: int
+    ) -> None:
+        """
+        title: Publish a cloned list after releasing the source temporaries.
+        parameters:
+          node: Analyzed expression producing the new owner.
+          original: Address of the dynamic source list.
+          depth: Cleanup depth before evaluating the source.
+        """
         list_type = self._llvm_list_type()
         output = self.create_entry_block_alloca("list.clone.output", list_type)
-        builder = self._llvm.ir_builder
-        builder.store(ir.Constant(list_type, None), output)
-        status = builder.call(
-            self.require_runtime_symbol(
-                LIST_RUNTIME_FEATURE, LIST_CLONE_SYMBOL
-            ),
-            [original, output],
-        )
-        self.check_list_status(node, status)
+        self.clone_list_into(node, original, output)
         rollback = self.track_list_construction(
             output, keep_during_temporary_cleanup=True
         )
         self._emit_temporary_cleanups(depth)
         self.cleanup_stack.remove(rollback)
         self._register_owned_list_temporary(node, output)
-        self.result_stack.append(builder.load(output))
+        self.result_stack.append(self._llvm.ir_builder.load(output))
 
     # Plum adds dispatch dynamically; keep it visible to static API discovery.
     @VisitorCore.visit.dispatch  # type: ignore[attr-defined, untyped-decorator]
@@ -725,16 +760,54 @@ class ListVisitorMixin(VisitorMixinBase):
                 "type"
             )
 
+        depth = len(self.cleanup_stack)
         list_ptr = self._list_pointer_for_call(
             base,
             name="irx_list_index_value",
         )
+        ownership = resource_ownership(result_node)
+        if (
+            ownership is not None
+            and ownership.resource_kind is ResourceKind.LIST
+            and ownership.kind is OwnershipKind.OWNED
+        ):
+            list_type = self._llvm_list_type()
+            child = self.list_element_address(
+                result_node,
+                list_ptr,
+                self.list_index_value(index_node),
+                list_type,
+            )
+            self.publish_list_clone(result_node, child, depth)
+            return
         self._load_list_element_via_runtime(
             base=base,
             list_ptr=list_ptr,
             index_node=index_node,
         )
         self.copy_list_string_result(result_node)
+
+    @private
+    def clone_list_iteration_item(
+        self,
+        target: astx.AST,
+        list_ptr: ir.Value,
+        index: ir.Value,
+        destination: ir.Value,
+    ) -> None:
+        """
+        title: Copy a child list into a new loop binding and track its owner.
+        parameters:
+          target: Analyzed loop or comprehension item.
+          list_ptr: Address of the iterable's descriptor.
+          index: Checked list ABI index operand.
+          destination: Slot for the new item owner.
+        """
+        child = self.list_element_address(
+            target, list_ptr, index, self._llvm_list_type()
+        )
+        self.clone_list_into(target, child, destination)
+        cast(Any, self)._register_owned_list_cleanup(target, destination)
 
     @private
     def static_list_read_storage(
@@ -1140,24 +1213,30 @@ class ListVisitorMixin(VisitorMixinBase):
             index_addr,
             name="list_comp_body_index",
         )
-        item_value = self._load_list_element_at_index(
-            base=clause.iterable,
-            list_ptr=list_ptr,
-            index=body_index,
-        )
-        item_value = self._cast_ast_value(
-            item_value,
-            source_type=iteration.element_type,
-            target_type=target_type,
-        )
-        if is_string_type(iteration.element_type):
-            item_value = self._copy_string_to_heap(clause.target, item_value)
-        self._llvm.ir_builder.store(item_value, target_addr)
-        if is_string_type(iteration.element_type):
-            cast(Any, self)._register_owned_string_cleanup(
-                clause.target,
-                target_addr,
+        if isinstance(iteration.element_type, astx.ListType):
+            self.clone_list_iteration_item(
+                clause.target, list_ptr, body_index, target_addr
             )
+        else:
+            item_value = self._load_list_element_at_index(
+                base=clause.iterable,
+                list_ptr=list_ptr,
+                index=body_index,
+            )
+            item_value = self._cast_ast_value(
+                item_value,
+                source_type=iteration.element_type,
+                target_type=target_type,
+            )
+            if is_string_type(iteration.element_type):
+                item_value = self._copy_string_to_heap(
+                    clause.target, item_value
+                )
+            self._llvm.ir_builder.store(item_value, target_addr)
+            if is_string_type(iteration.element_type):
+                cast(Any, self)._register_owned_string_cleanup(
+                    clause.target, target_addr
+                )
         target_key = semantic_symbol_key(clause.target, target_name)
         with cast(Any, self)._temporary_named_value(
             target_key,

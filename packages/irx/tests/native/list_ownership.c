@@ -70,7 +70,7 @@ int main(void) {
   void* item = NULL;
   assert(irx_list_at(&numbers, 0, &item) == IRX_LIST_OK);
   assert(*(int32_t*)item == 7);
-  numbers.element_kind = 2;
+  numbers.element_kind = IRX_LIST_LIST_ELEMENT;
   assert(irx_list_at(&numbers, 0, &item) == IRX_LIST_INVALID_ARGUMENT);
   assert(item == NULL);
   numbers.element_kind = 0;
@@ -150,6 +150,41 @@ int main(void) {
   assert(irx_list_append(&strings, &borrowed) == IRX_LIST_INVALID_ARGUMENT);
   assert(strings.length == 1);
   irx_list_destroy(&strings);
+  assert(live == 0);
+
+  borrowed = "nested";
+  assert(irx_list_append(&strings, &borrowed) == IRX_LIST_OK);
+  irx_list rows = {NULL, 0, 0, sizeof(irx_list), IRX_LIST_LIST_ELEMENT};
+  for (int budget = 0; budget < 3; ++budget) {
+    fail_after = budget;
+    assert(irx_list_append(&rows, &strings) == IRX_LIST_ALLOCATION_FAILED);
+    assert(rows.data == NULL && rows.length == 0 && live == 2);
+  }
+  fail_after = -1;
+  for (int index = 0; index < 4; ++index)
+    assert(irx_list_append(&rows, &strings) == IRX_LIST_OK);
+  irx_list_destroy(&strings);
+  assert(rows.length == 4 && rows.capacity == 4 && live == 9);
+  assert(irx_list_at(&rows, 0, &item) == IRX_LIST_OK);
+  irx_list* child = (irx_list*)item;
+  fail_after = 2; /* The child clone succeeds and growing the parent fails. */
+  assert(irx_list_append(&rows, child) == IRX_LIST_ALLOCATION_FAILED);
+  assert(rows.length == 4 && rows.capacity == 4 && live == 9);
+  for (int budget = 0; budget < 9; ++budget) {
+    fail_after = budget;
+    assert(irx_list_clone(&rows, &copy) == IRX_LIST_ALLOCATION_FAILED);
+    assert(copy.data == NULL && copy.length == 0 && copy.capacity == 0);
+    assert(rows.length == 4 && live == 9);
+  }
+  fail_after = -1;
+  assert(irx_list_append(&rows, child) == IRX_LIST_OK);
+  assert(irx_list_clone(&rows, &copy) == IRX_LIST_OK);
+  irx_list_destroy(&rows);
+  irx_list_destroy(&rows);
+  assert(irx_list_at(&copy, 4, &item) == IRX_LIST_OK);
+  assert(irx_list_at((irx_list*)item, 0, &item) == IRX_LIST_OK);
+  assert(strcmp(*(char**)item, "nested") == 0);
+  irx_list_destroy(&copy);
   assert(live == 0);
 
   /* Capacity arithmetic must fail before touching these synthetic buffers. */

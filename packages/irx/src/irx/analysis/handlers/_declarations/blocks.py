@@ -149,18 +149,6 @@ class DeclarationBlockVisitorMixin(SemanticVisitorMixinBase):
             return
         if not isinstance(symbol.type_, (astx.ListType, astx.Bytes)):
             return
-        if isinstance(symbol.type_, astx.ListType) and any(
-            isinstance(element_type, (astx.ListType, astx.Bytes))
-            for element_type in symbol.type_.element_types
-        ):
-            self.context.diagnostics.add(
-                f"list '{node.name}' cannot own dynamic-list elements "
-                "because nested ownership and destruction are not supported",
-                node=node,
-                code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,
-            )
-            return
-
         function = self.context.current_function
         if function is None:
             self.context.diagnostics.add(

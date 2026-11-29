@@ -104,6 +104,67 @@ fn test_owned_string_elements() -> none:
   values = []
   assert retained == "stable"
 
+fn first_row(rows: &list[list[i32]]) -> list[i32]:
+  ```
+  title: Extract the first nonempty row from a borrowed list
+  ```
+  for row in rows:
+    if len(row) == 0:
+      continue
+    return row
+  return []
+
+fn test_nested_list_values() -> none:
+  ```
+  title: Store and read independent nested list values
+  ```
+  seed: list[i32] = [4]
+  rows: list[list[i32]] = [[], seed]
+  seed.append(5)
+  rows.append(seed)
+  rows.append([])
+  assert len(rows[0]) == 0
+  assert len(rows[1]) == 1
+  assert rows[2][1] == 5
+  assert len(rows[3]) == 0
+  selected: list[i32] = first_row(&rows)
+  selected.append(8)
+  assert rows[1][0] == 4 and len(rows[1]) == 1
+  snapshot: list[list[i32]] = copy(rows)
+  rows = []
+  assert selected[1] == 8
+  assert snapshot[2][1] == 5
+  words: list[list[list[str]]] = [[["hello" + "!"]], []]
+  saved: list[str] = words[0][0]
+  words = []
+  assert saved[0] == "hello!"
+  narrow: i8 = [[3]][0][0]
+  assert narrow == 3
+  assert cast(2, i64) == len([[1], [2]])
+
+fn test_nested_list_cleanup() -> none:
+  ```
+  title: Release partial construction and preserve existing owners on failure
+  ```
+  rows: list[list[i32]] = [[7]]
+  log: Trace = Trace()
+  caught: bool = false
+  try:
+    rows = [[record(log, 1)], [record(log, 9)], [record(log, 3)]]
+  except ValueError:
+    caught = true
+  assert caught and log.value == 19
+  assert rows[0][0] == 7
+  caught = false
+  try:
+    rows.append(rows[0])
+    unused: i32 = rows[1][1]
+    assert unused == 0
+  except IndexError:
+    caught = true
+  assert caught
+  assert rows[1][0] == 7
+
 fn return_iterated_list() -> list[i32]:
   ```
   title: Return the iterated owner without losing its storage

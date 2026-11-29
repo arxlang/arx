@@ -961,6 +961,42 @@ def test_nested_list_comprehension_builds_and_runs() -> None:
     not HAS_CLANG,
     reason="clang is required for runtime tests",
 )
+def test_list_comprehension_copies_owned_rows() -> None:
+    """
+    title: Filter child lists and publish independent comprehension results.
+    """
+    row_type = astx.ListType([astx.Int32()])
+    rows = astx.ListExpr(
+        [
+            astx.ListExpr([astx.LiteralInt32(7)]),
+            astx.ListExpr([astx.LiteralInt32(8)]),
+        ]
+    )
+    row_first = astx.ListIndex(astx.Identifier("row"), astx.LiteralInt32(0))
+    result = astx.ListComprehension(
+        astx.Identifier("row"),
+        [
+            astx.ComprehensionClause(
+                astx.Identifier("row"),
+                rows,
+                [astx.BinaryOp(">", row_first, astx.LiteralInt32(7))],
+            )
+        ],
+    )
+    selected = astx.ListIndex(astx.Identifier("result"), astx.LiteralInt32(0))
+    module = _main_module(
+        astx.VariableDeclaration(
+            "result", astx.ListType([row_type]), value=result
+        ),
+        astx.FunctionReturn(astx.ListIndex(selected, astx.LiteralInt32(0))),
+    )
+    assert_build_output(Builder(), module, "8")
+
+
+@pytest.mark.skipif(
+    not HAS_CLANG,
+    reason="clang is required for runtime tests",
+)
 def test_class_cursor_in_list_comprehension() -> None:
     """
     title: Advance nested class cursors for a direct ASTx comprehension.

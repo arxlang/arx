@@ -97,7 +97,9 @@ class VariableVisitorMixin(ClassVisitorMixin):
 
     def _register_owned_list_cleanup(
         self,
-        node: astx.VariableDeclaration | astx.InlineVariableDeclaration,
+        node: astx.VariableDeclaration
+        | astx.InlineVariableDeclaration
+        | astx.Identifier,
         list_ptr: ir.Value,
     ) -> None:
         """

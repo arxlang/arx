@@ -2145,6 +2145,23 @@ def owned_list_ir() -> tuple[ArxBuilder, str]:
     return builder, text
 
 
+def test_immediate_nested_list_reads_do_not_clone_rows() -> None:
+    """
+    title: Read a scalar or length without copying its containing list.
+    """
+    ArxIO.string_to_buffer(
+        "fn main() -> i32:\n"
+        "  rows: list[list[i32]] = [[1]]\n"
+        "  column: i64 = 0\n"
+        "  assert rows[0][column] == 1 and len(rows[0]) == 1\n"
+        "  return 0\n"
+    )
+    ir = ArxBuilder().translate(Parser().parse(Lexer().lex()))
+    assert 'call i32 @"irx_list_at"' in ir
+    assert '"irx_list_clone"' not in ir
+    llvm.parse_assembly(ir).verify()
+
+
 @pytest.fixture(scope="module")
 def loop_transfer_ir() -> tuple[ArxBuilder, str]:
     """
@@ -2441,8 +2458,8 @@ def test_owned_lists_build_and_run(
             "annotate empty",
         ),
         (
-            "fn main() -> i32:\n  return cast(len([[1], [2]]), i32)\n",
-            "nested owned",
+            'fn main() -> i32:\n  return cast(len([[1], ["two"]]), i32)\n',
+            "concrete element",
         ),
         (
             "fn main() -> i32:\n  x: i8 = [128][0]\n  return 0\n",
@@ -2609,7 +2626,6 @@ def test_text_builtins_can_be_shadowed_by_a_function(name: str) -> None:
         ("copy<i32>(values)", "copy expects one positional value"),
         ("copy(1)", "copy requires a list of numeric, Boolean, or string"),
         ("copy(none)", "or a class with __copy__"),
-        ("copy([[1]])", "nested"),
         (
             "editor: auto = &&values[0]\ncopy(values)",
             "cannot read 'values' while it is borrowed",

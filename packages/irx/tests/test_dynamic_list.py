@@ -1259,24 +1259,19 @@ def test_module_owned_list_fails_without_module_cleanup_contract() -> None:
         analyze(module)
 
 
-def test_nested_owned_list_elements_fail_without_recursive_cleanup() -> None:
+def test_nested_owned_list_constructor_resolves_ownership() -> None:
     """
-    title: Dynamic lists should reject elements with independent ownership.
+    title: Resolve a nested dynamic list as an ordinary lexical owner.
     """
     nested_type = astx.ListType([_list_i32_type()])
-    module = _module_with_main(
-        _mutable_decl(
-            "nested",
-            nested_type,
-            astx.ListCreate(_list_i32_type()),
-        )
+    declaration = _mutable_decl(
+        "nested",
+        nested_type,
+        astx.ListCreate(_list_i32_type()),
     )
-
-    with pytest.raises(
-        SemanticError,
-        match="nested ownership and destruction are not supported",
-    ):
-        analyze(module)
+    analyze(_module_with_main(declaration))
+    ownership = resource_ownership(declaration)
+    assert ownership is not None and ownership.kind is OwnershipKind.OWNED
 
 
 def test_nested_block_fallthrough_destroys_owned_list(tmp_path: Path) -> None:
@@ -1393,6 +1388,7 @@ def test_while_condition_destroys_list_call_temporary_each_evaluation(
         astx.NullableType(astx.String()),
         astx.PointerType(astx.Int32()),
         astx.NoneType(),
+        astx.ListType([astx.NullableType(astx.String())]),
     ],
 )
 def test_owned_lists_reject_elements_without_drop_contracts(

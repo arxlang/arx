@@ -27,6 +27,10 @@ from irx.analysis.collections import (
     collection_supports_sequence_search,
     is_collection_type,
 )
+from irx.analysis.handlers._expressions.lists import (
+    borrow_list_projection,
+    validate_nested_list_element,
+)
 from irx.analysis.handlers.base import (
     SemanticAnalyzerCore,
     SemanticVisitorMixinBase,
@@ -639,6 +643,7 @@ class ExpressionLiteralVisitorMixin(SemanticVisitorMixinBase):
             context="collection length",
         )
         if base_type is not None and supported:
+            borrow_list_projection(node.base)
             self._set_resolved_collection_method(
                 node,
                 base=node.base,
@@ -916,18 +921,10 @@ class ExpressionLiteralVisitorMixin(SemanticVisitorMixinBase):
             node.element_type
         ):
             self.reject_class_element(node)
-        if isinstance(node.element_type, astx.ListType):
-            self.context.diagnostics.add(
-                "dynamic lists cannot own dynamic-list elements because "
-                "nested ownership and destruction are not supported",
-                node=node,
-                code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,
-            )
-            return
         if not list_supports_owned_element(node.element_type):
             self.context.diagnostics.add(
-                "owned lists support numeric, Boolean, and string "
-                "elements only",
+                "owned lists support numeric, Boolean, and string values "
+                "and lists of supported elements",
                 node=node,
                 code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,
             )
@@ -969,17 +966,14 @@ class ExpressionLiteralVisitorMixin(SemanticVisitorMixinBase):
             return
         self._set_type(node, astx.ListType([element_type]))
         if isinstance(element_type, astx.ListType):
-            self.context.diagnostics.add(
-                "list comprehensions cannot produce owning list elements "
-                "because nested ownership and destruction are not supported",
-                node=node.element,
-                code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,
+            validate_nested_list_element(
+                self.context.diagnostics, node.element
             )
-            return
+            borrow_list_projection(node.element)
         if not list_supports_owned_element(element_type):
             self.context.diagnostics.add(
-                "owned lists support numeric, Boolean, and string "
-                "elements only",
+                "owned lists support numeric, Boolean, and string values "
+                "and lists of supported elements",
                 node=node,
                 code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,
             )
@@ -1066,6 +1060,10 @@ class ExpressionLiteralVisitorMixin(SemanticVisitorMixinBase):
         self._set_type(node, element_type)
         info = self._semantic(node)
         info.resource_ownership = None
+        if isinstance(
+            base, (astx.ListIndex, astx.SubscriptExpr)
+        ) and isinstance(node.index, (astx.Identifier, astx.Literal)):
+            borrow_list_projection(base)
         if isinstance(base, astx.ListExpr) and is_integer_type(element_type):
             constants: list[int] = []
             for item in base.elements:
@@ -1077,22 +1075,34 @@ class ExpressionLiteralVisitorMixin(SemanticVisitorMixinBase):
                 constants.append(value)
             else:
                 info.constant_list_elements = tuple(constants)
-        if not is_string_type(element_type):
+        list_result = isinstance(element_type, astx.ListType)
+        if not list_result and not is_string_type(element_type):
             return
+        if list_result and isinstance(base, astx.LiteralList):
+            self.context.diagnostics.add(
+                "nested list reads require dynamic list storage",
+                node=base,
+                code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,
+            )
         function = self.context.current_function
         if function is not None and isinstance(
             function.signature.metadata.get("generator"),
             ResolvedGeneratorFunction,
         ):
             self.context.diagnostics.add(
-                "owned string list reads in generators require "
+                "owned list items in generators require lifecycle cleanup"
+                if list_result
+                else "owned string list reads in generators require "
                 "lifecycle cleanup",
                 node=node,
                 code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,
             )
-        self._set_resource_ownership(
-            node, string_resource_ownership(OwnershipKind.OWNED)
+        ownership = (
+            list_resource_ownership(OwnershipKind.OWNED)
+            if list_result
+            else string_resource_ownership(OwnershipKind.OWNED)
         )
+        self._set_resource_ownership(node, ownership)
 
     @SemanticAnalyzerCore.visit.dispatch
     def visit(self, node: astx.ListIndex) -> None:
@@ -1155,6 +1165,7 @@ class ExpressionLiteralVisitorMixin(SemanticVisitorMixinBase):
                 node=node.base,
                 code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
             )
+        borrow_list_projection(node.base)
         self._set_type(node, astx.Int64())
 
     @SemanticAnalyzerCore.visit.dispatch
@@ -1209,12 +1220,8 @@ class ExpressionLiteralVisitorMixin(SemanticVisitorMixinBase):
             return
 
         if isinstance(element_type, astx.ListType):
-            self.context.diagnostics.add(
-                "list append cannot transfer an owning list element because "
-                "nested ownership and destruction are not supported",
-                node=node.value,
-                code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,
-            )
+            validate_nested_list_element(self.context.diagnostics, node.value)
+            borrow_list_projection(node.value)
 
         target_ownership = symbol_resource_ownership(assignment_symbol)
         if target_ownership is None:
