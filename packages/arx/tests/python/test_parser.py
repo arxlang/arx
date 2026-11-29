@@ -445,6 +445,7 @@ def test_compound_statement_locations_and_precedence(operator: str) -> None:
     node = tree.nodes[0]
     assert isinstance(node, astx.AugAssign)
     assert node.op_code == operator
+    assert isinstance(node.target, astx.Identifier)
     assert node.target.name == "café"
     assert (node.loc.line, node.loc.col) == (1, 6)
     assert (node.target.loc.line, node.target.loc.col) == (1, 1)
@@ -453,6 +454,24 @@ def test_compound_statement_locations_and_precedence(operator: str) -> None:
     assert node.value.lhs.loc.col == 9
     assert isinstance(node.value.rhs, astx.BinaryOp)
     assert node.value.rhs.op_code == "*"
+
+
+def test_compound_field_target_preserves_receiver_and_location() -> None:
+    """
+    title: Field addition stores one receiver and the operator location.
+    """
+    tree = _parse_module("café().value += 2 * 3\n")
+    node = tree.nodes[0]
+    assert isinstance(node, astx.AugAssign)
+    assert node.op_code == "+="
+    assert isinstance(node.target, astx.FieldAccess)
+    assert node.target.field_name == "value"
+    assert isinstance(node.target.value, astx.FunctionCall)
+    assert node.target.value.fn == "café"
+    assert (node.target.loc.line, node.target.loc.col) == (1, 8)
+    assert (node.loc.line, node.loc.col) == (1, 14)
+    assert isinstance(node.value, astx.BinaryOp)
+    assert node.value.op_code == "*"
 
 
 def test_borrow_statement_spelling_and_comparison() -> None:
@@ -622,12 +641,14 @@ def test_compound_count_update_and_statement_separators() -> None:
 @pytest.mark.parametrize(
     "source",
     [
-        "obj.field += 1",
+        "obj.field -= 1",
         "items[0] += 1",
+        "(obj.field) += 1",
         "(x) += 1",
         "1 += 2",
         "x + y += 1",
         "f(x += 1)",
+        "f(obj.field += 1)",
         "[x += 1]",
         "return x += 1",
         "if x += 1:\n  0",
@@ -639,6 +660,7 @@ def test_compound_count_update_and_statement_separators() -> None:
         "x +=",
         "x +=\ny",
         "x\n+= 1",
+        "obj.field\n+= 1",
         "x +=; y",
         "x += return 1",
         "+= 1",

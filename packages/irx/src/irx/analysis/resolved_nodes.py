@@ -1432,8 +1432,9 @@ class ResolvedAugAssignment:
     summary: Load target before evaluating the RHS once. Compute
       using operation's resolved operand conversions, then convert
       and store only on success. Yield the stored value; independent
-      RHS side effects are not rolled back. This plan supports numeric
-      identifiers, not fields or owning resources.
+      RHS side effects are not rolled back. Instance field additions
+      reuse the target's resolved field access and receiver lifetime
+      management.
     attributes:
       target: Destination of the operation.
       operation: Operation to resolve or execute.

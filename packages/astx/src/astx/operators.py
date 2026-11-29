@@ -24,6 +24,7 @@ from astx.base import (
     StatementType,
 )
 from astx.data import Identifier, Variable
+from astx.structs import FieldAccess
 from astx.tools.typing import typechecked
 from astx.types.boolean import Boolean
 
@@ -231,11 +232,11 @@ OpCodeAugAssign: TypeAlias = Literal[
 class AugAssign(DataType):
     """
     title: AST class for augmented assignment.
-    summary: Model a single identifier target and RHS value. The
-      operation yields the stored value internally; frontends may
-      restrict it to statement contexts. Operator modeling does
-      not imply backend support. Numeric, mutability, conversion,
-      and failure rules belong to semantic analysis and lowering.
+    summary: Model a single identifier or field target and RHS value. The
+      operation yields the stored value internally; frontends may restrict
+      it to statement contexts. Operator modeling does not imply backend
+      support. Numeric, mutability, conversion, and failure rules belong
+      to semantic analysis and lowering.
     attributes:
       kind: Kind of value or operation.
       target: Destination of the operation.
@@ -245,13 +246,13 @@ class AugAssign(DataType):
 
     kind: ASTKind
 
-    target: Identifier
+    target: Identifier | FieldAccess
     op_code: OpCodeAugAssign
     value: DataType
 
     def __init__(
         self,
-        target: Identifier,
+        target: Identifier | FieldAccess,
         op_code: OpCodeAugAssign,
         value: DataType,
         loc: SourceLocation = NO_SOURCE_LOCATION,

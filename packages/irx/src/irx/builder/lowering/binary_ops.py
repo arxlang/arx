@@ -149,12 +149,16 @@ class BinaryOpVisitorMixin(ClassVisitorMixin):
             raise_lowering_internal_error(
                 "unsupported resolved compound operator", node=node
             )
-        address = self.named_values.get(plan.target.symbol_id)
-        if address is None:
-            raise_lowering_internal_error(
-                "compound assignment target has no resolved storage", node=node
-            )
-        address = self.binding_address(node.target, address)
+        if isinstance(node.target, astx.FieldAccess):
+            address = self._field_address(node.target)
+        else:
+            address = self.named_values.get(plan.target.symbol_id)
+            if address is None:
+                raise_lowering_internal_error(
+                    "compound assignment target has no resolved storage",
+                    node=node,
+                )
+            address = self.binding_address(node.target, address)
         old = self._llvm.ir_builder.load(address)
         self.visit(node.value)
         rhs = require_lowered_value(

@@ -187,7 +187,11 @@ def test_aug_assign_operations(operator: OpCodeAugAssign, value: int) -> None:
     "target, operator, value",
     [
         (LiteralInt32(1), "+=", LiteralInt32(2)),
-        (astx.FieldAccess(Identifier("obj"), "field"), "+=", LiteralInt32(2)),
+        (
+            astx.SubscriptExpr(Identifier("obj"), index=LiteralInt32(0)),
+            "+=",
+            LiteralInt32(2),
+        ),
         (Identifier("x"), "=", LiteralInt32(2)),
         (Identifier("x"), "+=", astx.Block()),
     ],
@@ -196,7 +200,7 @@ def test_aug_assign_rejects_invalid_runtime_inputs(
     target: object, operator: str, value: object
 ) -> None:
     """
-    title: Compound nodes enforce identifier, opcode, and value contracts.
+    title: Compound nodes enforce target, opcode, and value contracts.
     parameters:
       target: Destination of the operation.
       operator: Operator to apply.

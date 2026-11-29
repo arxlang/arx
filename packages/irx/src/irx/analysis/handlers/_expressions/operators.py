@@ -97,11 +97,12 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
     @SemanticAnalyzerCore.visit.dispatch
     def visit(self, node: astx.AugAssign) -> None:
         """
-        title: Resolve checked compound mutation of one numeric identifier.
+        title: Resolve checked compound mutation of one numeric target.
         summary: Accept +=, -=, *=, /=, and %= with lossless operand
           and store conversions. This internal value-producing operation
           does not imply expression-context support in a frontend. Reject
           other modeled opcodes and non-scalar domains before lowering.
+          Addition also accepts mutable class instance fields.
         parameters:
           node: Syntax node to process.
         """
@@ -113,24 +114,30 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
                 code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
             )
             return
-        if not isinstance(node.target, astx.Identifier):
-            self.context.diagnostics.add(
-                "compound assignment requires an identifier target",
-                node=node,
-                code=DiagnosticCodes.SEMANTIC_INVALID_ASSIGNMENT_TARGET,
-            )
-            return
         self.visit(node.target)
         target_type = self._expr_type(node.target)
         if isinstance(target_type, FailedInferenceType):
             self.visit(node.value)
             self._set_type(node, target_type)
             return
+        if isinstance(node.target, astx.FieldAccess) and (
+            node.op_code != "+="
+            or self._semantic(node.target).resolved_class_field_access is None
+        ):
+            self.context.diagnostics.add(
+                "compound field assignment requires += on a class "
+                "instance field",
+                node=node,
+                code=DiagnosticCodes.SEMANTIC_INVALID_ASSIGNMENT_TARGET,
+            )
+            return
         resolved = self._resolve_mutation_target(
             node.target,
             node=node,
             action="assign to",
-            invalid_message="compound assignment requires a mutable variable",
+            invalid_message=(
+                "compound assignment requires a mutable variable or field"
+            ),
         )
         if resolved is None:
             return

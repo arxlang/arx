@@ -407,9 +407,13 @@ class ParserMixinBase:
         """
         raise NotImplementedError
 
-    def parse_expression(self) -> astx.AST:
+    def parse_expression(
+        self, *, allow_field_compound: bool = False
+    ) -> astx.AST:
         """
         title: Parse one expression.
+        parameters:
+          allow_field_compound: Whether to allow field addition in a statement.
         returns: Parsed one expression.
         """
         raise NotImplementedError
