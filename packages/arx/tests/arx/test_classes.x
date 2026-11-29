@@ -68,6 +68,60 @@ fn take_counter(counter: Counter) -> int32:
   ```
   return counter.get() + counter.value + counter.read_internal()
 
+class FieldAccumulator:
+  ```
+  title: Observe compound field evaluation and the final value at release
+  ```
+  value: i8 = 5
+  selections: static var :: i32 = 0
+  released_value: static var :: i8 = 0
+
+  fn select(self) -> FieldAccumulator:
+    FieldAccumulator.selections = FieldAccumulator.selections + 1
+    return self
+
+  fn change(self) -> i8:
+    self.value = 9
+    return 2
+
+  fn __del__(self) -> none:
+    FieldAccumulator.released_value = self.value
+
+class FieldAccumulatorOwner:
+  ```
+  title: Replace the receiver while a numeric update is in progress
+  ```
+  current: FieldAccumulator
+
+  fn __init__(self) -> none:
+    self.current = FieldAccumulator()
+
+  fn replace(self) -> i8:
+    self.current = FieldAccumulator()
+    return 2
+
+fn test_compound_instance_field() -> none:
+  ```
+  title: Evaluate the receiver once and store only after checked addition
+  ```
+  accumulator: FieldAccumulator = FieldAccumulator()
+  FieldAccumulator.selections = 0
+  accumulator.select().value += accumulator.change()
+  assert FieldAccumulator.selections == 1
+  assert accumulator.value == 7
+  accumulator.value = 127
+  try:
+    accumulator.value += 1
+    assert false
+  except OverflowError:
+    assert accumulator.value == 127
+
+  owner: FieldAccumulatorOwner = FieldAccumulatorOwner()
+  FieldAccumulator.released_value = 0
+  owner.current.value += owner.replace()
+  assert owner.current.value == 5
+  assert FieldAccumulator.released_value == 7
+
 fn test_class_instance_methods_and_fields() -> none:
   ```
   title: test_class_instance_methods_and_fields

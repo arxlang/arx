@@ -915,6 +915,39 @@ def test_compound_semantic_restrictions(body: str, message: str) -> None:
         ArxBuilder().translate(Parser().parse(Lexer().lex()))
 
 
+@pytest.mark.parametrize(
+    "field_type, statement, message",
+    [
+        ("const :: i32 = 1", "counter.value += 1", "declared as constant"),
+        ("bool = true", "counter.value += true", "numeric scalars"),
+        ("i8 = 1", "counter.value += cast(1, i64)", "cannot assign"),
+        (
+            "i32 = 1",
+            "for i: i32 = 0; i < 3; counter.value += 1:\n    0",
+            "induction binding",
+        ),
+    ],
+)
+def test_compound_field_semantic_restrictions(
+    field_type: str, statement: str, message: str
+) -> None:
+    """
+    title: Apply numeric, mutability, and count-loop rules to field targets.
+    parameters:
+      field_type: Field annotation and initializer.
+      statement: The attempted field mutation.
+      message: Expected diagnostic text.
+    """
+    ArxIO.string_to_buffer(
+        "```\ntitle: Invalid field compound assignment\n```\n"
+        f"class Counter:\n  value: {field_type}\n"
+        "fn main() -> i32:\n  counter: Counter = Counter()\n"
+        f"  {statement}\n  return 0\n"
+    )
+    with pytest.raises(SemanticError, match=message):
+        ArxBuilder().translate(Parser().parse(Lexer().lex()))
+
+
 def test_short_circuit_string_temporaries_verify() -> None:
     """
     title: Verify cleanup of owned text from nested short-circuit operands.

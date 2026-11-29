@@ -22,7 +22,7 @@ from arx.dataframe import (
     column_type as dataframe_column_type,
 )
 from arx.exceptions import ParserException
-from arx.lexer import TokenKind
+from arx.lexer import Token, TokenKind
 from arx.lexer.core import COMPARISON_OPERATORS
 from arx.parser.base import ParserMixinBase
 from arx.parser.state import BORROW_OPERATORS, TypeUseContext
@@ -307,9 +307,13 @@ class ExpressionParserMixin(ParserMixinBase):
 
         return expr
 
-    def parse_expression(self) -> astx.AST:
+    def parse_expression(
+        self, *, allow_field_compound: bool = False
+    ) -> astx.AST:
         """
         title: Parse an expression.
+        parameters:
+          allow_field_compound: Whether to allow field addition in a statement.
         returns: Parsed an expression.
         """
         lhs = self.parse_unary()
@@ -318,9 +322,28 @@ class ExpressionParserMixin(ParserMixinBase):
             self.tokens.cur_tok.kind == TokenKind.operator
             and self.tokens.cur_tok.value in COMPOUND_OPERATORS
         ):
+            operator = self.tokens.cur_tok
+            if (
+                allow_field_compound
+                and operator.value == "+="
+                and isinstance(expression, astx.FieldAccess)
+            ):
+                member = self.tokens.tokens[self.tokens.position - 2]
+                if (
+                    member.kind == TokenKind.identifier
+                    and member.location.line == operator.location.line
+                ):
+                    expression.loc = member.location
+                    self.tokens.get_next_token()
+                    return astx.AugAssign(
+                        expression,
+                        "+=",
+                        self.parse_assignment_value(operator),
+                        loc=operator.location,
+                    )
             raise ParserException(
-                "Compound assignment requires a standalone identifier target "
-                "in a statement or count-loop update, not an expression.",
+                "Compound assignment requires a valid assignment target "
+                "in a statement or count-loop update.",
                 self.tokens.cur_tok.location,
             )
         if self._is_operator("&&"):
@@ -356,7 +379,7 @@ class ExpressionParserMixin(ParserMixinBase):
             or following.kind != TokenKind.operator
             or following.location.line != target.location.line
         ):
-            return self.parse_expression()
+            return self.parse_expression(allow_field_compound=True)
 
         access = None
         prefix = self._peek_token(1)
@@ -367,7 +390,7 @@ class ExpressionParserMixin(ParserMixinBase):
         ):
             access = BORROW_OPERATORS.get(cast(str, prefix.value))
         if access is None and following.value not in COMPOUND_OPERATORS:
-            return self.parse_expression()
+            return self.parse_expression(allow_field_compound=True)
 
         self.tokens.get_next_token()
         self.tokens.get_next_token()
@@ -375,6 +398,35 @@ class ExpressionParserMixin(ParserMixinBase):
         if access is not None:
             operator = prefix
             self.tokens.get_next_token()
+        value = self.parse_assignment_value(
+            operator, borrow=access is not None
+        )
+        identifier = astx.Identifier(
+            cast(str, target.value), loc=target.location
+        )
+        if access is not None:
+            return astx.BorrowRetarget(
+                identifier, value, access, loc=operator.location
+            )
+        return astx.AugAssign(
+            identifier,
+            cast(OpCodeAugAssign, operator.value),
+            value,
+            loc=operator.location,
+        )
+
+    @private
+    @typechecked
+    def parse_assignment_value(
+        self, operator: Token, *, borrow: bool = False
+    ) -> astx.DataType:
+        """
+        title: Parse the RHS of a compound assignment or borrow retargeting.
+        parameters:
+          operator: Token that introduces the value.
+          borrow: Whether the RHS must be a borrow source.
+        returns: The parsed value expression.
+        """
         value_token = self.tokens.cur_tok
         if (
             value_token.kind in {TokenKind.eof, TokenKind.indent}
@@ -387,7 +439,7 @@ class ExpressionParserMixin(ParserMixinBase):
             raise ParserException(
                 (
                     "A borrow requires a source place."
-                    if access is not None
+                    if borrow
                     else "Expected a value after compound assignment."
                 ),
                 value_token.location,
@@ -399,25 +451,13 @@ class ExpressionParserMixin(ParserMixinBase):
             raise ParserException(
                 (
                     "A borrow requires a source place."
-                    if access is not None
+                    if borrow
                     else "Compound assignment requires a value, not a "
                     "statement or chained assignment."
                 ),
                 value_token.location,
             )
-        if access is not None:
-            return astx.BorrowRetarget(
-                astx.Identifier(cast(str, target.value), loc=target.location),
-                value,
-                access,
-                loc=operator.location,
-            )
-        return astx.AugAssign(
-            astx.Identifier(cast(str, target.value), loc=target.location),
-            cast(OpCodeAugAssign, operator.value),
-            value,
-            loc=operator.location,
-        )
+        return value
 
     def parse_int_expr(self) -> astx.LiteralInteger:
         """
@@ -1060,7 +1100,7 @@ class ExpressionParserMixin(ParserMixinBase):
         if op_code in COMPOUND_OPERATORS:
             raise ParserException(
                 "Compound assignment is not an expression; "
-                "provide an identifier target in a statement or loop update.",
+                "provide a valid target in a statement or count-loop update.",
                 op_loc,
             )
         if op_code == "%":

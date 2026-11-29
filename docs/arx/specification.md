@@ -52,11 +52,13 @@ start -= amount
 start %= 100  # start is now 2
 ```
 
-Targets must be identifiers, not fields or subscripts. Boolean, string,
-collection, and nullable operands are unsupported. Compound assignment is a
-statement, not an expression for arguments, conditions, or returns. It is also
-allowed in a [count-loop update](control-flow.md#for-loop-count-style), where it
-must target that loop's induction variable.
+Targets can be mutable identifiers. `+=` also accepts writable numeric class
+instance fields, such as `counter.value += 1`. It evaluates the receiver once
+and keeps it alive through the store. Boolean, string, collection, and nullable
+operands are unsupported. Compound assignment is a statement, not an expression
+for arguments, conditions, or returns. It is also allowed in a
+[count-loop update](control-flow.md#for-loop-count-style), where it must target
+that loop's induction variable.
 
 The old target value is loaded before evaluating the RHS once, and the result is
 stored once. Operand promotion and storage must both be lossless: there is no

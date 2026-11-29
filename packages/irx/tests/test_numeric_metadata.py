@@ -201,13 +201,12 @@ def test_compound_rejects_invalid_bindings(invalid: str) -> None:
         declaration.mutability = astx.MutabilityKind.constant
         message = "declared as constant"
     elif invalid == "unknown":
+        assert isinstance(node.target, astx.Identifier)
         node.target.name = "missing"
         message = "cannot resolve name"
     else:
-        node.target = cast(
-            astx.Identifier, astx.FieldAccess(astx.Identifier("x"), "value")
-        )
-        message = "identifier target"
+        node.target = astx.FieldAccess(astx.Identifier("x"), "value")
+        message = "field access requires a struct or class value"
     with pytest.raises(SemanticError, match=message):
         analyze(module)
 
