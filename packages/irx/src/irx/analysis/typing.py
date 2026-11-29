@@ -56,7 +56,7 @@ def binary_result_type(
         return common_numeric_type(lhs_type, rhs_type)
 
     if (
-        op_code == "^"
+        op_code in {"&", "|", "^"}
         and is_integer_type(lhs_type)
         and is_integer_type(rhs_type)
     ):

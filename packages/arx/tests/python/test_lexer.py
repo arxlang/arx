@@ -775,6 +775,20 @@ def test_lexer_integer_xor_operator() -> None:
     assert Lexer().get_token() == Token(TokenKind.operator, "^")
 
 
+def test_lexer_bitwise_operators() -> None:
+    """
+    title: Tokenize bitwise operators alongside comparisons and borrows.
+    """
+    operators = load_syntax_manifest().data["operators"]
+    assert {"<<", ">>"} <= set(operators["multi_char"])
+    assert set(operators["bitwise"]) == {"&", "|", "^", "~", "<<", ">>"}
+    ArxIO.string_to_buffer("<< <= >> > >= > > ~ & && |")
+    lexer = Lexer()
+    expected = ("<<", "<=", ">>", ">", ">=", ">", ">", "~", "&", "&&", "|")
+    for operator in expected:
+        assert lexer.get_token() == Token(TokenKind.operator, operator)
+
+
 def test_lexer_rejects_multiple_decimal_points() -> None:
     """
     title: Multiple dots in one numeric lexeme raise LexerError.

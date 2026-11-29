@@ -351,16 +351,6 @@ class ExpressionParserMixin(ParserMixinBase):
                 "Use 'and' for logical AND.",
                 self.tokens.cur_tok.location,
             )
-        if self._is_operator("|"):
-            bar = self.tokens.cur_tok
-            following = self._peek_token()
-            if (
-                following.kind == TokenKind.operator
-                and following.value == "|"
-                and following.location.line == bar.location.line
-                and following.location.col == bar.location.col + 1
-            ):
-                raise ParserException("Use 'or' for logical OR.", bar.location)
         return expression
 
     def parse_assignment_or_expression(self) -> astx.AST:
@@ -1111,6 +1101,10 @@ class ExpressionParserMixin(ParserMixinBase):
             raise ParserException(
                 "Bitwise XOR '^' requires a left operand.", op_loc
             )
+        if op_code in {"<<", ">>", "|"}:
+            raise ParserException(
+                f"Operator '{op_code}' requires a left operand.", op_loc
+            )
         if op_code == "not" and min_precedence > NOT_PRECEDENCE:
             raise ParserException(
                 "Parenthesize 'not' in this operator's operand.", op_loc
@@ -1160,6 +1154,13 @@ class ExpressionParserMixin(ParserMixinBase):
             bin_loc = self.tokens.cur_tok.location
             self.tokens.get_next_token()
 
+            if bin_op == "|" and self._is_operator("|"):
+                following_loc = self.tokens.cur_tok.location
+                if (
+                    following_loc.line == bin_loc.line
+                    and following_loc.col == bin_loc.col + 1
+                ):
+                    raise ParserException("Use 'or' for logical OR.", bin_loc)
             rhs = self.parse_unary(cur_prec + 1)
 
             next_prec = self.get_tok_precedence()

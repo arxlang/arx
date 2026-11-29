@@ -289,12 +289,22 @@ def analyze_constant_operation(
         left = 0
         right = numeric_constant(node.operand)
         op = node.op_code
-        if op not in {"+", "-"}:
+        if op not in {"+", "-", "~"}:
             return
     else:
         left = numeric_constant(node.lhs)
         right = numeric_constant(node.rhs)
         op = node.op_code
+    if op in {"<<", ">>"} and isinstance(right, int):
+        width = (bounds[1] - bounds[0]).bit_length()
+        if not 0 <= right < width:
+            if context.check_constant_expressions:
+                context.diagnostics.add(
+                    f"constant shift count for '{op}' must be in [0, {width})",
+                    node=node,
+                    code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+                )
+            return
     if not isinstance(left, int) or not isinstance(right, int):
         return
     invalid = False
@@ -304,8 +314,18 @@ def analyze_constant_operation(
         value = left - right
     elif op == "*":
         value = left * right
+    elif op == "&":
+        value = left & right
+    elif op == "|":
+        value = left | right
     elif op == "^":
         value = left ^ right
+    elif op == "~":
+        value = ~right if bounds[0] < 0 else bounds[1] ^ right
+    elif op == "<<":
+        value = left << right
+    elif op == ">>":
+        value = left >> right
     elif op in {"/", "%"}:
         invalid = right == 0 or (
             bounds[0] < 0 and left == bounds[0] and right == -1
@@ -319,7 +339,7 @@ def analyze_constant_operation(
             value = quotient if op == "/" else left - quotient * right
     else:
         return
-    if (
+    if op == "<<" or (
         isinstance(node, astx.BinaryOp)
         and node.mode is astx.NumericMode.WRAPPING
     ):

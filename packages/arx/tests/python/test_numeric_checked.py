@@ -253,6 +253,100 @@ def test_compound_execution_and_recovery(compound_binary: Path) -> None:
     assert result.stderr == ""
 
 
+@pytest.mark.parametrize("optimization", [0, 3])
+def test_native_integer_bitwise_operators(
+    tmp_path: Path, optimization: int
+) -> None:
+    """
+    title: Run fixed-width bitwise operators through LLVM and native code.
+    parameters:
+      tmp_path: Temporary directory for this test.
+      optimization: Optimization level.
+    """
+    body = """signed: i8 = -25
+wide_count: u64 = 3
+small: i8 = signed >> wide_count
+assert small == -4
+high: u64 = 9223372036854775808
+narrow_count: i8 = 63
+unsigned: u64 = high >> narrow_count
+assert unsigned == 1
+assert high >> 0 == high
+sign_bit: i8 = cast(1, i8) << 7
+assert sign_bit == -128
+upper: u8 = 128
+truncated: u8 = upper << wide_count
+assert truncated == 0
+mask: u8 = 255
+negative: i8 = -1
+intersection: i16 = negative & mask
+union: i16 = negative | mask
+difference: i16 = negative ^ mask
+assert intersection == 255
+assert union == -1
+assert difference == -256
+complement: u8 = ~upper
+assert complement == 127
+assert ~signed == 24
+calls: i32 = 0
+assert (++calls + 31) >> ++calls == 8
+assert calls == 2
+assert false and (1 >> -1 == 0) or true"""
+    result = run_numeric(tmp_path, body, optimization)
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize("optimization", [0, 3])
+def test_native_shifts_reject_invalid_counts(
+    tmp_path: Path, optimization: int
+) -> None:
+    """
+    title: Reject negative, width-sized and wide counts before LLVM narrowing.
+    parameters:
+      tmp_path: Temporary directory for this test.
+      optimization: Optimization level.
+    """
+    source = numeric_program(
+        """direction: i32 = getchar()
+mode: i32 = getchar()
+value: u8 = 128
+if mode == 0:
+  count: i64 = cast(mode, i64) - 1
+  if direction == 0:
+    print(value << count)
+  else:
+    print(value >> count)
+else:
+  wide: u64 = cast(mode, u64) * 8
+  if direction == 0:
+    print(value << wide)
+  else:
+    print(value >> wide)""",
+        "extern getchar() -> i32\n",
+    )
+    executable = compile_numeric(tmp_path, source, optimization)
+    for direction, operator, mode in (
+        (direction, operator, mode)
+        for direction, operator in enumerate(("<<", ">>"))
+        for mode in (0, 1, 32)
+    ):
+        result = subprocess.run(
+            [str(executable)],
+            input=chr(direction) + chr(mode),
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        assert result.returncode != 0
+        assert result.stdout == ""
+        report = parse_exception_output(result.stderr)
+        assert report is not None
+        assert report.type_name == "builtins.exceptions::class::OverflowError"
+        assert report.code == "ARX-RUNTIME-ARITHMETIC-001"
+        assert f"shift count for '{operator}' is out of range" in result.stderr
+
+
 @pytest.fixture(scope="module", params=[0, 3])
 def remainder_binary(
     tmp_path_factory: pytest.TempPathFactory, request: pytest.FixtureRequest

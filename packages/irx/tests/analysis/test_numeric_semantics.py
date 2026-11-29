@@ -53,18 +53,25 @@ def test_remainder_requires_numeric_scalars(operand: astx.DataType) -> None:
         analyze(astx.BinaryOp("%", operand, astx.LiteralInt32(2)))
 
 
-def test_integer_xor_promotes_and_folds() -> None:
+@pytest.mark.parametrize(
+    "operator,expected", [("&", 255), ("|", -1), ("^", -256)]
+)
+def test_integer_bitwise_promotes_and_folds(
+    operator: str, expected: int
+) -> None:
     """
-    title: Promote mixed signedness before folding an integer XOR.
+    title: Promote mixed signedness before folding a bitwise operation.
+    parameters:
+      operator: Bitwise operator.
+      expected: Expected value after promotion and folding.
     """
     expression = astx.BinaryOp(
-        "^", astx.LiteralInt8(-1), astx.LiteralUInt8(255)
+        operator, astx.LiteralInt8(-1), astx.LiteralUInt8(255)
     )
     analyze(expression)
     plan = getattr(expression, "semantic").resolved_operator
     assert type(plan.computation_type) is astx.Int16
     assert type(plan.result_type) is astx.Int16
-    expected = -256
     assert numeric_constant(expression) == expected
 
 
@@ -78,16 +85,23 @@ def test_integer_xor_promotes_and_folds() -> None:
         astx.Cast(astx.LiteralInt32(1), astx.NullableType(astx.Int32())),
     ],
 )
-def test_integer_xor_rejects_other_scalar_domains(
-    operand: astx.DataType,
+@pytest.mark.parametrize("operator", ["&", "|", "^", "~"])
+def test_integer_bitwise_rejects_other_scalar_domains(
+    operand: astx.DataType, operator: str
 ) -> None:
     """
-    title: Reject operands outside the integer XOR domain during analysis.
+    title: Reject unsupported bitwise scalar domains during analysis.
     parameters:
       operand: Operand to reject.
+      operator: Bitwise operator.
     """
-    with pytest.raises(SemanticError, match="requires fixed-width integer"):
-        analyze(astx.BinaryOp("^", operand, astx.LiteralInt32(2)))
+    expression = (
+        astx.UnaryOp(operator, operand)
+        if operator == "~"
+        else astx.BinaryOp(operator, operand, astx.LiteralInt32(2))
+    )
+    with pytest.raises(SemanticError, match=r"requires .*fixed-width integer"):
+        analyze(expression)
 
 
 def test_integer_xor_rejects_incompatible_integer_domains() -> None:
@@ -98,6 +112,88 @@ def test_integer_xor_rejects_incompatible_integer_domains() -> None:
         analyze(
             astx.BinaryOp("^", astx.LiteralInt64(1), astx.LiteralUInt64(2))
         )
+
+
+def test_right_shift_preserves_left_type_and_folds() -> None:
+    """
+    title: Use the left integer domain with an independently typed count.
+    """
+    expression = astx.BinaryOp(
+        ">>", astx.LiteralInt8(-24), astx.LiteralUInt64(3)
+    )
+    analyze(expression)
+    plan = getattr(expression, "semantic").resolved_operator
+    assert type(plan.result_type) is astx.Int8
+    assert type(plan.rhs_type) is astx.UInt64
+    assert not plan.flags.unsigned
+    expected = -3
+    assert numeric_constant(expression) == expected
+
+
+@pytest.mark.parametrize("operator", ["<<", ">>"])
+@pytest.mark.parametrize("count", [-1, 8, 256])
+def test_shift_rejects_invalid_constant_counts(
+    operator: str, count: int
+) -> None:
+    """
+    title: Check the full constant count against the left operand width.
+    parameters:
+      operator: Shift operator.
+      count: Invalid shift count.
+    """
+    expression = astx.BinaryOp(
+        operator, astx.LiteralUInt8(128), astx.LiteralInt64(count)
+    )
+    with pytest.raises(SemanticError, match="constant shift count"):
+        analyze(expression)
+
+
+@pytest.mark.parametrize(
+    "expression,expected",
+    [
+        (astx.UnaryOp("~", astx.LiteralUInt8(0)), 255),
+        (astx.UnaryOp("~", astx.LiteralInt8(0)), -1),
+        (
+            astx.BinaryOp("<<", astx.LiteralInt8(127), astx.LiteralUInt64(1)),
+            -2,
+        ),
+        (astx.BinaryOp("<<", astx.LiteralUInt8(128), astx.LiteralInt8(1)), 0),
+    ],
+)
+def test_bitwise_folding_preserves_width(
+    expression: astx.UnaryOp | astx.BinaryOp, expected: int
+) -> None:
+    """
+    title: Match fixed-width LLVM semantics when folding integer operations.
+    parameters:
+      expression: Bitwise complement or left shift.
+      expected: Result interpreted in the operand's type.
+    """
+    analyze(expression)
+    assert numeric_constant(expression) == expected
+
+
+@pytest.mark.parametrize(
+    "operand",
+    [
+        astx.LiteralBoolean(True),
+        astx.LiteralFloat32(2.0),
+        astx.LiteralList([astx.LiteralInt32(1)]),
+        astx.Cast(astx.LiteralInt32(1), astx.NullableType(astx.Int32())),
+    ],
+)
+def test_right_shift_rejects_other_domains(operand: astx.DataType) -> None:
+    """
+    title: Reject unsupported values and counts before lowering.
+    parameters:
+      operand: Operand outside the integer scalar domain.
+    """
+    integer = astx.LiteralInt32(2)
+    for lhs, rhs in ((operand, integer), (integer, operand)):
+        with pytest.raises(
+            SemanticError, match="requires fixed-width integer"
+        ):
+            analyze(astx.BinaryOp(">>", lhs, rhs))
 
 
 def _semantic_type(node: astx.AST) -> astx.DataType | None:

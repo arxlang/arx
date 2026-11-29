@@ -14,6 +14,7 @@ import pytest
 from irx.builder import Builder as LLVMBuilder
 from irx.builder import Visitor as LLVMVisitor
 from irx.builder.base import Builder
+from irx.diagnostics import LoweringError
 from llvmlite import ir
 
 EXPECTED_SET_LENGTH = 2
@@ -365,5 +366,5 @@ def test_literal_list_binary_or_does_not_use_set_semantics(
         ),
     )
 
-    with pytest.raises(Exception, match=r"Binary op \| not implemented yet\."):
+    with pytest.raises(LoweringError, match="or a set pair"):
         visitor.visit(expr)

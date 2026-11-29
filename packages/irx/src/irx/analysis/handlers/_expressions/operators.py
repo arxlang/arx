@@ -217,6 +217,16 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
         ):
             self._set_type(node, None)
             return
+        if node.op_code == "~" and (
+            operand_type is None or integer_bounds(operand_type) is None
+        ):
+            self.context.diagnostics.add(
+                "bitwise complement '~' requires a fixed-width integer scalar",
+                node=node,
+                code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+            )
+            self._set_type(node, FailedInferenceType())
+            return
         if resolve_column_unary(cast(SemanticAnalyzerCore, self), node):
             return
         if node.op_code in {"+", "-"} and not is_numeric_type(operand_type):
@@ -408,6 +418,61 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
         if len(plans) == len(node.ops):
             info.comparison_chain = tuple(plans)
 
+    @private
+    def analyze_integer_shift(
+        self, node: astx.BinaryOp, expected: astx.DataType | None
+    ) -> None:
+        """
+        title: Resolve an integer shift with independent operand types.
+        parameters:
+          node: Integer shift expression.
+          expected: Context for an untyped left operand.
+        """
+        contextualize_literal(node.lhs, expected)
+        self.visit(node.lhs)
+        self.visit(node.rhs)
+        lhs_type = self._expr_type(node.lhs)
+        rhs_type = self._expr_type(node.rhs)
+        self._set_operator(node, None)
+        if isinstance(lhs_type, FailedInferenceType) or isinstance(
+            rhs_type, FailedInferenceType
+        ):
+            self._set_type(node, FailedInferenceType())
+            return
+        if (
+            lhs_type is None
+            or rhs_type is None
+            or integer_bounds(lhs_type) is None
+            or integer_bounds(rhs_type) is None
+            or node.mode is not astx.NumericMode.CHECKED
+        ):
+            self.context.diagnostics.add(
+                f"shift '{node.op_code}' requires fixed-width integer scalars "
+                "in checked mode",
+                node=node,
+                code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+            )
+            self._set_type(node, FailedInferenceType())
+            return
+        flags = normalize_flags(node, lhs_type=lhs_type)
+        self._set_flags(node, flags)
+        self._set_type(node, lhs_type)
+        self._set_operator(
+            node,
+            ResolvedOperator(
+                node.op_code,
+                lhs_type=lhs_type,
+                rhs_type=rhs_type,
+                result_type=lhs_type,
+                computation_type=lhs_type,
+                flags=flags,
+            ),
+        )
+        self._semantic(node).extras[SPECIALIZED_BINARY_OP_EXTRA] = (
+            specialize_binary_op(node)
+        )
+        analyze_constant_operation(node, self.context, lhs_type)
+
     @SemanticAnalyzerCore.visit.dispatch
     def visit(self, node: astx.BinaryOp) -> None:
         """
@@ -421,6 +486,9 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
         self._semantic(node).lifecycle_field_store = False
         expected = self._semantic(node).literal_context
         self._semantic(node).literal_context = None
+        if node.op_code in {"<<", ">>"}:
+            self.analyze_integer_shift(node, expected)
+            return
         if (
             node.op_code == "="
             and isinstance(node.lhs, (astx.ListIndex, astx.SubscriptExpr))
@@ -574,7 +642,7 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
             )
             self._set_type(node, None)
             return
-        if node.op_code == "^" and not (
+        if node.op_code in {"&", "|", "^"} and not (
             (
                 lhs_type is not None
                 and rhs_type is not None
@@ -587,7 +655,8 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
             )
         ):
             self.context.diagnostics.add(
-                "bitwise XOR '^' requires fixed-width integer scalars",
+                f"bitwise operator '{node.op_code}' requires fixed-width "
+                "integer scalars",
                 node=node,
                 code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
             )

@@ -22,12 +22,14 @@ from astx.binary_op import (
     GeBinOp,
     GtBinOp,
     LeBinOp,
+    LeftShiftBinOp,
     LogicalAndBinOp,
     LogicalOrBinOp,
     LtBinOp,
     ModBinOp,
     MulBinOp,
     NeBinOp,
+    RightShiftBinOp,
     SubBinOp,
     specialize_binary_op,
 )
@@ -1222,43 +1224,9 @@ class BinaryOpVisitorMixin(ClassVisitorMixin):
         self.result_stack.append(result)
 
     @VisitorCore.visit.dispatch
-    def visit(self, node: BitOrBinOp) -> None:
+    def visit(self, node: BitAndBinOp | BitOrBinOp | BitXorBinOp) -> None:
         """
-        title: Visit BitOrBinOp nodes.
-        parameters:
-          node: Syntax node to process.
-        """
-        if cast(NullableVisitorMixin, self).lower_column_operation(node):
-            return
-        llvm_lhs, llvm_rhs, _unsigned = self._load_binary_operands(
-            node,
-            unify_numeric=False,
-        )
-        if self._try_set_binary_op(llvm_lhs, llvm_rhs, node.op_code):
-            return
-        raise Exception(f"Binary op {node.op_code} not implemented yet.")
-
-    @VisitorCore.visit.dispatch
-    def visit(self, node: BitAndBinOp) -> None:
-        """
-        title: Visit BitAndBinOp nodes.
-        parameters:
-          node: Syntax node to process.
-        """
-        if cast(NullableVisitorMixin, self).lower_column_operation(node):
-            return
-        llvm_lhs, llvm_rhs, _unsigned = self._load_binary_operands(
-            node,
-            unify_numeric=False,
-        )
-        if self._try_set_binary_op(llvm_lhs, llvm_rhs, node.op_code):
-            return
-        raise Exception(f"Binary op {node.op_code} not implemented yet.")
-
-    @VisitorCore.visit.dispatch
-    def visit(self, node: BitXorBinOp) -> None:
-        """
-        title: Visit BitXorBinOp nodes.
+        title: Lower bitwise operations and the corresponding set operations.
         parameters:
           node: Syntax node to process.
         """
@@ -1273,10 +1241,65 @@ class BinaryOpVisitorMixin(ClassVisitorMixin):
             node, unify_numeric=scalar
         )
         if scalar:
-            self.result_stack.append(self._llvm.ir_builder.xor(lhs, rhs))
+            builder = self._llvm.ir_builder
+            emit = {"&": builder.and_, "|": builder.or_, "^": builder.xor}
+            self.result_stack.append(emit[node.op_code](lhs, rhs))
             return
         if not self._try_set_binary_op(lhs, rhs, node.op_code):
             raise_lowering_internal_error(
-                "XOR requires a resolved integer computation or a set pair",
+                "bitwise operation requires a resolved integer computation "
+                "or a set pair",
                 node=node,
             )
+
+    @VisitorCore.visit.dispatch
+    def visit(self, node: LeftShiftBinOp | RightShiftBinOp) -> None:
+        """
+        title: Lower an integer shift with a checked count.
+        parameters:
+          node: Analyzed shift expression.
+        """
+        semantic = require_semantic_metadata(
+            cast(SemanticInfo | None, getattr(node, "semantic", None)),
+            node=node,
+            metadata="semantic",
+            context="integer shift",
+        )
+        operation = require_semantic_metadata(
+            semantic.resolved_operator,
+            node=node,
+            metadata="resolved_operator",
+            context="integer shift",
+        )
+        lhs, count, _unsigned = self._load_binary_operands(
+            node, unify_numeric=False
+        )
+        if not isinstance(lhs.type, ir.IntType) or not isinstance(
+            count.type, ir.IntType
+        ):
+            raise_lowering_internal_error(
+                "integer shift requires integer storage", node=node
+            )
+        builder = self._llvm.ir_builder
+        # An unsigned comparison excludes signed negative counts too.
+        valid = builder.icmp_unsigned(
+            "<", count, ir.Constant(count.type, lhs.type.width)
+        )
+        self._guard_runtime_condition(
+            node,
+            valid,
+            code="ARX-RUNTIME-ARITHMETIC-001",
+            message=f"shift count for '{operation.op_code}' is out of range",
+            block_name="integer.shift",
+            exception_role="OverflowError",
+        )
+        # LLVM requires equal storage widths after the range check.
+        if count.type.width < lhs.type.width:
+            count = builder.zext(count, lhs.type)
+        elif count.type.width > lhs.type.width:
+            count = builder.trunc(count, lhs.type)
+        if operation.op_code == "<<":
+            shift = builder.shl
+        else:
+            shift = builder.lshr if operation.flags.unsigned else builder.ashr
+        self.result_stack.append(shift(lhs, count))

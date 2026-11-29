@@ -73,7 +73,11 @@ class ParserCore(ParserMixinBase):
             ">": 10,
             "<=": 10,
             ">=": 10,
+            "|": 14,
             "^": 15,
+            "&": 16,
+            "<<": 17,
+            ">>": 17,
             "+": 20,
             "-": 20,
             "*": 40,
@@ -669,6 +673,7 @@ class ParserCore(ParserMixinBase):
             "+",
             "-",
             "!",
+            "~",
             "++",
             "--",
             ";",
@@ -723,4 +728,7 @@ class ParserCore(ParserMixinBase):
         title: Get the precedence of the pending binary operator token.
         returns: The precedence of the pending binary operator token.
         """
-        return self.bin_op_precedence.get(self.tokens.cur_tok.value, -1)
+        token = self.tokens.cur_tok
+        if token.kind != TokenKind.operator:
+            return -1
+        return self.bin_op_precedence.get(token.value, -1)
