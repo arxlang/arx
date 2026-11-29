@@ -66,9 +66,11 @@ class RangeType(CollectionType):
 
     def __str__(self) -> str:
         """
-        title: Render the range type name.
+        title: Render the bare name for the default Int32 range.
         returns: String representation of this instance.
         """
+        if type(self.element_type) is Int32:
+            return "RangeType"
         return f"RangeType[{_format_type_name(self.element_type)}]"
 
 
