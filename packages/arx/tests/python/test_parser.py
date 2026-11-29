@@ -29,6 +29,65 @@ def _parse_module(code: str, module_name: str = "main") -> astx.Module:
     return tree
 
 
+@pytest.mark.parametrize("trailing_comma", ["", ","])
+def test_multiline_list_ignores_continuation_indent(
+    trailing_comma: str,
+) -> None:
+    """
+    title: Continue list elements across lines and resume block indentation.
+    parameters:
+      trailing_comma: Optional final separator.
+    """
+    module = _parse_module(
+        "fn collect() -> i32:\n"
+        "  values: list[i32] = [\n"
+        "     6, # first element\n\n"
+        "1\n"
+        f"    + 2{trailing_comma}\n"
+        " ]\n"
+        "  return values[1]\n"
+        "fn sibling() -> i32:\n  return 0\n"
+    )
+    function, sibling = module.nodes
+    assert isinstance(function, astx.FunctionDef)
+    assert isinstance(sibling, astx.FunctionDef)
+    declaration, returned = function.body.nodes
+    assert isinstance(declaration, astx.VariableDeclaration)
+    assert isinstance(declaration.value, astx.ListExpr)
+    first, second = declaration.value.elements
+    assert isinstance(first, astx.LiteralInteger)
+    assert first.value == 6
+    assert isinstance(second, astx.BinaryOp)
+    assert second.op_code == "+"
+    assert isinstance(returned, astx.FunctionReturn)
+
+
+@pytest.mark.parametrize(
+    "rest,column", [("    2\n  ]\n", 5), ("  return 0\n", 3)]
+)
+def test_invalid_multiline_list_restores_layout(
+    rest: str, column: int
+) -> None:
+    """
+    title: Reject a missing comma or bracket and restore the token policy.
+    parameters:
+      rest: Source following the first list element.
+      column: Column of the unexpected token on the next line.
+    """
+    ArxIO.string_to_buffer(
+        f"fn collect() -> i32:\n  values: list[i32] = [\n    1\n{rest}"
+    )
+    tokens = Lexer().lex()
+    with pytest.raises(
+        ParserException, match="Expected operator ','"
+    ) as error:
+        Parser().parse(tokens)
+    location = error.value.location
+    assert location is not None
+    assert (location.line, location.col) == (4, column)
+    assert not tokens.ignore_indentation
+
+
 @pytest.mark.parametrize(
     "header",
     ["while true:", "for i: i32 = 0; i < 3; ++i:", "for i in [1, 2]:"],

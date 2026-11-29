@@ -491,21 +491,28 @@ class ExpressionParserMixin(ParserMixinBase):
     def parse_array_expr(self) -> astx.ListExpr:
         """
         title: Parse ordered lists without selecting storage or types.
+        summary: Ignore continuation indentation within the brackets.
         returns: Parsed ordered lists without selecting storage or types.
         """
         location = self.tokens.cur_tok.location
-        self._consume_operator("[")
         elements: list[astx.Expr] = []
-        while not self._is_operator("]"):
-            element = self.parse_expression()
-            if not isinstance(element, astx.Expr):
-                raise ParserException(
-                    "List elements must be expressions.", location
-                )
-            elements.append(element)
-            if self._is_operator("]"):
-                break
-            self._consume_operator(",")
+        previous_layout = self.tokens.ignore_indentation
+        self.tokens.ignore_indentation = True
+        try:
+            self._consume_operator("[")
+            while not self._is_operator("]"):
+                element = self.parse_expression()
+                if not isinstance(element, astx.Expr):
+                    raise ParserException(
+                        "List elements must be expressions.", location
+                    )
+                elements.append(element)
+                if self._is_operator("]"):
+                    break
+                self._consume_operator(",")
+        finally:
+            # The token after ']' may mark the next statement's indentation.
+            self.tokens.ignore_indentation = previous_layout
         self._consume_operator("]")
         return astx.ListExpr(elements, loc=location)
 
