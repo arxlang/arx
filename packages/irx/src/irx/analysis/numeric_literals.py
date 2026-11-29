@@ -295,6 +295,16 @@ def analyze_constant_operation(
         left = numeric_constant(node.lhs)
         right = numeric_constant(node.rhs)
         op = node.op_code
+    if op == ">>" and isinstance(right, int):
+        width = (bounds[1] - bounds[0]).bit_length()
+        if not 0 <= right < width:
+            if context.check_constant_expressions:
+                context.diagnostics.add(
+                    f"constant right shift count must be in [0, {width})",
+                    node=node,
+                    code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+                )
+            return
     if not isinstance(left, int) or not isinstance(right, int):
         return
     invalid = False
@@ -306,6 +316,8 @@ def analyze_constant_operation(
         value = left * right
     elif op == "^":
         value = left ^ right
+    elif op == ">>":
+        value = left >> right
     elif op in {"/", "%"}:
         invalid = right == 0 or (
             bounds[0] < 0 and left == bounds[0] and right == -1

@@ -290,6 +290,8 @@ def test_binop_precedence() -> None:
         ("a * b % c", "(a * b) % c"),
         ("a + b ^ c == d", "((a + b) ^ c) == d"),
         ("a ^ b ^ c", "(a ^ b) ^ c"),
+        ("a + b >> c ^ d >= e", "(((a + b) >> c) ^ d) >= e"),
+        ("a >> b >> c", "(a >> b) >> c"),
         ("a + +b", "a + (+b)"),
         ("a - -b", "a - (-b)"),
         ("a + ++b", "a + (++b)"),
@@ -324,6 +326,8 @@ def test_scalar_operator_grouping(source: str, grouped: str) -> None:
         ("a % % b", "requires a left operand"),
         ("^ a", "requires a left operand"),
         ("a ^", "expecting an expression"),
+        (">> a", "requires a left operand"),
+        ("a >>", "expecting an expression"),
         (
             "++return 0",
             "Unary operator '\\+\\+' requires an expression operand",

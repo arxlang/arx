@@ -408,6 +408,61 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
         if len(plans) == len(node.ops):
             info.comparison_chain = tuple(plans)
 
+    @private
+    def analyze_right_shift(
+        self, node: astx.BinaryOp, expected: astx.DataType | None
+    ) -> None:
+        """
+        title: Resolve a right shift with independent integer operand types.
+        parameters:
+          node: Right shift expression.
+          expected: Context for an untyped left operand.
+        """
+        contextualize_literal(node.lhs, expected)
+        self.visit(node.lhs)
+        self.visit(node.rhs)
+        lhs_type = self._expr_type(node.lhs)
+        rhs_type = self._expr_type(node.rhs)
+        self._set_operator(node, None)
+        if isinstance(lhs_type, FailedInferenceType) or isinstance(
+            rhs_type, FailedInferenceType
+        ):
+            self._set_type(node, FailedInferenceType())
+            return
+        if (
+            lhs_type is None
+            or rhs_type is None
+            or integer_bounds(lhs_type) is None
+            or integer_bounds(rhs_type) is None
+            or node.mode is not astx.NumericMode.CHECKED
+        ):
+            self.context.diagnostics.add(
+                "right shift '>>' requires fixed-width integer scalars "
+                "in checked mode",
+                node=node,
+                code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+            )
+            self._set_type(node, FailedInferenceType())
+            return
+        flags = normalize_flags(node, lhs_type=lhs_type)
+        self._set_flags(node, flags)
+        self._set_type(node, lhs_type)
+        self._set_operator(
+            node,
+            ResolvedOperator(
+                node.op_code,
+                lhs_type=lhs_type,
+                rhs_type=rhs_type,
+                result_type=lhs_type,
+                computation_type=lhs_type,
+                flags=flags,
+            ),
+        )
+        self._semantic(node).extras[SPECIALIZED_BINARY_OP_EXTRA] = (
+            specialize_binary_op(node)
+        )
+        analyze_constant_operation(node, self.context, lhs_type)
+
     @SemanticAnalyzerCore.visit.dispatch
     def visit(self, node: astx.BinaryOp) -> None:
         """
@@ -421,6 +476,9 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
         self._semantic(node).lifecycle_field_store = False
         expected = self._semantic(node).literal_context
         self._semantic(node).literal_context = None
+        if node.op_code == ">>":
+            self.analyze_right_shift(node, expected)
+            return
         if (
             node.op_code == "="
             and isinstance(node.lhs, (astx.ListIndex, astx.SubscriptExpr))

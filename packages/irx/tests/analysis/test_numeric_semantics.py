@@ -100,6 +100,59 @@ def test_integer_xor_rejects_incompatible_integer_domains() -> None:
         )
 
 
+def test_right_shift_preserves_left_type_and_folds() -> None:
+    """
+    title: Use the left integer domain with an independently typed count.
+    """
+    expression = astx.BinaryOp(
+        ">>", astx.LiteralInt8(-24), astx.LiteralUInt64(3)
+    )
+    analyze(expression)
+    plan = getattr(expression, "semantic").resolved_operator
+    assert type(plan.result_type) is astx.Int8
+    assert type(plan.rhs_type) is astx.UInt64
+    assert not plan.flags.unsigned
+    expected = -3
+    assert numeric_constant(expression) == expected
+
+
+@pytest.mark.parametrize("count", [-1, 8, 256])
+def test_right_shift_rejects_invalid_constant_counts(count: int) -> None:
+    """
+    title: Check the full constant count against the left operand width.
+    parameters:
+      count: Invalid shift count.
+    """
+    expression = astx.BinaryOp(
+        ">>", astx.LiteralUInt8(128), astx.LiteralInt64(count)
+    )
+    with pytest.raises(SemanticError, match="constant right shift count"):
+        analyze(expression)
+
+
+@pytest.mark.parametrize(
+    "operand",
+    [
+        astx.LiteralBoolean(True),
+        astx.LiteralFloat32(2.0),
+        astx.LiteralList([astx.LiteralInt32(1)]),
+        astx.Cast(astx.LiteralInt32(1), astx.NullableType(astx.Int32())),
+    ],
+)
+def test_right_shift_rejects_other_domains(operand: astx.DataType) -> None:
+    """
+    title: Reject unsupported values and counts before lowering.
+    parameters:
+      operand: Operand outside the integer scalar domain.
+    """
+    integer = astx.LiteralInt32(2)
+    for lhs, rhs in ((operand, integer), (integer, operand)):
+        with pytest.raises(
+            SemanticError, match="requires fixed-width integer"
+        ):
+            analyze(astx.BinaryOp(">>", lhs, rhs))
+
+
 def _semantic_type(node: astx.AST) -> astx.DataType | None:
     """
     title: Return the resolved semantic type attached to one node.

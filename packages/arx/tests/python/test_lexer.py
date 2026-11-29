@@ -775,6 +775,19 @@ def test_lexer_integer_xor_operator() -> None:
     assert Lexer().get_token() == Token(TokenKind.operator, "^")
 
 
+def test_lexer_right_shift_operator() -> None:
+    """
+    title: Tokenize a right shift alongside neighboring comparisons.
+    """
+    operators = load_syntax_manifest().data["operators"]
+    assert ">>" in operators["multi_char"]
+    assert ">>" in operators["bitwise"]
+    ArxIO.string_to_buffer(">> > >= > >")
+    lexer = Lexer()
+    for operator in (">>", ">", ">=", ">", ">"):
+        assert lexer.get_token() == Token(TokenKind.operator, operator)
+
+
 def test_lexer_rejects_multiple_decimal_points() -> None:
     """
     title: Multiple dots in one numeric lexeme raise LexerError.

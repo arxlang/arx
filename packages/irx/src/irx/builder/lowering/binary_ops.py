@@ -28,6 +28,7 @@ from astx.binary_op import (
     ModBinOp,
     MulBinOp,
     NeBinOp,
+    RightShiftBinOp,
     SubBinOp,
     specialize_binary_op,
 )
@@ -1280,3 +1281,52 @@ class BinaryOpVisitorMixin(ClassVisitorMixin):
                 "XOR requires a resolved integer computation or a set pair",
                 node=node,
             )
+
+    @VisitorCore.visit.dispatch
+    def visit(self, node: RightShiftBinOp) -> None:
+        """
+        title: Lower a checked integer right shift.
+        parameters:
+          node: Analyzed shift expression.
+        """
+        semantic = require_semantic_metadata(
+            cast(SemanticInfo | None, getattr(node, "semantic", None)),
+            node=node,
+            metadata="semantic",
+            context="right shift",
+        )
+        operation = require_semantic_metadata(
+            semantic.resolved_operator,
+            node=node,
+            metadata="resolved_operator",
+            context="right shift",
+        )
+        lhs, count, _unsigned = self._load_binary_operands(
+            node, unify_numeric=False
+        )
+        if not isinstance(lhs.type, ir.IntType) or not isinstance(
+            count.type, ir.IntType
+        ):
+            raise_lowering_internal_error(
+                "right shift requires integer storage", node=node
+            )
+        builder = self._llvm.ir_builder
+        # An unsigned comparison excludes signed negative counts too.
+        valid = builder.icmp_unsigned(
+            "<", count, ir.Constant(count.type, lhs.type.width)
+        )
+        self._guard_runtime_condition(
+            node,
+            valid,
+            code="ARX-RUNTIME-ARITHMETIC-001",
+            message="right shift count is out of range",
+            block_name="integer.shift",
+            exception_role="OverflowError",
+        )
+        # LLVM requires equal storage widths after the range check.
+        if count.type.width < lhs.type.width:
+            count = builder.zext(count, lhs.type)
+        elif count.type.width > lhs.type.width:
+            count = builder.trunc(count, lhs.type)
+        shift = builder.lshr if operation.flags.unsigned else builder.ashr
+        self.result_stack.append(shift(lhs, count))

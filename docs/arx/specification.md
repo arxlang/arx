@@ -122,6 +122,18 @@ unsigned operand. XOR produces a result within that type's bit width.
 XOR associates left and binds below addition and above comparisons, so
 `a + b ^ mask == value` means `((a + b) ^ mask) == value`.
 
+### Integer right shift
+
+`value >> count` shifts a fixed-width integer scalar right. The result keeps the
+type of `value`. Signed values fill vacated bits with the sign bit, and unsigned
+values fill them with zero. The count can have any supported integer scalar type
+and must be at least zero and smaller than the width of `value` in bits. A
+statically invalid count is a compile-time error. An invalid count at runtime
+raises `OverflowError` with code `ARX-RUNTIME-ARITHMETIC-001`.
+
+Right shifts associate left and bind below addition and above XOR, so
+`value + offset >> count ^ mask` means `((value + offset) >> count) ^ mask`.
+
 ### Integer division and remainder failures
 
 Signed integer `/` truncates toward zero. Scalar `%` is the remainder from that

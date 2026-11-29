@@ -1111,6 +1111,10 @@ class ExpressionParserMixin(ParserMixinBase):
             raise ParserException(
                 "Bitwise XOR '^' requires a left operand.", op_loc
             )
+        if op_code == ">>":
+            raise ParserException(
+                "Right shift '>>' requires a left operand.", op_loc
+            )
         if op_code == "not" and min_precedence > NOT_PRECEDENCE:
             raise ParserException(
                 "Parenthesize 'not' in this operator's operand.", op_loc
