@@ -111,28 +111,27 @@ must have the same integer type, or an explicit lossless specialization such as
 `wrapping_add<i64>(narrow, 1)`. Boolean and floating operands are rejected.
 These forms do not change surrounding expressions' checked behavior.
 
-### Integer bitwise XOR
+### Integer bitwise operators
 
-`lhs ^ rhs` sets each result bit when the corresponding bits of two fixed-width
-integer scalars differ. Both operands convert to their lossless common type
-before the operation. The result has that type. For example, `i8` XOR `u8`
-computes in `i16`, sign-extending the signed operand and zero-extending the
-unsigned operand. XOR produces a result within that type's bit width.
+The bitwise operators work on fixed-width integer scalars. For `&` (AND), `|`
+(OR), and `^` (XOR), both operands convert to their lossless common type, which
+is also the result type. For example, `i8 ^ u8` computes in `i16`,
+sign-extending the signed operand and zero-extending the unsigned operand. Unary
+`~` flips each bit and preserves the operand's type.
 
-XOR associates left and binds below addition and above comparisons, so
-`a + b ^ mask == value` means `((a + b) ^ mask) == value`.
+Both shifts keep the type of the left operand. Left shift `<<` fills with zero
+and discards bits shifted past the width. Right shift `>>` fills with the sign
+bit for signed values and zero for unsigned values. A count can have any
+supported integer scalar type and must be in `[0, width)`, where `width` is the
+left operand's bit width. A statically invalid count is a compile-time error. An
+invalid count at runtime raises `OverflowError` with code
+`ARX-RUNTIME-ARITHMETIC-001`.
 
-### Integer right shift
-
-`value >> count` shifts a fixed-width integer scalar right. The result keeps the
-type of `value`. Signed values fill vacated bits with the sign bit, and unsigned
-values fill them with zero. The count can have any supported integer scalar type
-and must be at least zero and smaller than the width of `value` in bits. A
-statically invalid count is a compile-time error. An invalid count at runtime
-raises `OverflowError` with code `ARX-RUNTIME-ARITHMETIC-001`.
-
-Right shifts associate left and bind below addition and above XOR, so
-`value + offset >> count ^ mask` means `((value + offset) >> count) ^ mask`.
+Unary `~` binds with other prefix operators. Binary operators associate left and
+bind from strongest to weakest as follows: addition, shifts, `&`, `^`, `|`,
+comparisons. For example, `a + b << n & mask == value` means
+`(((a + b) << n) & mask) == value`. Infix `&` is bitwise AND, while prefix `&`
+introduces a borrow. A `|` between types forms a type union.
 
 ### Integer division and remainder failures
 

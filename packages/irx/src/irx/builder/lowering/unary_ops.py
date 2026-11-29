@@ -11,7 +11,11 @@ import astx
 from llvmlite import ir
 
 from irx.builder.core import VisitorCore
-from irx.builder.diagnostics import require_lowered_value
+from irx.builder.diagnostics import (
+    raise_lowering_internal_error,
+    require_lowered_value,
+    require_semantic_metadata,
+)
 from irx.builder.lowering.nullable import NullableVisitorMixin
 from irx.builder.numeric import resolved_integer_operation
 from irx.builder.protocols import VisitorMixinBase
@@ -35,12 +39,12 @@ class UnaryOpVisitorMixin(VisitorMixinBase):
         """
         if cast(NullableVisitorMixin, self).lower_column_operation(node):
             return
-        if node.op_code in {"+", "-"}:
+        if node.op_code in {"+", "-", "~"}:
             self.visit(node.operand)
             value = require_lowered_value(
                 safe_pop(self.result_stack),
                 node=node.operand,
-                context="unary sign",
+                context="unary numeric operator",
             )
             if node.op_code == "-":
                 value = (
@@ -54,6 +58,25 @@ class UnaryOpVisitorMixin(VisitorMixinBase):
                         "-",
                     )
                 )
+            elif node.op_code == "~":
+                semantic = require_semantic_metadata(
+                    getattr(node, "semantic", None),
+                    node=node,
+                    metadata="semantic",
+                    context="bitwise complement",
+                )
+                require_semantic_metadata(
+                    semantic.resolved_operator,
+                    node=node,
+                    metadata="resolved_operator",
+                    context="bitwise complement",
+                )
+                if not isinstance(value.type, ir.IntType):
+                    raise_lowering_internal_error(
+                        "bitwise complement requires integer storage",
+                        node=node,
+                    )
+                value = self._llvm.ir_builder.not_(value)
             self.result_stack.append(value)
             return
         if node.op_code in {"++", "--"}:

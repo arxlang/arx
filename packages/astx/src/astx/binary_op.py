@@ -132,6 +132,13 @@ class BitXorBinOp(BinaryOp):
 
 
 @typechecked
+class LeftShiftBinOp(BinaryOp):
+    """
+    title: Specialized integer left shift operation node.
+    """
+
+
+@typechecked
 class RightShiftBinOp(BinaryOp):
     """
     title: Specialized integer right shift operation node.
@@ -158,6 +165,7 @@ _BINARY_OP_TYPES: dict[str, type[BinaryOp]] = {
     "|": BitOrBinOp,
     "&": BitAndBinOp,
     "^": BitXorBinOp,
+    "<<": LeftShiftBinOp,
     ">>": RightShiftBinOp,
 }
 
@@ -208,6 +216,7 @@ __all__ = [
     "GeBinOp",
     "GtBinOp",
     "LeBinOp",
+    "LeftShiftBinOp",
     "LogicalAndBinOp",
     "LogicalOrBinOp",
     "LtBinOp",

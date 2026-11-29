@@ -775,16 +775,17 @@ def test_lexer_integer_xor_operator() -> None:
     assert Lexer().get_token() == Token(TokenKind.operator, "^")
 
 
-def test_lexer_right_shift_operator() -> None:
+def test_lexer_bitwise_operators() -> None:
     """
-    title: Tokenize a right shift alongside neighboring comparisons.
+    title: Tokenize bitwise operators alongside comparisons and borrows.
     """
     operators = load_syntax_manifest().data["operators"]
-    assert ">>" in operators["multi_char"]
-    assert ">>" in operators["bitwise"]
-    ArxIO.string_to_buffer(">> > >= > >")
+    assert {"<<", ">>"} <= set(operators["multi_char"])
+    assert set(operators["bitwise"]) == {"&", "|", "^", "~", "<<", ">>"}
+    ArxIO.string_to_buffer("<< <= >> > >= > > ~ & && |")
     lexer = Lexer()
-    for operator in (">>", ">", ">=", ">", ">"):
+    expected = ("<<", "<=", ">>", ">", ">=", ">", ">", "~", "&", "&&", "|")
+    for operator in expected:
         assert lexer.get_token() == Token(TokenKind.operator, operator)
 
 

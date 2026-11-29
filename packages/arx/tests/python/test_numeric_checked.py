@@ -254,11 +254,11 @@ def test_compound_execution_and_recovery(compound_binary: Path) -> None:
 
 
 @pytest.mark.parametrize("optimization", [0, 3])
-def test_native_integer_right_shifts(
+def test_native_integer_bitwise_operators(
     tmp_path: Path, optimization: int
 ) -> None:
     """
-    title: Run signed and unsigned shifts through LLVM and native code.
+    title: Run fixed-width bitwise operators through LLVM and native code.
     parameters:
       tmp_path: Temporary directory for this test.
       optimization: Optimization level.
@@ -272,6 +272,22 @@ narrow_count: i8 = 63
 unsigned: u64 = high >> narrow_count
 assert unsigned == 1
 assert high >> 0 == high
+sign_bit: i8 = cast(1, i8) << 7
+assert sign_bit == -128
+upper: u8 = 128
+truncated: u8 = upper << wide_count
+assert truncated == 0
+mask: u8 = 255
+negative: i8 = -1
+intersection: i16 = negative & mask
+union: i16 = negative | mask
+difference: i16 = negative ^ mask
+assert intersection == 255
+assert union == -1
+assert difference == -256
+complement: u8 = ~upper
+assert complement == 127
+assert ~signed == 24
 calls: i32 = 0
 assert (++calls + 31) >> ++calls == 8
 assert calls == 2
@@ -281,7 +297,7 @@ assert false and (1 >> -1 == 0) or true"""
 
 
 @pytest.mark.parametrize("optimization", [0, 3])
-def test_native_right_shift_rejects_invalid_counts(
+def test_native_shifts_reject_invalid_counts(
     tmp_path: Path, optimization: int
 ) -> None:
     """
@@ -291,21 +307,32 @@ def test_native_right_shift_rejects_invalid_counts(
       optimization: Optimization level.
     """
     source = numeric_program(
-        """mode: i32 = getchar()
+        """direction: i32 = getchar()
+mode: i32 = getchar()
 value: u8 = 128
 if mode == 0:
   count: i64 = cast(mode, i64) - 1
-  print(value >> count)
+  if direction == 0:
+    print(value << count)
+  else:
+    print(value >> count)
 else:
   wide: u64 = cast(mode, u64) * 8
-  print(value >> wide)""",
+  if direction == 0:
+    print(value << wide)
+  else:
+    print(value >> wide)""",
         "extern getchar() -> i32\n",
     )
     executable = compile_numeric(tmp_path, source, optimization)
-    for mode in (0, 1, 32):
+    for direction, operator, mode in (
+        (direction, operator, mode)
+        for direction, operator in enumerate(("<<", ">>"))
+        for mode in (0, 1, 32)
+    ):
         result = subprocess.run(
             [str(executable)],
-            input=chr(mode),
+            input=chr(direction) + chr(mode),
             capture_output=True,
             text=True,
             timeout=5,
@@ -317,7 +344,7 @@ else:
         assert report is not None
         assert report.type_name == "builtins.exceptions::class::OverflowError"
         assert report.code == "ARX-RUNTIME-ARITHMETIC-001"
-        assert "right shift count is out of range" in result.stderr
+        assert f"shift count for '{operator}' is out of range" in result.stderr
 
 
 @pytest.fixture(scope="module", params=[0, 3])

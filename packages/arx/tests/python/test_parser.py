@@ -292,6 +292,11 @@ def test_binop_precedence() -> None:
         ("a ^ b ^ c", "(a ^ b) ^ c"),
         ("a + b >> c ^ d >= e", "(((a + b) >> c) ^ d) >= e"),
         ("a >> b >> c", "(a >> b) >> c"),
+        ("a << b >> c", "(a << b) >> c"),
+        (
+            "~a + b << c & d ^ e | f == g",
+            "((((((~a) + b) << c) & d) ^ e) | f) == g",
+        ),
         ("a + +b", "a + (+b)"),
         ("a - -b", "a - (-b)"),
         ("a + ++b", "a + (++b)"),
@@ -327,6 +332,8 @@ def test_scalar_operator_grouping(source: str, grouped: str) -> None:
         ("^ a", "requires a left operand"),
         ("a ^", "expecting an expression"),
         (">> a", "requires a left operand"),
+        ("<< a", "requires a left operand"),
+        ("| a", "requires a left operand"),
         ("a >>", "expecting an expression"),
         (
             "++return 0",
@@ -597,7 +604,7 @@ def test_require_explicit_list_parameter_borrow() -> None:
         _parse_module("fn read(items: list[i32]) -> none:\n  return none\n")
 
 
-@pytest.mark.parametrize("text", ["+=", ";", ":", "&", "&&"])
+@pytest.mark.parametrize("text", ["+=", ";", ":", "&", "&&", "|", "<<", ">>"])
 def test_compound_operator_detection_ignores_literal_contents(
     text: str,
 ) -> None:
@@ -1773,11 +1780,15 @@ def test_variable_annotation_does_not_consume_next_line_pipe(
     parameters:
       annotation: Variable type annotation.
     """
-    tree = _parse_module(f"value: {annotation}\n|1\n")
-    declaration, expression = tree.nodes
-    assert isinstance(declaration, astx.VariableDeclaration)
-    assert isinstance(expression, astx.UnaryOp)
-    assert expression.op_code == "|"
+    with pytest.raises(
+        ParserException, match="requires a left operand"
+    ) as error:
+        _parse_module(f"value: {annotation}\n|1\n")
+    location = error.value.location
+    assert location is not None
+    expected_line = 2
+    assert location.line == expected_line
+    assert location.col == 1
 
 
 def test_grouped_type_lookahead_preserves_column_parameters() -> None:
