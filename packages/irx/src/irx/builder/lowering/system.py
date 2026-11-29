@@ -186,8 +186,14 @@ class SystemVisitorMixin(ClassVisitorMixin):
         parameters:
           node: Syntax node to process.
         """
-        self.visit(node.message)
-        message_value = safe_pop(self.result_stack)
+        if isinstance(node.message, astx.LiteralNone):
+            control_flow = cast(ControlFlowVisitorMixin, self)
+            message_value = control_flow._constant_c_string_pointer(
+                "none", name_hint="print_none"
+            )
+        else:
+            self.visit(node.message)
+            message_value = safe_pop(self.result_stack)
         if message_value is None:
             raise Exception("Invalid message in PrintExpr")
 

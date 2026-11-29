@@ -944,8 +944,8 @@ class BinaryOpVisitorMixin(ClassVisitorMixin):
         self,
         node: astx.AST,
         comparison: ResolvedOperator,
-        left: ir.Value,
-        right: ir.Value,
+        left: ir.Value | None,
+        right: ir.Value | None,
     ) -> ir.Value:
         """
         title: Compare two lowered operands using one analyzed chain step.
@@ -956,6 +956,14 @@ class BinaryOpVisitorMixin(ClassVisitorMixin):
           right: Lowered right operand.
         returns: Boolean comparison result.
         """
+        if comparison.constant_result is not None:
+            return ir.Constant(
+                self._llvm.BOOLEAN_TYPE, int(comparison.constant_result)
+            )
+        if left is None or right is None:
+            raise_lowering_internal_error(
+                "comparison operand has no lowered value", node=node
+            )
         if comparison.string_comparison:
             return self._handle_string_comparison(
                 left, right, comparison.op_code
@@ -1013,20 +1021,12 @@ class BinaryOpVisitorMixin(ClassVisitorMixin):
         false = ir.Constant(self._llvm.BOOLEAN_TYPE, 0)
         depth = len(self.cleanup_stack)
         self.visit(node.left)
-        left = require_lowered_value(
-            safe_pop(self.result_stack),
-            node=node.left,
-            context="first comparison operand",
-        )
+        left = safe_pop(self.result_stack)
 
         for index, (plan, operand) in enumerate(zip(plans, node.comparators)):
             rhs_depth = len(self.cleanup_stack)
             self.visit(operand)
-            right = require_lowered_value(
-                safe_pop(self.result_stack),
-                node=operand,
-                context="comparison operand",
-            )
+            right = safe_pop(self.result_stack)
             if builder.block.is_terminated:
                 raise_lowering_internal_error(
                     "comparison operand terminated its expression block",
@@ -1168,11 +1168,6 @@ class BinaryOpVisitorMixin(ClassVisitorMixin):
         """
         if cast(NullableVisitorMixin, self).lower_column_operation(node):
             return
-        llvm_lhs, llvm_rhs, unsigned = self._load_binary_operands(node)
-
-        if is_vector(llvm_lhs) and is_vector(llvm_rhs):
-            raise Exception(f"Vector binop {node.op_code} not implemented.")
-
         semantic = require_semantic_metadata(
             cast(SemanticInfo | None, getattr(node, "semantic", None)),
             node=node,
@@ -1185,6 +1180,16 @@ class BinaryOpVisitorMixin(ClassVisitorMixin):
             metadata="resolved_operator",
             context="equality comparison",
         )
+        if operation.constant_result is not None:
+            self.result_stack.append(
+                ir.Constant(
+                    self._llvm.BOOLEAN_TYPE, int(operation.constant_result)
+                )
+            )
+            return
+        llvm_lhs, llvm_rhs, unsigned = self._load_binary_operands(node)
+        if is_vector(llvm_lhs) and is_vector(llvm_rhs):
+            raise Exception(f"Vector binop {node.op_code} not implemented.")
         if operation.string_comparison:
             result = self._handle_string_comparison(
                 llvm_lhs, llvm_rhs, node.op_code

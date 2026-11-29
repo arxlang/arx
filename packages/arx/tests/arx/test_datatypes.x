@@ -116,10 +116,15 @@ fn test_fixed_width_integer_wrapping() -> none:
 fn test_none_helpers() -> none:
   ```
   title: test_none_helpers
-  summary: Confirms none-returning helpers can be invoked in tests.
+  summary: Exercises void calls, null literal comparisons, and printing.
   ```
   touch()
   assert choose(true, 1, 0) == 1
+  assert none == none
+  assert not (none != none)
+  assert none == none == none
+  assert not (none != none == none)
+  print(none)
 
 fn test_boolean_short_circuit_evaluation() -> none:
   ```

@@ -66,6 +66,7 @@ from irx.analysis.types import (
     is_boolean_type,
     is_float_type,
     is_integer_type,
+    is_none_type,
     is_numeric_type,
     is_string_type,
     is_type_member,
@@ -288,7 +289,8 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
             lhs_type, rhs_type
         )
         equality_pair = operator in {"==", "!="} and (
-            (is_string_type(lhs_storage) and is_string_type(rhs_storage))
+            (is_none_type(lhs_type) and is_none_type(rhs_type))
+            or (is_string_type(lhs_storage) and is_string_type(rhs_storage))
             or (
                 isinstance(lhs_type, (astx.ClassType, astx.OpaqueHandleType))
                 and same_type(lhs_type, rhs_type)
@@ -347,8 +349,10 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
             contextualize_literal(node.left, self._expr_type(first))
         self.visit(node.left)
         lhs_type = self._expr_type(node.left)
-        lhs_valid = self._require_value_expression(
-            node.left, context="Comparison chain"
+        lhs_valid = isinstance(
+            node.left, astx.LiteralNone
+        ) or self._require_value_expression(
+            node.left, context="Comparison chain", fallback=node
         )
         plans: list[ResolvedOperator] = []
         for index, (operator, operand) in enumerate(
@@ -360,8 +364,10 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
                 with self.context.constant_diagnostics(index == 0):
                     self.visit(operand)
             rhs_type = self._expr_type(operand)
-            rhs_valid = self._require_value_expression(
-                operand, context="Comparison chain"
+            rhs_valid = isinstance(
+                operand, astx.LiteralNone
+            ) or self._require_value_expression(
+                operand, context="Comparison chain", fallback=node
             )
             if (
                 lhs_valid
@@ -618,15 +624,22 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
             )
             return
 
-        lhs_has_value = self._require_value_expression(
-            node.lhs,
-            context=f"Operator '{node.op_code}'",
-        )
-        rhs_has_value = self._require_value_expression(
-            node.rhs,
-            context=f"Operator '{node.op_code}'",
-        )
-        if not (lhs_has_value and rhs_has_value):
+        is_comparison = node.op_code in COMPARISON_OPERATORS
+        context = f"Operator '{node.op_code}'"
+        if not (
+            (
+                (is_comparison and isinstance(node.lhs, astx.LiteralNone))
+                or self._require_value_expression(
+                    node.lhs, context=context, fallback=node
+                )
+            )
+            and (
+                (is_comparison and isinstance(node.rhs, astx.LiteralNone))
+                or self._require_value_expression(
+                    node.rhs, context=context, fallback=node
+                )
+            )
+        ):
             self._set_type(node, None)
             self._set_operator(
                 node,
@@ -673,7 +686,7 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
             )
 
         result_type = binary_result_type(node.op_code, lhs_type, rhs_type)
-        if node.op_code in COMPARISON_OPERATORS:
+        if is_comparison:
             # Keep the Boolean result for error recovery in enclosing contexts.
             self._set_type(node, result_type)
             self._set_operator(node, None)
@@ -894,9 +907,12 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
         self._set_type(node, astx.Int32())
         if diagnostics.has_errors_since(checkpoint):
             return
+        if isinstance(node.message, astx.LiteralNone):
+            return
         if not self._require_value_expression(
             node.message,
             context="PrintExpr",
+            fallback=node,
         ):
             return
         message_type = self._expr_type(node.message)

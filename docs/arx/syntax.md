@@ -113,6 +113,10 @@ to right, evaluates each middle operand once, and stops after the first false
 comparison. Use parentheses to group comparisons explicitly, as in
 `(x < 10) == flag`.
 
+Two `none` literals compare equal and support `==` and `!=`, including in
+chains. `print(none)` writes `none`. A function declared to return `none` is a
+void function and its call cannot be used as a value.
+
 ## Structural forms
 
 ### Declarations and modifiers
