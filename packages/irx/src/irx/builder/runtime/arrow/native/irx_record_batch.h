@@ -158,6 +158,8 @@ int irx_rb_schema_add_field2(IrxRbSchema     *schema,
 int irx_rb_schema_num_fields(const IrxRbSchema *schema);
 void irx_rb_schema_release(IrxRbSchema *schema);
 
+/* The builder owns a schema snapshot on success. A valid out slot is reset
+ * to NULL on failure. Unsupported builder columns return IRX_ERR_TYPE. */
 int irx_rb_builder_create(const IrxRbSchema *schema, IrxRbBuilder **out);
 int irx_rb_builder_append_int8   (IrxRbBuilder *b, int col, int8_t   v);
 int irx_rb_builder_append_int16  (IrxRbBuilder *b, int col, int16_t  v);
