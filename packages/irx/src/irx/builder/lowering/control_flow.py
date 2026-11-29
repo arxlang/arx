@@ -521,34 +521,43 @@ class ControlFlowVisitorMixin(VisitorMixinBase):
         ):
             iteration_depth = len(self.cleanup_stack)
             self._llvm.ir_builder.position_at_start(body_bb)
-            item_value = (
-                read_sequence(
-                    cast(VisitorCore, self),
-                    node.iterable,
+            if isinstance(iteration.element_type, astx.ListType):
+                cast(Any, self).clone_list_iteration_item(
+                    node.target,
                     list_ptr,
                     current_index,
-                    iteration.element_type,
-                )
-                if sequence is not None
-                else cast(Any, self)._load_list_element_at_index(
-                    base=node.iterable,
-                    list_ptr=list_ptr,
-                    index=current_index,
-                )
-            )
-            item_value = self._cast_ast_value(
-                item_value,
-                source_type=iteration.element_type,
-                target_type=target_type,
-            )
-            if is_string_type(iteration.element_type):
-                item_value = self._copy_string_to_heap(node.target, item_value)
-            self._llvm.ir_builder.store(item_value, target_addr)
-            if is_string_type(iteration.element_type):
-                cast(Any, self)._register_owned_string_cleanup(
-                    node.target,
                     target_addr,
                 )
+            else:
+                item_value = (
+                    read_sequence(
+                        cast(VisitorCore, self),
+                        node.iterable,
+                        list_ptr,
+                        current_index,
+                        iteration.element_type,
+                    )
+                    if sequence is not None
+                    else cast(Any, self)._load_list_element_at_index(
+                        base=node.iterable,
+                        list_ptr=list_ptr,
+                        index=current_index,
+                    )
+                )
+                item_value = self._cast_ast_value(
+                    item_value,
+                    source_type=iteration.element_type,
+                    target_type=target_type,
+                )
+                if is_string_type(iteration.element_type):
+                    item_value = self._copy_string_to_heap(
+                        node.target, item_value
+                    )
+                self._llvm.ir_builder.store(item_value, target_addr)
+                if is_string_type(iteration.element_type):
+                    cast(Any, self)._register_owned_string_cleanup(
+                        node.target, target_addr
+                    )
             with self._temporary_named_value(
                 target_key,
                 target_addr,

@@ -89,7 +89,7 @@ def build_list_runtime_feature() -> RuntimeFeature:
                 LIST_STATUS_MESSAGE_SYMBOL,
             ),
             "limitations": (
-                "numeric, Boolean, and copied string element storage only",
+                "numeric, Boolean, string, and recursive list storage",
                 "borrowed and static list values cannot be moved into owned "
                 "locals",
                 "owned list locals in generators are not supported yet",

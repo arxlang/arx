@@ -92,13 +92,21 @@ def contextualize_literal(
     ):
         target = astx.ListType([target.element_type])
     if isinstance(value, (astx.SubscriptExpr, astx.ListIndex)):
-        base = (
-            value.value
-            if isinstance(value, astx.SubscriptExpr)
-            else value.base
-        )
-        if isinstance(base, astx.ListExpr) and target is not None:
-            contextualize_literal(base, astx.ListType([target]))
+        if target is None:
+            return
+        base: astx.AST = value
+        depth = 0
+        while isinstance(base, (astx.SubscriptExpr, astx.ListIndex)):
+            depth += 1
+            base = (
+                base.value
+                if isinstance(base, astx.SubscriptExpr)
+                else base.base
+            )
+        if isinstance(base, astx.ListExpr):
+            for _ in range(depth):
+                target = astx.ListType([target])
+            literal_semantic(base).literal_context = target
         return
     if isinstance(value, astx.ListExpr):
         literal_semantic(value).literal_context = target

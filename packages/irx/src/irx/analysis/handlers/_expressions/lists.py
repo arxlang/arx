@@ -15,11 +15,15 @@ from irx.analysis.handlers.base import (
     SemanticAnalyzerCore,
     SemanticVisitorMixinBase,
 )
-from irx.analysis.numeric_literals import contextualize_literal
-from irx.analysis.ownership import list_resource_ownership
+from irx.analysis.numeric_literals import (
+    contextualize_literal,
+    literal_semantic,
+)
+from irx.analysis.ownership import list_resource_ownership, resource_ownership
 from irx.analysis.resolved_nodes import (
     OwnershipKind,
     ResolvedGeneratorFunction,
+    ResourceKind,
 )
 from irx.analysis.types import (
     is_assignable,
@@ -32,7 +36,7 @@ from irx.builtins.collections.list import (
     list_element_type,
     list_supports_owned_element,
 )
-from irx.diagnostics import DiagnosticCodes
+from irx.diagnostics import DiagnosticBag, DiagnosticCodes
 from irx.typecheck import typechecked
 
 
@@ -97,6 +101,49 @@ def infer_list_element(types: list[astx.DataType]) -> astx.DataType | None:
         if all(is_assignable(candidate, item) for item in types):
             return candidate
     return None
+
+
+@private
+@typechecked
+def validate_nested_list_element(
+    diagnostics: DiagnosticBag, node: astx.AST
+) -> None:
+    """
+    title: Require an addressable dynamic list descriptor for recursive copy.
+    parameters:
+      diagnostics: Collected structured diagnostics.
+      node: Analyzed child list expression.
+    """
+    ownership = resource_ownership(node)
+    if ownership is None or ownership.kind is OwnershipKind.STATIC:
+        diagnostics.add(
+            "nested list elements require dynamic list storage",
+            node=node,
+            code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,
+        )
+
+
+@private
+@typechecked
+def borrow_list_projection(node: astx.AST) -> None:
+    """
+    title: Avoid copying a child list consumed before its owner can change.
+    summary: Call only for an immediate read or immediately before insertion
+      copies the child into its own storage.
+    parameters:
+      node: Analyzed list-valued operand.
+    """
+    if isinstance(node, (astx.ListIndex, astx.SubscriptExpr)):
+        ownership = resource_ownership(node)
+        if (
+            ownership is not None
+            and ownership.resource_kind is ResourceKind.LIST
+        ):
+            literal_semantic(
+                node
+            ).resource_ownership = list_resource_ownership(
+                OwnershipKind.BORROWED
+            )
 
 
 @private
@@ -179,14 +226,16 @@ class ExpressionListVisitorMixin(SemanticVisitorMixinBase):
             return
         if not list_supports_owned_element(element_type):
             self.context.diagnostics.add(
-                "owned lists support numeric, Boolean, and string elements "
-                "only; "
-                "nested owned containers are unsupported",
+                "owned lists support numeric, Boolean, and string values "
+                "and lists of supported elements",
                 node=node,
                 code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,
             )
             return
         for item in node.elements:
+            if isinstance(element_type, astx.ListType):
+                validate_nested_list_element(self.context.diagnostics, item)
+                borrow_list_projection(item)
             validate_assignment(
                 self.context.diagnostics,
                 target_name="list element",

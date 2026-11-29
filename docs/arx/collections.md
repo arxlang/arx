@@ -34,9 +34,10 @@ The finalizer can return a fresh owner.
 
 Use `copy(values)` from `stdlib.memory` for an independent list of the same
 type. It reads an owned list or a borrowed list parameter and copies numeric and
-Boolean values inline. Each string in the copy owns its own bytes. The source
-remains usable and assignment replaces its destination only after the copy
-succeeds. Bind an empty literal to a typed list before copying it.
+Boolean values inline. Each string in the copy owns its own bytes, and child
+lists are copied recursively. The source remains usable and assignment replaces
+its destination only after the copy succeeds. Bind an empty literal to a typed
+list before copying it.
 
 ```arx
 import (copy) from stdlib.memory
@@ -124,9 +125,23 @@ Bracket expressions evaluate once, left to right, and produce owned lists; only
 an explicit fixed-shape tensor target selects tensor storage. An explicit list
 target types fresh literal elements first. Otherwise all elements must have a
 common lossless domain, independent of order. Empty lists need a target, for
-example `values: list[i64] = []`. Nested owned lists remain unsupported. List
-literals can span multiple lines. Inside their brackets, line breaks and
-continuation indentation are treated as whitespace.
+example `values: list[i64] = []`. List literals can span multiple lines. Inside
+their brackets, line breaks and continuation indentation are treated as
+whitespace.
+
+Lists can hold other lists, including empty rows and rows of different lengths.
+Inserting a child list copies it recursively. Indexing and iteration yield
+independent child values. Chained reads such as `rows[i][0]` can read a child
+directly when evaluating the remaining index cannot mutate the owner.
+
+```arx
+rows: list[list[i64]] = [[10, 20], []]
+rows.append([30])
+assert rows[2][0] == 30
+row: list[i64] = rows[0]
+row.append(40)
+assert len(rows[0]) == 2
+```
 
 Direct indexing of an integer literal list such as `[-1, 0, 1][index]` can use
 static data and still checks bounds. For other lists and for fixed-shape tensors
@@ -137,7 +152,7 @@ allocations.
 insertion copies the bytes, and indexing or iterating a string list produces
 independent strings that survive list replacement. Failed construction drops
 initialized elements without replacing an existing destination. See the
-[enforced list contract](../irx/runtime-ownership.md#enforced-scalar-dynamic-list-contract).
+[enforced list contract](../irx/runtime-ownership.md#enforced-dynamic-list-contract).
 Ranges are allocation-free values; see
 [range workflows](control-flow.md#for-loop-for-in-style). Rank-one numeric
 tensors and typed Series also support `len`.

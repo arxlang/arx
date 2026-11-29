@@ -189,13 +189,13 @@ allocation failure retains a minimal, non-recursive fatal fallback.
 ## Dynamic list caveat
 
 The `list` runtime supports checked append/growth, indexed access, and an
-idempotent destroy helper. Semantic ownership sidecars classify scalar dynamic
-lists as owned, borrowed, or static and record borrow/move/return boundaries.
-Lowering destroys owned locals and non-transferred temporaries on lexical
-fallthrough, return, `break`, and `continue`, while excluding storage moved to a
-caller. Borrowed/static copies, append through borrowed storage, owned list
-locals in generators, owning list elements, and object-field ownership remain
-unsupported.
+idempotent destroy helper. Semantic ownership sidecars classify dynamic lists as
+owned, borrowed, or static and record borrow/move/return boundaries. Lowering
+destroys owned locals and non-transferred temporaries on lexical fallthrough,
+return, `break`, and `continue`, while excluding storage moved to a caller. A
+dynamic list can own copies of child lists. Destroying a parent releases its
+descendants. An explicit clone may read a borrowed dynamic list, and an
+exclusive call borrow can grow the caller's owned storage.
 
 ## String lifetime caveat
 

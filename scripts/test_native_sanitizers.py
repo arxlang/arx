@@ -179,6 +179,8 @@ def main() -> None:
                 "test_call_scoped_list_element_borrows",
                 "test_list_copy",
                 "test_list_copy_cleanup",
+                "test_nested_list_values",
+                "test_nested_list_cleanup",
             ),
             work,
             flags,

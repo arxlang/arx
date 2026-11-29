@@ -69,7 +69,10 @@ from irx.analysis.types import (
     union_storage_type,
 )
 from irx.base.visitors.base import BaseVisitor
-from irx.builtins.collections.list import list_element_type
+from irx.builtins.collections.list import (
+    list_element_type,
+    list_supports_owned_element,
+)
 from irx.diagnostics import DiagnosticCodes, get_node_source_location
 from irx.typecheck import typechecked
 
@@ -1624,6 +1627,18 @@ class SemanticAnalyzerCore(BaseVisitor):
             ):
                 self.context.diagnostics.add(
                     "owned list elements require a concrete non-nullable type",
+                    node=node,
+                    source=get_node_source_location(element_type),
+                    code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,
+                )
+                return FailedInferenceType()
+            if (
+                isinstance(element_type, astx.ListType)
+                and not contains_template_variables(element_type)
+                and not list_supports_owned_element(element_type)
+            ):
+                self.context.diagnostics.add(
+                    "nested list leaves must be numeric, Boolean, or string",
                     node=node,
                     source=get_node_source_location(element_type),
                     code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,

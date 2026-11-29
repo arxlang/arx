@@ -12,9 +12,15 @@ typedef struct irx_list {
   int64_t length;
   int64_t capacity;
   int64_t element_size;
-  /* 0: trivial value; 1: independently owned NUL-free string pointer. */
+  /* One irx_list_element_kind value. */
   int32_t element_kind;
 } irx_list;
+
+typedef enum irx_list_element_kind {
+  IRX_LIST_TRIVIAL_ELEMENT = 0,
+  IRX_LIST_STRING_ELEMENT = 1,
+  IRX_LIST_LIST_ELEMENT = 2
+} irx_list_element_kind;
 
 typedef enum irx_list_status {
   IRX_LIST_OK = 0,
@@ -24,8 +30,8 @@ typedef enum irx_list_status {
   IRX_LIST_OUT_OF_RANGE = 4
 } irx_list_status;
 
-/* Borrows value; string elements are copied. Failure never publishes an item.
-   Destroy drops every initialized string, then the backing allocation. */
+/* Borrows value; strings and child lists are copied. Failure never publishes
+   an item. Destroy drops every initialized owner before the backing storage. */
 int32_t irx_list_append(irx_list* list, const void* value);
 /* Borrows source and initializes a distinct, empty output descriptor.
    Success publishes independently owned storage. Failure leaves both

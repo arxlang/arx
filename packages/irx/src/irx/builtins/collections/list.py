@@ -27,6 +27,9 @@ LIST_AT_SYMBOL = "irx_list_at"
 LIST_CLONE_SYMBOL = "irx_list_clone"
 LIST_DESTROY_SYMBOL = "irx_list_destroy"
 LIST_STATUS_MESSAGE_SYMBOL = "irx_list_status_message"
+LIST_ELEMENT_TRIVIAL = 0
+LIST_ELEMENT_STRING = 1
+LIST_ELEMENT_LIST = 2
 
 
 @typechecked
@@ -61,14 +64,15 @@ def list_has_concrete_element_type(type_: astx.DataType | None) -> bool:
 def list_supports_owned_element(type_: astx.DataType | None) -> bool:
     """
     title: Check element forms with implemented native copy and drop behavior.
-    summary: Numeric and Boolean values copy inline. Strings copy their bytes
-      and destroy independently. Nested owners and handles need recursive
-      plans.
+    summary: The dynamic list runtime copies numeric and Boolean values inline,
+      owns string bytes, and recursively owns child lists.
     parameters:
       type_: Type expression to process.
     returns: 'Result of this operation: check element forms with implemented
       native copy and drop behavior.'
     """
+    while isinstance(type_, astx.ListType):
+        type_ = list_element_type(type_)
     return isinstance(
         type_,
         (

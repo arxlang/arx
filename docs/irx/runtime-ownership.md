@@ -12,7 +12,7 @@ checked exception propagation and lexical cleanup. See
 
 This inventory was checked against the local IRx lowering and native runtime on
 2026-11-02. It is the starting point for the Arx resource model, not yet a
-complete production ownership specification. Scalar dynamic lists, immutable
+complete production ownership specification. Dynamic lists, immutable
 strings/bytes, text/binary files, and acyclic class references have bounded
 enforced ownership slices. A resource may be promoted to the stable language
 only after its create, borrow, transfer, escape, release, and failure paths are
@@ -37,7 +37,7 @@ metadata; it must not infer ownership again from AST shape.
 | Resource                                    | Creation/allocation                                 | Current release path                                                                | Current ownership state                                                           | Required work                                                                                            |
 | ------------------------------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | Scalar values and literal aggregate storage | LLVM values, globals, or stack allocation           | Function/stack lifetime                                                             | Non-owning values                                                                 | Specify overflow and invalid-operation behavior.                                                         |
-| Dynamic list backing bytes                  | `realloc` in `irx_list_append`                      | Semantic owners call idempotent `irx_list_destroy` on lexical exits and replacement | One scalar-list owner; return transfers ownership                                 | Add nested owning elements, generator/object-field lifecycle, and sanitizer/fault proof.                 |
+| Dynamic list backing bytes                  | `realloc` in `irx_list_append`                      | Semantic owners call idempotent `irx_list_destroy` on lexical exits and replacement | One owner per list, with recursively owned child lists                            | Add generator and object-field lifecycle.                                                                |
 | Literal-list runtime view                   | Stack descriptor over stack/literal data            | Stack lifetime                                                                      | Static/non-owning sidecar                                                         | Escape and mutation are rejected; retain conformance coverage as literal representation evolves.         |
 | Concatenated string                         | Checked `malloc` in generated `strcat_inline`       | Semantic owner calls `free` on lexical exit/replacement                             | One owner; return moves to caller                                                 | Add sanitizer/fault-injection and long-running leak proof.                                               |
 | Numeric/string formatting result            | Checked `malloc` in `_snprintf_heap`                | Consuming print frees immediately; string values follow semantic cleanup            | Temporary or transferred owner                                                    | Add injected `snprintf` failure and allocator-fault execution tests.                                     |
@@ -77,7 +77,7 @@ indexing publish through output slots on success. Lowering turns failures into
 typed exceptions before reading those slots. The `irx_list_status_message`
 accessor supplies diagnostic text, not error categories.
 
-## Enforced scalar dynamic-list contract
+## Enforced dynamic-list contract
 
 IRx semantic analysis attaches a typed `ResourceOwnership` sidecar to list
 expressions, declarations, arguments, calls, assignments, and returns.
@@ -100,10 +100,11 @@ expressions, declarations, arguments, calls, assignments, and returns.
   data pointer. The callee borrows storage and registers no owner cleanup;
 - the lower-level ASTx `LiteralList` remains literal-only, static storage; Arx
   bracket expressions use `ListExpr`, not this non-owning representation; and
-- whole-list local aliases, implicit copies, static list call arguments or
-  defaults, owned list locals in generators, and nested owning containers remain
-  unsupported. Numeric, Boolean, and string elements have defined copy and drop
-  behavior.
+- whole-list local aliases, implicit whole-list copies, static list call
+  arguments or defaults, and owned list locals in generators remain unsupported.
+- numeric and Boolean elements copy inline. Strings and child lists copy their
+  storage on insertion. Child copies own their descendants, and a successful
+  clone publishes the entire tree. A failed clone drops every initialized child.
 
 Lowering consumes these sidecars. It registers `irx_list_destroy` for owned
 locals and non-transferred temporaries, emits cleanup on normal block
@@ -111,8 +112,10 @@ fallthrough, return, `break`, and `continue`, excludes an owner moved through a
 return, and retains cleanup for the caller that receives the result.
 Construction registers rollback before evaluating elements, including a pending
 move or return. Native append copies string elements, frees unpublished copies
-on allocation failure, and destroy drops every initialized string before freeing
-the backing bytes. Indexed and iterated strings own independent copies.
+on allocation failure, and destroy drops initialized strings and child lists
+before freeing the backing bytes. Indexed and iterated owned values have
+independent storage. A chained index may borrow an intermediate child when the
+remaining index is a literal or a variable read.
 
 `ListLength` and `CollectionLength` return `Int64`, without a truncating legacy
 path. Mutable list borrows require an identical element domain; scalar numeric

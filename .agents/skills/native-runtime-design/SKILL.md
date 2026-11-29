@@ -8,8 +8,8 @@ description:
 # Native feature and C ABI implementation
 
 **Use for Arrow C++ glue, resource lifetimes, C ABI, linker/native feature
-changes.** Read [cpp-code-style](../cpp-code-style/SKILL.md) when editing C++
-sources, headers or C interfaces, and
+changes.** Read [cpp-code-style](../cpp-code-style/SKILL.md) when editing C or
+C++ sources, headers, or interfaces, and
 [arrow-first-design](../arrow-first-design/SKILL.md) when changing data
 representations, compute semantics or interchange contracts.
 

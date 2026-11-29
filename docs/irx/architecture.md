@@ -273,9 +273,10 @@ This is deliberately narrower than a full collection API. The goal is to let
 frontends author pure source routines that accumulate list results inside loops
 without moving collection policy into the frontend. The runtime owns
 append/growth, indexed reads, and idempotent destruction. Semantic ownership
-sidecars drive lexical cleanup and return moves for scalar dynamic lists.
-Copying borrowed storage, generator-owned lists, nested owning elements, and
-object-field ownership remain outside this initial contract.
+sidecars drive lexical cleanup and return moves for dynamic lists. The runtime
+copies and drops child lists recursively, including when explicitly cloning a
+borrowed list. Generator and object-field owners require separate lifecycle
+support.
 
 ## String Ownership
 

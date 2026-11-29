@@ -220,6 +220,28 @@ def copy_bound_members(bound: astx.DataType) -> tuple[astx.DataType, ...]:
 
 @private
 @typechecked
+def copy_bound_admits_list(
+    bound: astx.DataType, source: astx.DataType
+) -> bool:
+    """
+    title: Lift the declared copy domains to recursive lists.
+    parameters:
+      bound: Trusted standard-library copy bound.
+      source: Resolved list type being copied.
+    returns: Whether its type or a child list matches a declared domain.
+    """
+    while isinstance(source, astx.ListType):
+        if is_type_member(bound, source):
+            return True
+        element = list_element_type(source)
+        if not isinstance(element, astx.ListType):
+            break
+        source = element
+    return False
+
+
+@private
+@typechecked
 def validate_copy_registration(declaration: astx.FunctionPrototype) -> None:
     """
     title: Validate the declaration of the trusted copy operation.
@@ -295,8 +317,8 @@ class MemoryAnalysisVisitor(ComputeAnalysisVisitor):
             list_element_type(source_type)
         ):
             call.diagnostics.add(
-                "copy requires a list of numeric, Boolean, or string values "
-                "or a class with __copy__",
+                "copy requires a list of numeric, Boolean, or string "
+                "values (possibly nested) or a class with __copy__",
                 node=source,
                 code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
             )
@@ -314,7 +336,7 @@ class MemoryAnalysisVisitor(ComputeAnalysisVisitor):
                 code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,
             )
             return
-        if not is_type_member(bound, source_type):
+        if not copy_bound_admits_list(bound, source_type):
             call.diagnostics.add(
                 "copy operand does not match its declared list domain",
                 node=source,

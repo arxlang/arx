@@ -25,12 +25,22 @@ static int32_t irx_list_next_capacity(
   return IRX_LIST_OK;
 }
 
+static int irx_list_valid_owned_element(const irx_list* list) {
+  switch (list->element_kind) {
+    case IRX_LIST_STRING_ELEMENT:
+      return list->element_size == (int64_t)sizeof(char*);
+    case IRX_LIST_LIST_ELEMENT:
+      return list->element_size == (int64_t)sizeof(irx_list);
+    default: return 0;
+  }
+}
+
 static int32_t irx_list_validate(const irx_list* list) {
   if (!list || list->element_size <= 0 || list->length < 0 ||
       list->capacity < 0 ||
       list->length > list->capacity || (list->capacity && !list->data) ||
-      list->element_kind < 0 || list->element_kind > 1 ||
-      (list->element_kind == 1 && list->element_size != (int64_t)sizeof(char*))) {
+      (list->element_kind != IRX_LIST_TRIVIAL_ELEMENT &&
+       !irx_list_valid_owned_element(list))) {
     return IRX_LIST_INVALID_ARGUMENT;
   }
   if ((uint64_t)list->capacity >
@@ -40,45 +50,55 @@ static int32_t irx_list_validate(const irx_list* list) {
   return IRX_LIST_OK;
 }
 
+static int32_t irx_list_grow(irx_list* list) {
+  int64_t new_capacity = 0;
+  int32_t status = irx_list_next_capacity(list->capacity, &new_capacity);
+  if (status != IRX_LIST_OK) return status;
+  if ((uint64_t)new_capacity >
+      (uint64_t)SIZE_MAX / (uint64_t)list->element_size) {
+    return IRX_LIST_CAPACITY_OVERFLOW;
+  }
+  size_t new_size = (size_t)new_capacity * (size_t)list->element_size;
+  void* new_data = realloc(list->data, new_size);
+  if (new_data == NULL) return IRX_LIST_ALLOCATION_FAILED;
+  list->data = (uint8_t*)new_data;
+  list->capacity = new_capacity;
+  return IRX_LIST_OK;
+}
+
 int32_t irx_list_append(irx_list* list, const void* value) {
   if (!value) return IRX_LIST_INVALID_ARGUMENT;
   int32_t status = irx_list_validate(list);
   if (status != IRX_LIST_OK) return status;
   char* owned_string = NULL;
-  if (list->element_kind == 1) {
-    const char* source = NULL;
-    memcpy(&source, value, sizeof(source));
-    if (!source) return IRX_LIST_INVALID_ARGUMENT;
-    size_t length = strlen(source);
-    if (length == SIZE_MAX) return IRX_LIST_CAPACITY_OVERFLOW;
-    owned_string = (char*)malloc(length + 1);
-    if (!owned_string) return IRX_LIST_ALLOCATION_FAILED;
-    memcpy(owned_string, source, length + 1);
-    value = &owned_string;
+  irx_list owned_list;
+  if (list->element_kind != IRX_LIST_TRIVIAL_ELEMENT) {
+    if (list->element_kind == IRX_LIST_STRING_ELEMENT) {
+      const char* source = NULL;
+      memcpy(&source, value, sizeof(source));
+      if (!source) return IRX_LIST_INVALID_ARGUMENT;
+      size_t length = strlen(source);
+      if (length == SIZE_MAX) return IRX_LIST_CAPACITY_OVERFLOW;
+      owned_string = (char*)malloc(length + 1);
+      if (!owned_string) return IRX_LIST_ALLOCATION_FAILED;
+      memcpy(owned_string, source, length + 1);
+      value = &owned_string;
+    } else {
+      owned_list = (irx_list){0};
+      status = irx_list_clone((const irx_list*)value, &owned_list);
+      if (status != IRX_LIST_OK) return status;
+      value = &owned_list;
+    }
   }
 
   if (list->length >= list->capacity) {
-    int64_t new_capacity = 0;
-    int32_t capacity_status =
-        irx_list_next_capacity(list->capacity, &new_capacity);
-    if (capacity_status != IRX_LIST_OK) {
+    status = irx_list_grow(list);
+    if (status != IRX_LIST_OK) {
       free(owned_string);
-      return capacity_status;
+      if (list->element_kind == IRX_LIST_LIST_ELEMENT)
+        irx_list_destroy(&owned_list);
+      return status;
     }
-    if ((uint64_t)new_capacity >
-        (uint64_t)SIZE_MAX / (uint64_t)list->element_size) {
-      free(owned_string);
-      return IRX_LIST_CAPACITY_OVERFLOW;
-    }
-    size_t new_size =
-        (size_t)new_capacity * (size_t)list->element_size;
-    void* new_data = realloc(list->data, new_size);
-    if (new_data == NULL) {
-      free(owned_string);
-      return IRX_LIST_ALLOCATION_FAILED;
-    }
-    list->data = (uint8_t*)new_data;
-    list->capacity = new_capacity;
   }
 
   memcpy(
@@ -101,10 +121,10 @@ int32_t irx_list_clone(const irx_list* source, irx_list* out) {
     result.data = (uint8_t*)malloc(bytes);
     if (!result.data) return IRX_LIST_ALLOCATION_FAILED;
     result.capacity = source->length;
-    if (source->element_kind == 1) {
+    if (source->element_kind != IRX_LIST_TRIVIAL_ELEMENT) {
       for (int64_t i = 0; i < source->length; ++i) {
         status = irx_list_append(
-            &result, source->data + (size_t)i * sizeof(char*));
+            &result, source->data + (size_t)i * (size_t)source->element_size);
         if (status != IRX_LIST_OK) {
           irx_list_destroy(&result);
           return status;
@@ -122,9 +142,9 @@ int32_t irx_list_clone(const irx_list* source, irx_list* out) {
 int32_t irx_list_at(const irx_list* list, int64_t index, void** out) {
   if (out) *out = NULL;
   if (!list || !out || list->length < 0 || list->capacity < list->length ||
-      list->element_size <= 0 || list->element_kind < 0 ||
-      list->element_kind > 1 ||
-      (list->element_kind == 1 && list->element_size != (int64_t)sizeof(char*)))
+      list->element_size <= 0 ||
+      (list->element_kind != IRX_LIST_TRIVIAL_ELEMENT &&
+       !irx_list_valid_owned_element(list)))
     return IRX_LIST_INVALID_ARGUMENT;
   if (index < 0 || index >= list->length) return IRX_LIST_OUT_OF_RANGE;
   if (!list->data) return IRX_LIST_INVALID_ARGUMENT;
@@ -140,7 +160,8 @@ int32_t irx_list_sequence_read(const void* source, int64_t index, int32_t size,
   if (valid) *valid = 0;
   const irx_list* list = (const irx_list*)source;
   if (!list || !bits || !valid || size < 1 || size > 8 ||
-      list->element_size != size || list->element_kind != 0)
+      list->element_size != size ||
+      list->element_kind != IRX_LIST_TRIVIAL_ELEMENT)
     return 1;
   void* item = NULL;
   int32_t status = irx_list_at(list, index, &item);
@@ -179,11 +200,16 @@ void irx_list_destroy(irx_list* list) {
   if (list == NULL) {
     return;
   }
-  if (list->element_kind == 1 && list->data) {
+  if (list->element_kind == IRX_LIST_STRING_ELEMENT && list->data) {
     for (int64_t index = 0; index < list->length; ++index) {
       char* value = NULL;
       memcpy(&value, list->data + (size_t)index * sizeof(value), sizeof(value));
       free(value);
+    }
+  } else if (list->element_kind == IRX_LIST_LIST_ELEMENT && list->data) {
+    for (int64_t index = 0; index < list->length; ++index) {
+      irx_list* child = (irx_list*)(list->data + (size_t)index * sizeof(*child));
+      irx_list_destroy(child);
     }
   }
   free(list->data);

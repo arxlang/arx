@@ -321,18 +321,18 @@ def test_list_inference_uses_every_domain(
         [astx.LiteralInt64(1), astx.LiteralFloat64(0.5)],
         [astx.LiteralBoolean(True), astx.LiteralInt32(1)],
         [astx.LiteralString("one"), astx.LiteralInt32(1)],
-        [astx.ListExpr([astx.LiteralInt32(1)])],
+        [astx.ListExpr([astx.LiteralInt32(1)]), astx.LiteralInt32(2)],
     ],
 )
 def test_list_inference_rejects_ambiguous_or_unsupported_domains(
     elements: list[astx.DataType],
 ) -> None:
     """
-    title: Empty, lossy, heterogeneous, and nested ownership fails in analysis.
+    title: Reject empty, lossy, and heterogeneous list domains.
     parameters:
       elements: Elements.
     """
-    with pytest.raises(SemanticError, match=r"concrete element|nested owned"):
+    with pytest.raises(SemanticError, match="concrete element"):
         analyze(astx.ListExpr(elements))
 
 
