@@ -50,6 +50,22 @@ static int32_t irx_list_validate(const irx_list* list) {
   return IRX_LIST_OK;
 }
 
+static int32_t irx_list_grow(irx_list* list) {
+  int64_t new_capacity = 0;
+  int32_t status = irx_list_next_capacity(list->capacity, &new_capacity);
+  if (status != IRX_LIST_OK) return status;
+  if ((uint64_t)new_capacity >
+      (uint64_t)SIZE_MAX / (uint64_t)list->element_size) {
+    return IRX_LIST_CAPACITY_OVERFLOW;
+  }
+  size_t new_size = (size_t)new_capacity * (size_t)list->element_size;
+  void* new_data = realloc(list->data, new_size);
+  if (new_data == NULL) return IRX_LIST_ALLOCATION_FAILED;
+  list->data = (uint8_t*)new_data;
+  list->capacity = new_capacity;
+  return IRX_LIST_OK;
+}
+
 int32_t irx_list_append(irx_list* list, const void* value) {
   if (!value) return IRX_LIST_INVALID_ARGUMENT;
   int32_t status = irx_list_validate(list);
@@ -76,23 +92,13 @@ int32_t irx_list_append(irx_list* list, const void* value) {
   }
 
   if (list->length >= list->capacity) {
-    int64_t new_capacity = 0;
-    status = irx_list_next_capacity(list->capacity, &new_capacity);
-    if (status != IRX_LIST_OK) goto rollback;
-    if ((uint64_t)new_capacity >
-        (uint64_t)SIZE_MAX / (uint64_t)list->element_size) {
-      status = IRX_LIST_CAPACITY_OVERFLOW;
-      goto rollback;
+    status = irx_list_grow(list);
+    if (status != IRX_LIST_OK) {
+      free(owned_string);
+      if (list->element_kind == IRX_LIST_LIST_ELEMENT)
+        irx_list_destroy(&owned_list);
+      return status;
     }
-    size_t new_size =
-        (size_t)new_capacity * (size_t)list->element_size;
-    void* new_data = realloc(list->data, new_size);
-    if (new_data == NULL) {
-      status = IRX_LIST_ALLOCATION_FAILED;
-      goto rollback;
-    }
-    list->data = (uint8_t*)new_data;
-    list->capacity = new_capacity;
   }
 
   memcpy(
@@ -101,12 +107,6 @@ int32_t irx_list_append(irx_list* list, const void* value) {
       (size_t)list->element_size);
   list->length += 1;
   return IRX_LIST_OK;
-
-rollback:
-  free(owned_string);
-  if (list->element_kind == IRX_LIST_LIST_ELEMENT)
-    irx_list_destroy(&owned_list);
-  return status;
 }
 
 int32_t irx_list_clone(const irx_list* source, irx_list* out) {

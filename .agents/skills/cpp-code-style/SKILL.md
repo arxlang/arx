@@ -1,13 +1,13 @@
 ---
 name: cpp-code-style
 description:
-  Apply Arx native C++20 style, RAII, ownership and opaque ABI boundary rules.
-  Use when editing C++ sources, headers or C interfaces.
+  Apply Arx native C and C++ style, ownership, and opaque ABI boundary rules.
+  Use when editing C or C++ sources, headers, or interfaces.
 ---
 
-# C++ native implementation conventions
+# C and C++ native implementation conventions
 
-**Use for native C++ and C ABI changes**, including `irx_arrow_*`/`irx_rb_*`
+**Use for native C, C++, and C ABI changes**, including `irx_arrow_*`/`irx_rb_*`
 integration. Apply [minimal-change](../minimal-change/SKILL.md). Read
 [native-runtime-design](../native-runtime-design/SKILL.md) when changing C ABI,
 ownership/lifetime, status/output or native feature registration/linking
@@ -18,8 +18,7 @@ contracts.
 Locate the existing native implementation and closest comparable operation.
 Inspect its header signatures, error/status conventions, feature registration,
 caller in LLVM lowering, and existing sanitizer coverage. Follow source-local
-naming/formatting and configured C++20 rather than introducing a new style or
-tooling dependency.
+naming, formatting, and the configured language standard for each source file.
 
 ## Style and safety
 
@@ -28,6 +27,8 @@ tooling dependency.
   narrowing. Avoid raw owning allocations when a managed type already exists.
 - Prefer early validation and early exit to deep conditional chains; preserve
   scopes when necessary for C++ resource lifetime.
+- Never use `goto` in C or C++ sources or headers, including for error cleanup.
+  Use early returns and small helpers to keep shared cleanup explicit.
 - Avoid global mutable state, unnecessary templates, dynamic polymorphism, vague
   status enums, and generic catch-all behavior that hides failures.
 - Add comments for ownership and non-obvious ABI invariants, not mechanical
