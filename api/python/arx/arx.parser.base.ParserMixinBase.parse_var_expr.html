@@ -28,7 +28,7 @@
       <a class="site-brand" href="../../../index.html">
         <img class="brand-logo" src="../../../images/arx-logo-terracotta.png" alt="ArxLang">
         <span class="brand-name">ArxLang</span>
-        <span class="version badge rounded-pill">1.30.0</span>
+        <span class="version badge rounded-pill">1.31.0</span>
       </a>
       
       <nav class="site-navbar" aria-label="Primary">
@@ -630,6 +630,8 @@
             <ul class="api-members">
               <li class="api-overview"><a href="arx.lexer.core.html" aria-label="lexer.core module overview">Module overview</a></li>
               
+              <li><a href="arx.lexer.core.COMPARISON_OPERATORS.html"><span class="nav-label">COMPARISON_OPERATORS</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              
               <li><a href="arx.lexer.core.EOF.html"><span class="nav-label">EOF</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
               
               <li><a href="arx.lexer.core.Lexer.html"><span class="nav-label">Lexer</span><span class="api-kind api-kind--class">class</span></a></li>
@@ -719,6 +721,16 @@
               <li><a href="arx.main.get_module_name_from_file_path.html"><span class="nav-label">get_module_name_from_file_path</span><span class="api-kind api-kind--function">function</span></a></li>
               
               <li><a href="arx.main.inject_ambient_builtin_imports.html"><span class="nav-label">inject_ambient_builtin_imports</span><span class="api-kind api-kind--function">function</span></a></li>
+              
+            </ul>
+          </details>
+        
+          
+          
+          <details class="api-module" name="doukimd-api-sidebar-5">
+            <summary><span class="nav-label">memory_stdlib</span></summary>
+            <ul class="api-members">
+              <li class="api-overview"><a href="arx.memory_stdlib.html" aria-label="memory_stdlib module overview">Module overview</a></li>
               
             </ul>
           </details>
@@ -929,6 +941,8 @@
               <li class="api-overview"><a href="arx.parser.state.html" aria-label="parser.state module overview">Module overview</a></li>
               
               <li><a href="arx.parser.state.BINDING_MUTABILITY_MODIFIERS.html"><span class="nav-label">BINDING_MUTABILITY_MODIFIERS</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              
+              <li><a href="arx.parser.state.BORROW_OPERATORS.html"><span class="nav-label">BORROW_OPERATORS</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
               
               <li><a href="arx.parser.state.CLASS_ALLOWED_MODIFIERS.html"><span class="nav-label">CLASS_ALLOWED_MODIFIERS</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
               
@@ -1211,7 +1225,7 @@
         <h1 id="parse-_var-_expr"><span class="api-kind api-kind--method">method</span> parse_var_expr</h1>
 <pre class="highlight"><code><span class="n">parse_var_expr</span><span class="p">(</span><span class="n">name_token</span><span class="p">:</span> <span class="n">Token</span><span class="p">,</span> <span class="n">modifiers</span><span class="p">:</span> <span class="n">ParsedAnnotation</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">astx</span><span class="o">.</span><span class="n">VariableDeclaration</span>
 </code></pre>
-<p>Source: packages/arx/src/arx/parser/base.py:552</p>
+<p>Source: packages/arx/src/arx/parser/base.py:562</p>
 <p>Parse typed variable declarations.</p>
 <h3 id="parameters">Parameters</h3>
 <ul>
