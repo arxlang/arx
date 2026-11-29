@@ -3115,6 +3115,8 @@ def test_failed_local_inference_keeps_dependent_names_in_scope() -> None:
         "  print([1][value])\n"
         "  print(send(value))\n"
         "  print(value.method())\n"
+        "  for item in value:\n"
+        "    print(item)\n"
         "  print(1[value])\n"
         "  print(annotated[0])\n"
         "  print(missing)\n"

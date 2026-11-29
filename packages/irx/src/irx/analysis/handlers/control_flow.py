@@ -822,12 +822,13 @@ class ControlFlowVisitorMixin(SemanticVisitorMixinBase):
                 analyzer=cast(SemanticAnalyzerCore, self),
             )
             if iteration is None:
-                self.context.diagnostics.add(
-                    "for-in requires an iterable value, got "
-                    f"{display_type_name(iterable_type)}",
-                    node=node.iterable,
-                    code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
-                )
+                if not isinstance(iterable_type, FailedInferenceType):
+                    self.context.diagnostics.add(
+                        "for-in requires an iterable value, got "
+                        f"{display_type_name(iterable_type)}",
+                        node=node.iterable,
+                        code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+                    )
                 self._set_iteration(node, None)
                 self._set_type(node, None)
                 return
