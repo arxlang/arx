@@ -25,7 +25,11 @@ fn make(log: Trace) -> list[i32]:
   ```
   title: Return owned expression storage
   ```
-  return [record(log, 1), record(log, 2) + 1, cast(4, i32)]
+  return [
+    record(log, 1),
+    record(log, 2) + 1,
+    cast(4, i32),
+  ]
 
 fn count(values: &list[i32]) -> i64:
   ```
