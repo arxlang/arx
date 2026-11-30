@@ -125,6 +125,47 @@ def _duplicate_definition(
     )
 
 
+@pytest.mark.parametrize(
+    "length_node", [astx.CollectionLength, astx.ListLength]
+)
+def test_call_shared_list_borrow_allows_length_read(
+    length_node: type[astx.CollectionLength] | type[astx.ListLength],
+) -> None:
+    """
+    title: Accept both modeled length reads next to a shared list loan.
+    parameters:
+      length_node: ASTx node that reads a list's length.
+    """
+    access = astx.BorrowAccess.read_only
+    list_type = astx.ListType([astx.Int32()])
+    length = length_node(astx.Identifier("values"))
+    call = astx.FunctionCall(
+        "measure",
+        [astx.BorrowArgument(astx.Identifier("values"), access), length],
+    )
+    module = _main_module(
+        astx.VariableDeclaration(
+            "values", list_type, value=astx.ListCreate(astx.Int32())
+        ),
+        astx.FunctionReturn(call),
+    )
+    module.block.append(
+        astx.FunctionDef(
+            prototype=astx.FunctionPrototype(
+                "measure",
+                args=astx.Arguments(
+                    astx.Argument("values", list_type, borrow_access=access),
+                    astx.Argument("length", astx.Int64()),
+                ),
+                return_type=astx.Int32(),
+            ),
+            body=_block(astx.FunctionReturn(astx.LiteralInt32(0))),
+        )
+    )
+    analyze(module)
+    assert _semantic(call).resolved_call is not None
+
+
 def test_local_borrow_cannot_escape_nested_ast_block() -> None:
     """
     title: Reject an outer loan of storage declared in a nested AST block.

@@ -659,26 +659,61 @@ def validate_call_operand_mode(
 
 @private
 @typechecked
+def reads_named_list_length(node: astx.AST) -> bool:
+    """
+    title: Recognize a resolved length read with no receiver computation.
+    parameters:
+      node: Analyzed operand or descendant.
+    returns: Whether the expression reads a named list's length.
+    """
+    query: astx.AST | None = node
+    if isinstance(node, astx.FunctionCall):
+        info = getattr(node, "semantic", None)
+        query = (
+            info.collection_length if isinstance(info, SemanticInfo) else None
+        )
+    if not isinstance(query, (astx.CollectionLength, astx.ListLength)):
+        return False
+    if not isinstance(query.base, astx.Identifier):
+        return False
+    info = getattr(query.base, "semantic", None)
+    return (
+        isinstance(info, SemanticInfo)
+        and info.resolved_symbol is not None
+        and isinstance(info.resolved_symbol.type_, astx.ListType)
+    )
+
+
+@private
+@typechecked
 def overlaps_call_operand(
     node: astx.AST,
     place: ResolvedBorrowPlace,
+    access: astx.BorrowAccess,
     *,
-    compatible_shared_loan: bool = False,
+    direct: bool = False,
 ) -> bool:
     """
     title: Detect an operand access that might overlap an active call loan.
     parameters:
       node: Operand or evaluated child expression.
       place: Source place of the loan being checked.
-      compatible_shared_loan: Whether the direct operand has a shared loan.
+      access: Access granted by the active loan.
+      direct: Whether the node is a direct operand of the call.
     returns: Whether an access might overlap the loan.
     """
+    shared = access is astx.BorrowAccess.read_only
     info = getattr(node, "semantic", None)
     if isinstance(node, astx.BorrowArgument) and isinstance(
         info, SemanticInfo
     ):
         other = info.call_borrow_place
         if other is not None:
+            compatible_shared_loan = (
+                direct
+                and shared
+                and node.access is astx.BorrowAccess.read_only
+            )
             return (
                 not compatible_shared_loan
                 and other.root.symbol_id == place.root.symbol_id
@@ -687,7 +722,7 @@ def overlaps_call_operand(
                 )
             ) or (
                 other.index is not None
-                and overlaps_call_operand(other.index, place)
+                and overlaps_call_operand(other.index, place, access)
             )
     if isinstance(node, astx.Identifier):
         # Reading a class handle cannot mutate its immutable field. Rebinding
@@ -701,10 +736,10 @@ def overlaps_call_operand(
     projection = named_list_projection(node)
     if projection is not None:
         base, index = projection
-        if overlaps_call_operand(base, place):
+        if overlaps_call_operand(base, place, access):
             return positions_may_overlap(
                 place.constant_index, known_list_position(index)
-            ) or overlaps_call_operand(index, place)
+            ) or overlaps_call_operand(index, place, access)
     if isinstance(info, SemanticInfo) and (
         isinstance(node, astx.VariableAssignment)
         or (isinstance(node, astx.BinaryOp) and node.op_code == "=")
@@ -715,8 +750,16 @@ def overlaps_call_operand(
             and assignment.target.symbol_id == place.root.symbol_id
         ):
             return True
+    if (
+        shared
+        and isinstance(
+            node, (astx.FunctionCall, astx.CollectionLength, astx.ListLength)
+        )
+        and reads_named_list_length(node)
+    ):
+        return False
     return any(
-        overlaps_call_operand(child, place)
+        overlaps_call_operand(child, place, access)
         for child in lifecycle_children(node)
     )
 
@@ -754,9 +797,9 @@ def check_call_borrows(
 ) -> None:
     """
     title: Reject conflicting access to borrowed places across call operands.
-    summary: The receiver precedes the explicit arguments. Compatible direct
-      shared loans can overlap. A nested exclusive loan can invalidate an
-      earlier operand, including a list-backed sequence view.
+    summary: The receiver precedes the explicit arguments. Shared loans
+      allow compatible direct loans and scalar reads of a named list's length.
+      A nested exclusive loan can invalidate a list-backed sequence view.
     parameters:
       diagnostics: Collected semantic diagnostics.
       arguments: Operands in source order, including any receiver.
@@ -768,14 +811,7 @@ def check_call_borrows(
             for other_index, other in enumerate(arguments):
                 if other_index == index:
                     continue
-                compatible_shared_loan = (
-                    isinstance(operand, astx.BorrowArgument)
-                    and isinstance(other, astx.BorrowArgument)
-                    and access is other.access is astx.BorrowAccess.read_only
-                )
-                if overlaps_call_operand(
-                    other, place, compatible_shared_loan=compatible_shared_loan
-                ):
+                if overlaps_call_operand(other, place, access, direct=True):
                     kind = (
                         "list"
                         if isinstance(place.root.type_, astx.ListType)

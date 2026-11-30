@@ -187,7 +187,17 @@ def test_list_element_borrows_reject_invalid_access(
         ("size(&[1])", "requires a named local list"),
         ("len(&values)", "borrow operands require an Arx function"),
         ("pair(&&values, &values)", "call operands overlap"),
+        ("edit(&&values, len(values))", "call operands overlap"),
+        ("edit(n=len(values), values=&&values)", "call operands overlap"),
         ("mixed(&values, size(&values))", "call operands overlap"),
+        (
+            "mixed(&values, len(values) + grow_and_count(&&values))",
+            "call operands overlap",
+        ),
+        (
+            "mixed(&values, len(copy_of(&values)))",
+            "call operands overlap",
+        ),
         ("view(values, grow_and_count(&&values))", "call operands overlap"),
         (
             "next: list[i32] = list(values, "
@@ -220,8 +230,12 @@ def test_call_list_borrows_reject_invalid_operands(
         "  return len(values)\n"
         "fn pair(left: &&list[i32], right: &list[i32]) -> none:\n"
         "  return none\n"
+        "fn edit(values: &&list[i32], n: i64) -> none:\n"
+        "  return none\n"
         "fn mixed(values: &list[i32], n: i64) -> none:\n"
         "  return none\n"
+        "fn copy_of(values: &list[i32]) -> list[i32]:\n"
+        "  return [values[0]]\n"
         "fn grow_and_count(values: &&list[i32]) -> i64:\n"
         "  grow(&&values)\n"
         "  return len(values)\n"

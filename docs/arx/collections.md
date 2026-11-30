@@ -67,13 +67,15 @@ The caller keeps ownership and sees growth even if the callee raises. A borrowed
 parameter has a fixed target and cannot be returned as an owned list. The
 parameter and source must have exactly the same element type. A named borrowed
 parameter can be borrowed again for a nested call with compatible access.
-Multiple read-only loans to one list can coexist in a call. Other operands in
-the same call must use independent storage when they access lists. Exclusive
-call borrows require writable storage outside active iteration. Borrow sources
-are named locals or borrowed parameters. Functions with borrow parameters
-require explicit operands and cannot have default arguments or return
-generators. Instance methods, static methods, and constructors accept the same
-borrow spellings. The borrow mode participates in method overload selection and
+Multiple read-only loans to one list can coexist in a call. With a read-only
+loan, another argument can read the same named list's length, as in
+`measure(&values, len(values) - 1)`. Other overlapping list accesses remain
+restricted, including length reads alongside an exclusive loan. Exclusive call
+borrows require writable storage outside active iteration. Borrow sources are
+named locals or borrowed parameters. Functions with borrow parameters require
+explicit operands and cannot have default arguments or return generators.
+Instance methods, static methods, and constructors accept the same borrow
+spellings. The borrow mode participates in method overload selection and
 inherited dispatch.
 
 Local aliases can borrow a numeric or Boolean element of an owned local list or
@@ -109,7 +111,8 @@ The parameter and element must have the same type and access mode. A call loan
 lasts until the call returns or raises. Arx evaluates its index once and checks
 its bounds before evaluating later arguments. Other operands, including the
 receiver and nested calls, may use disjoint places or compatible direct
-read-only loans. A borrowed scalar parameter can be forwarded with compatible
+read-only loans. A shared loan also permits reading a named list's length as
+described above. A borrowed scalar parameter can be forwarded with compatible
 access. The parameter's target stays fixed throughout the call.
 
 While a `for ... in` loop borrows a list, replacing that owner binding anywhere
