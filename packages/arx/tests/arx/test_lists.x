@@ -409,7 +409,14 @@ fn test_call_scoped_list_borrows() -> none:
   grow(fail=false, values=&&values)
   assert values[24] == 23
   assert combined_length(&values, &values) == 50
-  assert length_difference(&values, len(values) - 1) == 1
+  difference: i64 = length_difference(
+    &values,
+    cast(
+      len(values) - 1,
+      i64
+    )
+  )
+  assert difference == 1
   assert length_difference(length=len(values), values=&values) == 0
 
   try:
@@ -480,7 +487,10 @@ fn test_method_list_borrows() -> none:
   ```
   values: list[i32] = [7]
   editor: ListEditor = ListEditor()
-  assert editor.process(&values) == 1
+  length: i64 = editor.process(
+    &values
+  )
+  assert length == 1
   assert process_through_base(editor, &&values) == 25
   assert ListEditor.size(&values) == 25
   assert values[24] == 23
@@ -490,7 +500,10 @@ fn test_method_list_borrows() -> none:
     assert false
   except ValueError:
     assert values[25] == 42
-  built: ListInitializer = ListInitializer(&&values, false)
+  built: ListInitializer = ListInitializer(
+    &&values,
+    false,
+  )
   assert values[26] == 42
 
 fn update_list_element(values: &&list[i32]) -> i32:

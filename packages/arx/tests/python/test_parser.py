@@ -634,14 +634,19 @@ def test_borrow_syntax_requires_explicit_aliases(
         _parse_module(source)
 
 
-def test_parse_call_borrow_modes() -> None:
+@pytest.mark.parametrize(
+    "operand", ["values=&&items", "\n   values\n=&&items\n"]
+)
+def test_parse_call_borrow_modes(operand: str) -> None:
     """
     title: Preserve borrowed parameter and named operand access modes.
+    parameters:
+      operand: Inline or continued named borrow operand.
     """
     tree = _parse_module(
         "fn grow(values: &&list[i32]) -> none:\n"
         "  return none\n"
-        "grow(values=&&items)\n"
+        f"grow({operand})\n"
     )
     function, call = tree.nodes
     assert isinstance(function, astx.FunctionDef)
@@ -654,6 +659,35 @@ def test_parse_call_borrow_modes() -> None:
     assert borrow.access is astx.BorrowAccess.exclusive
     assert isinstance(borrow.source, astx.Identifier)
     assert borrow.source.name == "items"
+
+
+@pytest.mark.parametrize(
+    "call,contents,message,line",
+    [
+        ("count(", "    &items\n    2\n  )\n", "Expected operator ','", 4),
+        ("count(", "    return 0\n", "Expected a call argument expression", 3),
+        ("print(", "    return 0\n", "Expected a call argument expression", 3),
+    ],
+)
+def test_invalid_multiline_call_restores_layout(
+    call: str, contents: str, message: str, line: int
+) -> None:
+    """
+    title: Diagnose malformed arguments and restore block layout.
+    parameters:
+      call: Call prefix through the opening parenthesis.
+      contents: Source following the call's opening parenthesis.
+      message: Expected diagnostic message.
+      line: Line of the unexpected token.
+    """
+    ArxIO.string_to_buffer(f"fn read() -> i32:\n  {call}\n{contents}")
+    tokens = Lexer().lex()
+    with pytest.raises(ParserException, match=message) as error:
+        Parser().parse(tokens)
+    location = error.value.location
+    assert location is not None
+    assert (location.line, location.col) == (line, 5)
+    assert not tokens.ignore_indentation
 
 
 def test_require_explicit_list_parameter_borrow() -> None:
