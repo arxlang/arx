@@ -20,6 +20,7 @@ from astx.collections.list import ListCreate as ListCreate
 from astx.collections.list import ListExpr as ListExpr
 from astx.collections.list import ListIndex as ListIndex
 from astx.collections.list import ListLength as ListLength
+from astx.collections.sets import SetExpr as SetExpr
 
 __all__ = (
     "CollectionContains",
@@ -32,4 +33,5 @@ __all__ = (
     "ListExpr",
     "ListIndex",
     "ListLength",
+    "SetExpr",
 )

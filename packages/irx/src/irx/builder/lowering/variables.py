@@ -109,7 +109,8 @@ class VariableVisitorMixin(ClassVisitorMixin):
           list_ptr: List ptr.
         """
         if not isinstance(
-            self._resolved_ast_type(node), (astx.ListType, astx.Bytes)
+            self._resolved_ast_type(node),
+            (astx.ListType, astx.Bytes, astx.RuntimeSetType),
         ):
             return
 
@@ -653,7 +654,8 @@ class VariableVisitorMixin(ClassVisitorMixin):
                     else self.create_entry_block_alloca(node.name, llvm_type)
                 )
             elif isinstance(
-                self._resolved_ast_type(node), (astx.ListType, astx.Bytes)
+                self._resolved_ast_type(node),
+                (astx.ListType, astx.Bytes, astx.RuntimeSetType),
             ):
                 init_val = cast(
                     ir.Constant,
@@ -774,7 +776,8 @@ class VariableVisitorMixin(ClassVisitorMixin):
         elif isinstance(self._resolved_ast_type(node), astx.StructType):
             init_val = ir.Constant(llvm_type, None)
         elif isinstance(
-            self._resolved_ast_type(node), (astx.ListType, astx.Bytes)
+            self._resolved_ast_type(node),
+            (astx.ListType, astx.Bytes, astx.RuntimeSetType),
         ):
             init_val = cast(
                 ir.Constant,

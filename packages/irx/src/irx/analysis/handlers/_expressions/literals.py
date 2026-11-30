@@ -538,6 +538,11 @@ class ExpressionLiteralVisitorMixin(SemanticVisitorMixinBase):
             ):
                 return True
             return isinstance(base, astx.LiteralTuple)
+        if isinstance(base_type, astx.RuntimeSetType):
+            return method in (
+                CollectionMethodKind.LENGTH,
+                CollectionMethodKind.IS_EMPTY,
+            )
         if isinstance(base_type, astx.SetType):
             return isinstance(base, astx.LiteralSet) and method in (
                 CollectionMethodKind.LENGTH,

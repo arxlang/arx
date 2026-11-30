@@ -69,6 +69,8 @@ class ParserCore(ParserMixinBase):
             "and": 6,
             "==": 10,
             "!=": 10,
+            "in": 10,
+            "not in": 10,
             "<": 10,
             ">": 10,
             "<=": 10,
@@ -670,6 +672,7 @@ class ParserCore(ParserMixinBase):
         return token.kind == TokenKind.operator and token.value in {
             "(",
             "[",
+            "{",
             "+",
             "-",
             "!",
@@ -729,6 +732,11 @@ class ParserCore(ParserMixinBase):
         returns: The precedence of the pending binary operator token.
         """
         token = self.tokens.cur_tok
-        if token.kind != TokenKind.operator:
+        if token.kind is TokenKind.kw_in:
+            return self.bin_op_precedence["in"]
+        if token.kind is not TokenKind.operator:
             return -1
-        return self.bin_op_precedence.get(token.value, -1)
+        spelling = token.value
+        if spelling == "not":
+            spelling = self.pending_binary_operator()
+        return self.bin_op_precedence.get(spelling, -1)

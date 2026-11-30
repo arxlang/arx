@@ -59,6 +59,14 @@ from irx.analysis.resolved_nodes import (
     ResolvedAugAssignment,
     ResolvedOperator,
 )
+from irx.analysis.sets import (
+    COMPARISONS,
+    analyze_set_operand,
+    resolve_set_aug_assignment,
+    resolve_set_binary,
+    resolve_set_membership,
+    set_comparison,
+)
 from irx.analysis.types import (
     class_resource_kind,
     common_numeric_type,
@@ -81,6 +89,7 @@ from irx.analysis.typing import (
     unary_result_type,
 )
 from irx.analysis.validation import validate_assignment, validate_cast
+from irx.builtins.collections.sets import set_element_type
 from irx.diagnostics import (
     DiagnosticCodes,
     SourceLocation,
@@ -110,7 +119,10 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
         info = self._semantic(node)
         info.resolved_assignment = None
         info.resolved_aug_assignment = None
+        info.resolved_set_operation = None
         info.resolved_list_store = None
+        if resolve_set_aug_assignment(cast(SemanticAnalyzerCore, self), node):
+            return
         if node.op_code not in {"+=", "-=", "*=", "/=", "%="}:
             self.context.diagnostics.add(
                 f"unsupported compound assignment '{node.op_code}'",
@@ -345,7 +357,7 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
           source: Location of the operator, when known.
         returns: Whether both operands can be compared.
         """
-        if plan.list_equality is not None:
+        if plan.list_equality is not None or plan.set_comparison is not None:
             return True
         operator, lhs_type, rhs_type = (
             plan.op_code,
@@ -424,7 +436,10 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
         )
         if first_visited:
             self.visit(first)
-            contextualize_literal(node.left, self._expr_type(first))
+            expected = self._expr_type(first)
+            if node.ops[0] in {"in", "not in"}:
+                expected = set_element_type(expected)
+            contextualize_literal(node.left, expected)
         self.visit(node.left)
         lhs_type = self._expr_type(node.left)
         lhs_valid = isinstance(
@@ -441,7 +456,13 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
                 contextualize_literal(operand, lhs_type)
                 # Only the first comparison is guaranteed to be evaluated.
                 with self.context.constant_diagnostics(index == 0):
-                    if isinstance(lhs_type, astx.ListType) and operator in {
+                    if isinstance(lhs_type, astx.RuntimeSetType):
+                        analyze_set_operand(
+                            cast(SemanticAnalyzerCore, self),
+                            lhs_operand,
+                            operand,
+                        )
+                    elif isinstance(lhs_type, astx.ListType) and operator in {
                         "==",
                         "!=",
                     }:
@@ -469,7 +490,31 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
                         node, lhs_type=lhs_type, rhs_type=rhs_type
                     ),
                 )
-                if self.validate_comparison(
+                left_key = set_element_type(lhs_type)
+                right_key = set_element_type(rhs_type)
+                if (
+                    left_key is not None
+                    and right_key is not None
+                    and same_type(left_key, right_key)
+                    and operator in COMPARISONS
+                ):
+                    plan = replace(
+                        plan,
+                        set_comparison=set_comparison(
+                            operator, left_key, lhs_operand, operand
+                        ),
+                    )
+                if operator in {"in", "not in"}:
+                    membership = resolve_set_membership(
+                        cast(SemanticAnalyzerCore, self),
+                        node,
+                        operator,
+                        lhs_operand,
+                        operand,
+                    )
+                    if membership is not None:
+                        plans.append(replace(plan, set_comparison=membership))
+                elif self.validate_comparison(
                     node,
                     plan,
                     source=source_location_from_loc(
@@ -546,6 +591,7 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
           node: Syntax node to process.
         """
         self._semantic(node).resource_ownership = None
+        self._semantic(node).resolved_set_operation = None
         self._semantic(node).resolved_resource_store = None
         self._semantic(node).resolved_list_store = None
         self._semantic(node).lifecycle_field_store = False
@@ -583,7 +629,10 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
             self.visit(node.rhs)
             rhs_visited = True
             if expected is None:
-                contextualize_literal(node.lhs, self._expr_type(node.rhs))
+                target = self._expr_type(node.rhs)
+                if node.op_code in {"in", "not in"}:
+                    target = set_element_type(target)
+                contextualize_literal(node.lhs, target)
         explicit = (
             astx.get_template_args(node)
             if node.mode is astx.NumericMode.WRAPPING
@@ -611,7 +660,14 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
                     and node.lhs.value == (node.op_code in {"&&", "and"})
                 )
             ):
-                if isinstance(target, astx.ListType) and node.op_code in {
+                if (
+                    isinstance(target, astx.RuntimeSetType)
+                    and node.op_code != "="
+                ):
+                    analyze_set_operand(
+                        cast(SemanticAnalyzerCore, self), node.lhs, node.rhs
+                    )
+                elif isinstance(target, astx.ListType) and node.op_code in {
                     "==",
                     "!=",
                 }:
@@ -707,6 +763,12 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
             self._set_operator(node, plan)
             self._set_type(node, chosen)
             analyze_constant_operation(node, self.context, chosen)
+            return
+        if (
+            node.op_code in {"in", "not in"}
+            or isinstance(lhs_type, astx.RuntimeSetType)
+            or isinstance(rhs_type, astx.RuntimeSetType)
+        ) and resolve_set_binary(cast(SemanticAnalyzerCore, self), node):
             return
         if node.op_code == "%" and not (
             is_numeric_type(lhs_type) and is_numeric_type(rhs_type)

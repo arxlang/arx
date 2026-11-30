@@ -1,11 +1,12 @@
-# mypy: disable-error-code=attr-defined
-# mypy: disable-error-code=untyped-decorator
+# mypy: disable-error-code="attr-defined,untyped-decorator,no-redef"
 
 """
 title: Resolve owned list expressions and explicitly contextual tensor storage.
 """
 
 from __future__ import annotations
+
+from typing import cast
 
 import astx
 
@@ -36,6 +37,7 @@ from irx.analysis.resolved_nodes import (
     ResolvedListStore,
     ResourceKind,
 )
+from irx.analysis.sets import resolve_set_expr
 from irx.analysis.types import (
     bit_width,
     is_assignable,
@@ -313,6 +315,15 @@ class ExpressionListVisitorMixin(SemanticVisitorMixinBase):
     """
     title: Resolve list element domains and ownership before lowering.
     """
+
+    @SemanticAnalyzerCore.visit.dispatch
+    def visit(self, node: astx.SetExpr) -> None:
+        """
+        title: Analyze runtime set construction.
+        parameters:
+          node: Ordered set input expressions.
+        """
+        resolve_set_expr(cast(SemanticAnalyzerCore, self), node)
 
     @SemanticAnalyzerCore.visit.dispatch
     def visit(self, node: astx.ListExpr) -> None:

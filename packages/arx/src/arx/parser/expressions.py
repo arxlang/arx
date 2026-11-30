@@ -30,7 +30,7 @@ from arx.tensor import attach_binding
 
 NOT_PRECEDENCE = 7
 PREFIX_PRECEDENCE = 50
-COMPOUND_OPERATORS = {"+=", "-=", "*=", "/=", "%="}
+COMPOUND_OPERATORS = {"+=", "-=", "*=", "/=", "%=", "&=", "|=", "^="}
 
 
 class ExpressionParserMixin(ParserMixinBase):
@@ -73,6 +73,11 @@ class ExpressionParserMixin(ParserMixinBase):
             return self.parse_paren_expr()
         if self._is_operator("["):
             return self.parse_array_expr()
+        if self._is_operator("{"):
+            location = self.tokens.cur_tok.location
+            return astx.SetExpr(
+                self.parse_collection_items("{", "}"), loc=location
+            )
         if self.tokens.cur_tok.kind == TokenKind.kw_if:
             return self.parse_if_stmt()
         if self.tokens.cur_tok.kind == TokenKind.kw_elif:
@@ -570,26 +575,43 @@ class ExpressionParserMixin(ParserMixinBase):
         returns: Parsed ordered lists without selecting storage or types.
         """
         location = self.tokens.cur_tok.location
+        return astx.ListExpr(
+            self.parse_collection_items("[", "]"), loc=location
+        )
+
+    @private
+    @typechecked
+    def parse_collection_items(
+        self, opening: str, closing: str
+    ) -> list[astx.Expr]:
+        """
+        title: Parse comma-separated expressions within matching delimiters.
+        parameters:
+          opening: Opening delimiter for this collection.
+          closing: Closing delimiter for this collection.
+        returns: Elements in source order.
+        """
+        location = self.tokens.cur_tok.location
         elements: list[astx.Expr] = []
         previous_layout = self.tokens.ignore_indentation
         self.tokens.ignore_indentation = True
         try:
-            self._consume_operator("[")
-            while not self._is_operator("]"):
+            self._consume_operator(opening)
+            while not self._is_operator(closing):
                 element = self.parse_expression()
                 if not isinstance(element, astx.Expr):
                     raise ParserException(
-                        "List elements must be expressions.", location
+                        "Collection elements must be expressions.", location
                     )
                 elements.append(element)
-                if self._is_operator("]"):
+                if self._is_operator(closing):
                     break
                 self._consume_operator(",")
         finally:
             # The token after ']' may mark the next statement's indentation.
             self.tokens.ignore_indentation = previous_layout
-        self._consume_operator("]")
-        return astx.ListExpr(elements, loc=location)
+        self._consume_operator(closing)
+        return elements
 
     def parse_imported_namespace_name(self, name: str) -> str:
         """
@@ -1117,7 +1139,8 @@ class ExpressionParserMixin(ParserMixinBase):
 
         if (
             self.tokens.cur_tok.kind != TokenKind.operator
-            or self.tokens.cur_tok.value in ("(", "[", ",", ":", ")", "]", ";")
+            or self.tokens.cur_tok.value
+            in ("(", "[", "{", ",", ":", ")", "]", "}", ";")
         ):
             return self.parse_postfix()
 
@@ -1198,8 +1221,12 @@ class ExpressionParserMixin(ParserMixinBase):
                 return lhs
 
             bin_op = cast(str, self.tokens.cur_tok.value)
+            if bin_op == "not":
+                bin_op = "not in"
             bin_loc = self.tokens.cur_tok.location
             self.tokens.get_next_token()
+            if bin_op == "not in":
+                self.tokens.get_next_token()
 
             if bin_op == "|" and self._is_operator("|"):
                 following_loc = self.tokens.cur_tok.location
@@ -1223,11 +1250,9 @@ class ExpressionParserMixin(ParserMixinBase):
                     "operands.",
                     bin_loc,
                 )
-            following = self.tokens.cur_tok
             if (
                 bin_op in COMPARISON_OPERATORS
-                and following.kind == TokenKind.operator
-                and following.value in COMPARISON_OPERATORS
+                and self.pending_binary_operator() in COMPARISON_OPERATORS
             ):
                 lhs = self.parse_comparison_chain(
                     lhs,
@@ -1269,10 +1294,11 @@ class ExpressionParserMixin(ParserMixinBase):
         locations = [loc]
         token = self.tokens.cur_tok
         while (
-            token.kind == TokenKind.operator
-            and token.value in COMPARISON_OPERATORS
-        ):
+            spelling := self.pending_binary_operator()
+        ) in COMPARISON_OPERATORS:
             self.tokens.get_next_token()
+            if spelling == "not in":
+                self.tokens.get_next_token()
             operand = self.parse_unary(precedence + 1)
             if precedence < self.get_tok_precedence():
                 operand = self.parse_bin_op_rhs(precedence + 1, operand)
@@ -1282,7 +1308,7 @@ class ExpressionParserMixin(ParserMixinBase):
                     "operands.",
                     token.location,
                 )
-            operators.append(cast(OpCodeCompare, token.value))
+            operators.append(cast(OpCodeCompare, spelling))
             comparators.append(operand)
             locations.append(token.location)
             token = self.tokens.cur_tok

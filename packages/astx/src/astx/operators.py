@@ -295,7 +295,9 @@ class AugAssign(DataType):
         return self._prepare_struct(key, value, simplified)
 
 
-OpCodeCompare: TypeAlias = Literal["==", "!=", "<", ">", "<=", ">="]
+OpCodeCompare: TypeAlias = Literal[
+    "==", "!=", "<", ">", "<=", ">=", "in", "not in"
+]
 
 
 @public
@@ -352,7 +354,7 @@ class CompareOp(DataType):
         if len(self.ops) != len(self.operator_locations):
             raise ValueError("Each comparison operator needs a location.")
         for op in self.ops:
-            if op not in ["==", "!=", "<", ">", "<=", ">="]:
+            if op not in {"==", "!=", "<", ">", "<=", ">=", "in", "not in"}:
                 raise ValueError(f"Invalid comparison operator: {op}")
         self.left = left
         self.kind = ASTKind.CompareOpKind

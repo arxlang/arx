@@ -3831,3 +3831,40 @@ def test_metadata_counts_preserve_evaluation_and_lifetimes(
     assert result.returncode == 0, result.stderr
     assert result.stdout == b""
     assert result.stderr == b""
+
+
+@pytest.mark.parametrize(
+    ("body", "diagnostic"),
+    [
+        ("keys: set[f64]", "set keys must be integers, Booleans or strings"),
+        ("keys: list[set[i32]]", "sets inside containers/unions"),
+        ("keys: auto = set()", "annotate empty sets"),
+        ('keys: set[i32] = {1}\nkeys.add("text")', "set.add argument"),
+        (
+            "keys: set[i32] = {1}\n"
+            'other: set[str] = {"text"}\n'
+            "keys.union(other)",
+            "set.union argument",
+        ),
+        ("keys: const :: set[i32] = {1}\nkeys.clear()", "exclusiv"),
+        (
+            "keys: set[i32] = {1}\nfor key in keys:\n  keys.remove(key)",
+            "cannot mutate set 'keys' while iterating over it",
+        ),
+    ],
+)
+def test_runtime_set_diagnostics(body: str, diagnostic: str) -> None:
+    """
+    title: Reject invalid set key domains and unsafe mutation during analysis.
+    parameters:
+      body: Arx input to check inside the entry function.
+      diagnostic: Expected detail from the responsible compiler stage.
+    """
+    ArxIO.string_to_buffer(
+        "```\ntitle: Check sets\n```\n"
+        "fn main() -> i32:\n"
+        f"{indent(body, '  ')}\n"
+        "  return 0\n"
+    )
+    with pytest.raises(SemanticError, match=diagnostic):
+        ArxBuilder().translate(Parser().parse(Lexer().lex()))

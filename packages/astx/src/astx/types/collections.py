@@ -200,6 +200,7 @@ class SetType(CollectionType):
         parameters:
           element_type: Type of each element.
         """
+        super().__init__()
         self.element_type = element_type
 
     def __str__(self) -> str:
@@ -208,6 +209,24 @@ class SetType(CollectionType):
         returns: String representation of this instance.
         """
         return f"SetType[{self.element_type}]"
+
+
+@public
+@typechecked
+class RuntimeSetType(SetType):
+    """
+    title: Typed set with owned runtime storage.
+    summary: Distinguish runtime sets from legacy constant AST sets.
+    attributes:
+      element_type: '...'
+    """
+
+    def __str__(self) -> str:
+        """
+        title: Display the owned set and its key type.
+        returns: The string representation of the type.
+        """
+        return f"set[{self.element_type}]"
 
 
 @public

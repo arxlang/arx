@@ -131,7 +131,9 @@ class ControlFlowVisitorMixin(SemanticVisitorMixinBase):
             self._set_resource_ownership(node.value, moved)
             self._set_resource_ownership(node, moved)
             return
-        if not isinstance(return_type, (astx.ListType, astx.Bytes)):
+        if not isinstance(
+            return_type, (astx.ListType, astx.Bytes, astx.RuntimeSetType)
+        ):
             return
 
         value_ownership = resource_ownership(node.value)
@@ -709,7 +711,10 @@ class ControlFlowVisitorMixin(SemanticVisitorMixinBase):
                 update_assignment is None
                 or update_assignment.target.symbol_id != symbol.symbol_id
             ) and (
-                isinstance(symbol.type_, (astx.ListType, astx.Bytes))
+                isinstance(
+                    symbol.type_,
+                    (astx.ListType, astx.Bytes, astx.RuntimeSetType),
+                )
                 or is_string_type(symbol.type_)
             ):
                 validate_assignment(

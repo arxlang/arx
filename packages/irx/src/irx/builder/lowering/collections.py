@@ -115,7 +115,9 @@ class CollectionVisitorMixin(VisitorMixinBase):
         if static_length is not None:
             return ir.Constant(self._llvm.INT64_TYPE, static_length)
 
-        if isinstance(self._resolved_ast_type(base), astx.ListType):
+        if isinstance(
+            self._resolved_ast_type(base), (astx.ListType, astx.RuntimeSetType)
+        ):
             return self._dynamic_list_length(base)
 
         raise TypeError(

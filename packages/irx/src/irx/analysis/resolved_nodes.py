@@ -22,6 +22,7 @@ from irx.analysis.numeric_policy import (
     NumericConversion,
     classify_numeric_conversion,
 )
+from irx.builtins.collections.sets import SetCode
 from irx.typecheck import typechecked
 
 
@@ -1410,6 +1411,52 @@ class ResolvedListEquality:
 
 @public
 @typechecked
+class SetAction(str, Enum):
+    """
+    title: Runtime set actions selected by semantic analysis.
+    """
+
+    BUILD = "build"
+    FROM_COLLECTION = "from_collection"
+    ADD = "add"
+    DISCARD = "discard"
+    REMOVE = "remove"
+    CONTAINS = "contains"
+    CLEAR = "clear"
+    POP = "pop"
+    IS_EMPTY = "is_empty"
+    COMBINE = "combine"
+    UPDATE = "update"
+    COMPARE = "compare"
+
+
+@public
+@typechecked
+@dataclass(frozen=True)
+class ResolvedSetOperation:
+    """
+    title: Validated action on an owned set.
+    attributes:
+      action: Set operation to execute.
+      result_type: Exact output contract.
+      key_type: Native storage type for one set key.
+      operands: Operands in evaluation order.
+      code: Set algebra or comparison opcode, when applicable.
+      reverse: Whether native argument order differs from source order.
+      negate: Whether to negate a Boolean predicate.
+    """
+
+    action: SetAction
+    result_type: astx.DataType
+    key_type: astx.DataType
+    operands: tuple[astx.AST, ...]
+    code: SetCode = SetCode.COPY
+    reverse: bool = False
+    negate: bool = False
+
+
+@public
+@typechecked
 @dataclass(frozen=True)
 class ResolvedOperator:
     """
@@ -1429,6 +1476,7 @@ class ResolvedOperator:
       string_comparison: Whether equality compares text contents.
       constant_result: Known Boolean result for equality of null literals.
       list_equality: Elementwise equality plan for two lists.
+      set_comparison: Optional runtime set relation.
     """
 
     op_code: str
@@ -1443,6 +1491,7 @@ class ResolvedOperator:
     string_comparison: bool = False
     constant_result: bool | None = None
     list_equality: ResolvedListEquality | None = None
+    set_comparison: ResolvedSetOperation | None = None
 
 
 @public
@@ -2157,6 +2206,7 @@ class SemanticInfo:
       resolved_yield: Resolved yield.
       resolved_iteration: Resolved iteration.
       resolved_collection_method: Resolved collection method.
+      resolved_set_operation: Checked runtime set operation.
       resource_ownership: Resource ownership.
       tensor_temporary_owner: This tensor expression constructs a fresh
         owner, possibly through views. Scalar consumers release it after
@@ -2235,6 +2285,7 @@ class SemanticInfo:
     resolved_yield: ResolvedYield | None = None
     resolved_iteration: ResolvedIteration | None = None
     resolved_collection_method: ResolvedCollectionMethod | None = None
+    resolved_set_operation: ResolvedSetOperation | None = None
     resource_ownership: ResourceOwnership | None = None
     tensor_temporary_owner: bool = False
     collection_tensor: astx.TensorLiteral | None = None

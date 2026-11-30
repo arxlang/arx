@@ -1587,6 +1587,20 @@ class SemanticAnalyzerCore(BaseVisitor):
             self._set_type(type_, type_)
             return type_
 
+        if isinstance(type_, astx.RuntimeSetType):
+            from irx.analysis.sets import supports_set_key  # noqa: PLC0415
+
+            element = cast(astx.DataType, type_.element_type)
+            if not supports_set_key(element):
+                self.context.diagnostics.add(
+                    "set keys must be integers, Booleans or strings",
+                    node=node,
+                    code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+                )
+                return FailedInferenceType()
+            self._set_type(type_, type_)
+            return type_
+
         if isinstance(type_, astx.RangeType):
             element = type_.element_type
             bound = (
@@ -1661,9 +1675,14 @@ class SemanticAnalyzerCore(BaseVisitor):
                     code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
                 )
                 return FailedInferenceType()
-        if contains_bytes(type_) and not isinstance(type_, astx.Bytes):
+        if contains_bytes(type_, include_sets=True) and not isinstance(
+            type_, astx.Bytes
+        ):
             self.context.diagnostics.add(
-                "bytes inside containers/unions require unsupported "
+                "bytes inside containers/unions require unsupported nested "
+                "ownership"
+                if contains_bytes(type_)
+                else "sets inside containers/unions require unsupported "
                 "nested ownership",
                 node=node,
                 code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,

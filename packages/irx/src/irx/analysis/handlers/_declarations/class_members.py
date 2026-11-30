@@ -158,7 +158,10 @@ class DeclarationClassMemberVisitorMixin(DeclarationClassMethodVisitorMixin):
                     node=attribute,
                     code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,
                 )
-            if isinstance(attribute_type, (astx.ListType, astx.Bytes)):
+            if isinstance(
+                attribute_type,
+                (astx.ListType, astx.Bytes, astx.RuntimeSetType),
+            ):
                 self.context.diagnostics.add(
                     f"class field '{class_.name}.{attribute.name}' cannot "
                     "own dynamic list storage in this lifecycle subset",

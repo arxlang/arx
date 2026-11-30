@@ -44,6 +44,7 @@ EXCEPTION_HIERARCHY = (
     ("ZeroDivisionError", "ArithmeticError"),
     ("LookupError", "Exception"),
     ("IndexError", "LookupError"),
+    ("KeyError", "LookupError"),
 )
 
 

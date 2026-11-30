@@ -400,6 +400,26 @@ class ParserMixinBase:
         """
         raise NotImplementedError
 
+    def pending_binary_operator(self) -> str:
+        """
+        title: Return an infix operator, including contextual membership.
+        returns: Operator spelling or an empty string.
+        """
+        token = self.tokens.cur_tok
+        if token.kind is TokenKind.kw_in:
+            return "in"
+        if token.kind is not TokenKind.operator or not isinstance(
+            token.value, str
+        ):
+            return ""
+        if (
+            token.value == "not"
+            and self._peek_token().kind is TokenKind.kw_in
+            and self._peek_token().location.line == token.location.line
+        ):
+            return "not in"
+        return token.value
+
     def get_tok_precedence(self) -> int:
         """
         title: Get the precedence of the pending binary operator token.
