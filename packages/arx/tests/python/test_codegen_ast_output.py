@@ -2176,6 +2176,24 @@ def owned_list_ir() -> tuple[ArxBuilder, str]:
             "rows: list[list[i32]] = [[1]]\nrows[0][grow(&&rows)] = 2",
             "while evaluating a nested assignment index",
         ),
+        (
+            "rows: list[list[i32]] = [[1]]\nrows[0][0] += grow(&&rows)",
+            "while evaluating an indexed compound assignment RHS",
+        ),
+        (
+            "fixed: const :: list[i32] = [1]\nfixed[0] += 1",
+            "requires a mutable owner",
+        ),
+        ("values[0.5] += 2", "requires an integer index"),
+        ("values[0] += true", "numeric scalars"),
+        (
+            "saved: &i32 = &values[0]\nvalues[0] += 1",
+            "cannot write 'values' while it is borrowed",
+        ),
+        (
+            "for i: i32 = 0; i < 3; values[0] += 1:\n  0",
+            "induction binding",
+        ),
     ],
 )
 def test_invalid_indexed_list_stores(body: str, message: str) -> None:
@@ -2196,12 +2214,15 @@ def test_invalid_indexed_list_stores(body: str, message: str) -> None:
         ArxBuilder().translate(Parser().parse(Lexer().lex()))
 
 
-def test_read_only_list_parameter_rejects_indexed_store() -> None:
+@pytest.mark.parametrize("operator", ["=", "+="])
+def test_read_only_list_parameter_rejects_indexed_store(operator: str) -> None:
     """
     title: Require exclusive access to update an item through a parameter.
+    parameters:
+      operator: Indexed assignment spelling.
     """
     ArxIO.string_to_buffer(
-        "fn edit(values: &list[i32]) -> none:\n  values[0] = 2\n"
+        f"fn edit(values: &list[i32]) -> none:\n  values[0] {operator} 2\n"
     )
     with pytest.raises(SemanticError, match="requires a mutable owner"):
         ArxBuilder().translate(Parser().parse(Lexer().lex()))

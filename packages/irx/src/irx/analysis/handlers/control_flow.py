@@ -737,10 +737,11 @@ class ControlFlowVisitorMixin(SemanticVisitorMixinBase):
                     copy_borrowed=True,
                 )
             if isinstance(node.update, astx.AugAssign):
-                plan = self._semantic(node.update).resolved_aug_assignment
-                if (
-                    plan is not None
-                    and plan.target.symbol_id != symbol.symbol_id
+                update_info = self._semantic(node.update)
+                plan = update_info.resolved_aug_assignment
+                if plan is not None and (
+                    update_info.resolved_list_store is not None
+                    or plan.target.symbol_id != symbol.symbol_id
                 ):
                     self.context.diagnostics.add(
                         "compound count-loop update must target "

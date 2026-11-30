@@ -52,13 +52,16 @@ start -= amount
 start %= 100  # start is now 2
 ```
 
-Targets can be mutable identifiers. `+=` also accepts writable numeric class
-instance fields, such as `counter.value += 1`. It evaluates the receiver once
-and keeps it alive through the store. Boolean, string, collection, and nullable
-operands are unsupported. Compound assignment is a statement, not an expression
-for arguments, conditions, or returns. It is also allowed in a
-[count-loop update](control-flow.md#for-loop-count-style), where it must target
-that loop's induction variable.
+Targets can be mutable identifiers. `+=` also accepts writable numeric instance
+fields and list elements, such as `counter.value += 1` and `values[index] += 1`.
+Arx evaluates the receiver and any indices once and keeps the destination
+address valid through the store. List indices are checked from outermost to
+innermost before the RHS runs. The RHS may read the list, while writes that
+could invalidate the destination address are rejected. Boolean, string,
+collection, and nullable operands are unsupported. Compound assignment is a
+statement, not an expression for arguments, conditions, or returns. It is also
+allowed in a [count-loop update](control-flow.md#for-loop-count-style), where it
+must target that loop's induction variable.
 
 The old target value is loaded before evaluating the RHS once, and the result is
 stored once. Operand promotion and storage must both be lossless: there is no

@@ -188,7 +188,7 @@ def test_aug_assign_operations(operator: OpCodeAugAssign, value: int) -> None:
     [
         (LiteralInt32(1), "+=", LiteralInt32(2)),
         (
-            astx.SubscriptExpr(Identifier("obj"), index=LiteralInt32(0)),
+            astx.ListExpr([LiteralInt32(1)]),
             "+=",
             LiteralInt32(2),
         ),

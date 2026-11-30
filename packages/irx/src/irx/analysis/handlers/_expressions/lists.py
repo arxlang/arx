@@ -162,19 +162,26 @@ def borrow_list_projection(node: astx.AST) -> None:
 @private
 @typechecked
 def resolve_list_store(
-    analyzer: SemanticAnalyzerCore, node: astx.BinaryOp
+    analyzer: SemanticAnalyzerCore, node: astx.BinaryOp | astx.AugAssign
 ) -> bool:
     """
     title: Analyze an indexed assignment to a named list or list parameter.
-    summary: Evaluate the value first, then check the target indices in order.
-      Protect an outer element address from writes while computing a deeper
-      index. Check write permission separately from reads.
+    summary: For a plain store, analyze the value before the indices. For
+      a compound store, analyze the target first and protect its address
+      while analyzing the RHS. Check write permission separately from reads.
     parameters:
       analyzer: Active analyzer.
       node: Source assignment.
     returns: Whether the assignment uses a named list projection.
     """
-    root: astx.AST = node.lhs
+    target: astx.AST
+    if isinstance(node, astx.AugAssign):
+        compound = True
+        target, value = node.target, node.value
+    else:
+        compound = False
+        target, value = node.lhs, node.rhs
+    root: astx.AST = target
     projections: list[astx.ListIndex | astx.SubscriptExpr] = []
     while isinstance(root, (astx.ListIndex, astx.SubscriptExpr)):
         if isinstance(root, astx.SubscriptExpr) and root.is_slice:
@@ -194,9 +201,10 @@ def resolve_list_store(
         analyzer._set_type(projection, element_type)
         analyzer._semantic(projection).resource_ownership = None
 
-    analyzer._set_type(node, astx.NoneType())
-    contextualize_literal(node.rhs, element_type)
-    analyzer.visit(node.rhs)
+    if not compound:
+        analyzer._set_type(node, astx.NoneType())
+        contextualize_literal(value, element_type)
+        analyzer.visit(value)
     analyze_list_index_base(analyzer, root)
 
     indices = tuple(projection.index for projection in projections)
@@ -222,7 +230,7 @@ def resolve_list_store(
     if element_type is None or not list_supports_owned_element(element_type):
         context.diagnostics.add(
             "assignment requires a path through lists to a supported element",
-            node=node.lhs,
+            node=target,
             code=DiagnosticCodes.SEMANTIC_INVALID_ASSIGNMENT_TARGET,
         )
         return True
@@ -245,25 +253,37 @@ def resolve_list_store(
         )
         return True
     if not check_borrow_access(
-        context, symbol, node.lhs, write=True, index=indices[0]
+        context, symbol, target, write=True, index=indices[0]
     ):
         return True
 
+    if compound:
+        contextualize_literal(value, element_type)
+        with context.pin_list_store_root(
+            symbol.symbol_id, evaluation="an indexed compound assignment RHS"
+        ):
+            analyzer.visit(value)
+        analyzer._set_assignment(node, symbol)
+        analyzer._semantic(node).resolved_list_store = ResolvedListStore(
+            root, indices, element_type
+        )
+        return True
+
     if analyzer._require_value_expression(
-        node.rhs, context="list element assignment"
+        value, context="list element assignment"
     ):
         validate_assignment(
             context.diagnostics,
             target_name="list element",
             target_type=element_type,
-            value_type=analyzer._expr_type(node.rhs),
-            node=node.rhs,
+            value_type=analyzer._expr_type(value),
+            node=value,
         )
     kind = None
     if isinstance(element_type, astx.ListType):
         kind = ResourceKind.LIST
-        validate_nested_list_element(context.diagnostics, node.rhs)
-        borrow_list_projection(node.rhs)
+        validate_nested_list_element(context.diagnostics, value)
+        borrow_list_projection(value)
     elif is_string_type(element_type):
         kind = ResourceKind.STRING
     function = context.current_function

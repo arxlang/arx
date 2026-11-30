@@ -220,6 +220,44 @@ fn test_indexed_list_stores() -> none:
   blocks[1][1][1] = [11]
   assert row[column] == 40 and blocks[1][1][1][0] == 11
 
+fn add_through_borrow(values: &&list[list[list[i32]]], log: Trace) -> none:
+  ```
+  title: Add to an original element through an exclusive list parameter
+  ```
+  values[record(log, 1)][record(log, 0)][record(log, 2)] += record(log, 3)
+
+fn test_indexed_list_add_assignment() -> none:
+  ```
+  title: Evaluate indices before the RHS and commit only on success
+  ```
+  values: list[list[list[i32]]] = [[[1]], [[4, 5, 7]]]
+  log: Trace = Trace()
+  add_through_borrow(&&values, log)
+  assert log.value == 1023 and values[1][0][2] == 10
+
+  try:
+    values[record(log, 4)][record(log, 5)][0] += record(log, 6)
+    assert false
+  except IndexError:
+    assert log.value == 10234
+  try:
+    values[1][0][2] += record(log, 9)
+    assert false
+  except ValueError:
+    assert log.value == 102349
+  assert values[1][0][2] == 10
+
+  narrow: list[i8] = [127]
+  try:
+    narrow[0] += 1
+    assert false
+  except OverflowError:
+    assert narrow[0] == 127
+
+  floats: list[f64] = [1.25]
+  floats[0] += floats[0]
+  assert floats[0] == 2.5
+
 fn test_indexed_list_store_failures() -> none:
   ```
   title: Keep the destination on failed evaluation or bounds checks

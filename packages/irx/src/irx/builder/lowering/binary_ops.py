@@ -152,7 +152,19 @@ class BinaryOpVisitorMixin(ClassVisitorMixin):
             raise_lowering_internal_error(
                 "unsupported resolved compound operator", node=node
             )
-        if isinstance(node.target, astx.FieldAccess):
+        list_store = semantic.resolved_list_store
+        depth = len(self.cleanup_stack) if list_store is not None else 0
+        if list_store is not None:
+            element_type = require_semantic_metadata(
+                self._llvm_type_for_ast_type(list_store.element_type),
+                node=node,
+                metadata="element storage type",
+                context="indexed compound assignment",
+            )
+            address = cast(ListVisitorMixin, self).list_store_address(
+                list_store, element_type
+            )
+        elif isinstance(node.target, astx.FieldAccess):
             address = self._field_address(node.target)
         else:
             address = self.named_values.get(plan.target.symbol_id)
@@ -196,6 +208,8 @@ class BinaryOpVisitorMixin(ClassVisitorMixin):
             )
             result = getattr(self._llvm.ir_builder, instruction)(lhs, rhs)
         result = self.compound_conversion(node, result, plan.store_conversion)
+        if list_store is not None and len(self.cleanup_stack) > depth:
+            self._emit_temporary_cleanups(depth)
         self._llvm.ir_builder.store(result, address)
         self.result_stack.append(result)
 
