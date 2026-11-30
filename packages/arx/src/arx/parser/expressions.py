@@ -510,11 +510,17 @@ class ExpressionParserMixin(ParserMixinBase):
 
     def parse_paren_expr(self) -> astx.AST:
         """
-        title: Parse the parenthesis expression.
-        returns: Parsed the parenthesis expression.
+        title: Parse a grouped expression across continuation lines.
+        returns: Parsed expression inside the parentheses.
         """
-        self._consume_operator("(")
-        expr = self.parse_expression()
+        previous_layout = self.tokens.ignore_indentation
+        self.tokens.ignore_indentation = True
+        try:
+            self._consume_operator("(")
+            expr = self.parse_expression()
+        finally:
+            # The token after ')' belongs to the surrounding layout.
+            self.tokens.ignore_indentation = previous_layout
         self._consume_operator(")")
         return expr
 
