@@ -14,9 +14,9 @@ support is summarized in the [capability matrix](capability-matrix.md).
 - newlines delimit logical lines
 - blank lines do not create indentation transitions
 
-A parenthesized expression can span multiple lines. Indentation inside the
-parentheses is continuation whitespace. Block indentation applies again after
-the closing parenthesis.
+Parenthesized expressions and call arguments can span multiple lines.
+Indentation inside the parentheses is continuation whitespace. Block indentation
+applies again after the closing parenthesis.
 
 Files must be valid UTF-8 and no larger than 4 MiB of UTF-8 bytes. Token start
 locations use one-based lines and Unicode code-point columns. The lexer also

@@ -170,11 +170,10 @@ class ExpressionParserMixin(ParserMixinBase):
         allow_trailing: bool = False,
     ) -> tuple[list[astx.DataType], list[astx.KeywordArgument]]:
         """
-        title: Preserve source-ordered operands after an opening parenthesis.
+        title: Parse source-ordered operands up to the closing parenthesis.
         parameters:
-          allow_trailing: Whether to use allow trailing.
-        returns: 'Result of this operation: preserve source-ordered operands
-          after an opening parenthesis.'
+          allow_trailing: Whether to permit a trailing positional comma.
+        returns: Positional and keyword operands in source order.
         """
         args: list[astx.DataType] = []
         keywords: list[astx.KeywordArgument] = []
@@ -204,7 +203,6 @@ class ExpressionParserMixin(ParserMixinBase):
             self._consume_operator(",")
             if self._is_operator(")") and not keywords and not allow_trailing:
                 raise ParserException("Expected an argument after comma.")
-        self._consume_operator(")")
         return args, keywords
 
     def parse_postfix(self) -> astx.AST:
@@ -238,8 +236,14 @@ class ExpressionParserMixin(ParserMixinBase):
             template_args = self._parse_template_args_for_call()
 
             if self._is_operator("("):
-                self._consume_operator("(")
-                args, keywords = self.parse_call_arguments()
+                previous_layout = self.tokens.ignore_indentation
+                self.tokens.ignore_indentation = True
+                try:
+                    self._consume_operator("(")
+                    args, keywords = self.parse_call_arguments()
+                finally:
+                    self.tokens.ignore_indentation = previous_layout
+                self._consume_operator(")")
                 if (
                     member_name == "append"
                     and isinstance(expr, astx.Identifier)
@@ -618,8 +622,33 @@ class ExpressionParserMixin(ParserMixinBase):
                 attach_dataframe_binding(identifier, dataframe_binding)
             return identifier
 
-        self._consume_operator("(")
+        previous_layout = self.tokens.ignore_indentation
+        self.tokens.ignore_indentation = True
+        try:
+            self._consume_operator("(")
+            call = self.parse_named_call(id_name, id_loc, template_args)
+        finally:
+            # The token after ')' belongs to the surrounding layout.
+            self.tokens.ignore_indentation = previous_layout
+        self._consume_operator(")")
+        return call
 
+    @private
+    @typechecked
+    def parse_named_call(
+        self,
+        id_name: str,
+        id_loc: astx.SourceLocation,
+        template_args: tuple[astx.DataType, ...] | None,
+    ) -> astx.AST:
+        """
+        title: Parse an identifier-led call up to the closing parenthesis.
+        parameters:
+          id_name: Resolved name of the callee.
+          id_loc: Source location of the callee.
+          template_args: Explicit template arguments, when present.
+        returns: Parsed call expression.
+        """
         if id_name == builtins.BUILTIN_DATAFRAME:
             if template_args is not None:
                 raise ParserException(
@@ -639,7 +668,6 @@ class ExpressionParserMixin(ParserMixinBase):
             if template_args is not None:
                 raise ParserException("Series reductions reject templates.")
             value = cast(astx.Expr, self.parse_expression())
-            self._consume_operator(")")
             return astx.SeriesReduction(
                 id_name.removeprefix("series_"), value, loc=id_loc
             )
@@ -651,18 +679,15 @@ class ExpressionParserMixin(ParserMixinBase):
                 )
             value = cast(astx.Expr, self.parse_expression())
             if id_name == "is_null":
-                self._consume_operator(")")
                 return astx.NullCheck(value, loc=id_loc)
             self._consume_operator(",")
             replacement = cast(astx.Expr, self.parse_expression())
-            self._consume_operator(")")
             return astx.NullFill(value, replacement, loc=id_loc)
 
         if id_name in {"wrapping_add", "wrapping_sub", "wrapping_mul"}:
             lhs = cast(astx.DataType, self.parse_expression())
             self._consume_operator(",")
             rhs = cast(astx.DataType, self.parse_expression())
-            self._consume_operator(")")
             operation = astx.BinaryOp(
                 {
                     "wrapping_add": "+",
@@ -692,7 +717,6 @@ class ExpressionParserMixin(ParserMixinBase):
                 raise ParserException(
                     "Builtin 'cast' does not support union target types yet."
                 )
-            self._consume_operator(")")
             result = astx.Cast(
                 cast(astx.DataType, value_expr),
                 target_type,
@@ -716,7 +740,6 @@ class ExpressionParserMixin(ParserMixinBase):
                 allow_union=True,
                 type_context=TypeUseContext.EXPRESSION,
             )
-            self._consume_operator(")")
             return builtins.build_isinstance(
                 cast(astx.Expr, value_expr),
                 target_type,
@@ -728,7 +751,6 @@ class ExpressionParserMixin(ParserMixinBase):
                     f"Builtin '{id_name}' does not accept template arguments."
                 )
             message = self.parse_expression()
-            self._consume_operator(")")
             output = builtins.build_print(cast(astx.Expr, message))
             output.loc = id_loc
             return output
@@ -739,7 +761,6 @@ class ExpressionParserMixin(ParserMixinBase):
                     f"Builtin '{id_name}' does not accept template arguments."
                 )
             value_expr = self.parse_expression()
-            self._consume_operator(")")
             return builtins.build_type_of(cast(astx.Expr, value_expr))
 
         if id_name in {"date", "time", "datetime", "timestamp"}:
@@ -748,7 +769,6 @@ class ExpressionParserMixin(ParserMixinBase):
                     f"Builtin '{id_name}' does not accept template arguments."
                 )
             arg = self.parse_expression()
-            self._consume_operator(")")
             if not isinstance(arg, astx.LiteralString):
                 raise ParserException(
                     f"Builtin '{id_name}' expects a string literal argument."
@@ -884,9 +904,7 @@ class ExpressionParserMixin(ParserMixinBase):
         title: Parse a builtin DataFrame constructor expression.
         returns: Parsed a builtin DataFrame constructor expression.
         """
-        self._skip_inline_indents()
         self._consume_operator("{")
-        self._skip_inline_indents()
 
         columns: list[astx.DataFrameLiteralColumn] = []
         seen: set[str] = set()
@@ -921,27 +939,15 @@ class ExpressionParserMixin(ParserMixinBase):
                     tuple(value.elements),
                 )
             )
-            self._skip_inline_indents()
-
             if self._is_operator("}"):
                 break
 
             self._consume_operator(",")
-            self._skip_inline_indents()
             if self._is_operator("}"):
                 break
 
         self._consume_operator("}")
-        self._skip_inline_indents()
-        self._consume_operator(")")
         return astx.DataFrameLiteral(columns)
-
-    def _skip_inline_indents(self) -> None:
-        """
-        title: Skip indentation markers inside grouped expressions.
-        """
-        while self.tokens.cur_tok.kind == TokenKind.indent:
-            self.tokens.get_next_token()
 
     def _is_dataframe_expr(self, expr: astx.AST) -> bool:
         """

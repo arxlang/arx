@@ -285,6 +285,7 @@
     },
     "call_arguments": {
       "form": "callee(positional, name=value, ...)",
+      "multiline": true,
       "function_keywords": true,
       "method_keywords": true,
       "positional_after_keyword": false,

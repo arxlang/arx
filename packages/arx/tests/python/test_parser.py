@@ -634,14 +634,19 @@ def test_borrow_syntax_requires_explicit_aliases(
         _parse_module(source)
 
 
-def test_parse_call_borrow_modes() -> None:
+@pytest.mark.parametrize(
+    "operand", ["values=&&items", "\n   values\n=&&items\n"]
+)
+def test_parse_call_borrow_modes(operand: str) -> None:
     """
     title: Preserve borrowed parameter and named operand access modes.
+    parameters:
+      operand: Inline or continued named borrow operand.
     """
     tree = _parse_module(
         "fn grow(values: &&list[i32]) -> none:\n"
         "  return none\n"
-        "grow(values=&&items)\n"
+        f"grow({operand})\n"
     )
     function, call = tree.nodes
     assert isinstance(function, astx.FunctionDef)
@@ -654,6 +659,24 @@ def test_parse_call_borrow_modes() -> None:
     assert borrow.access is astx.BorrowAccess.exclusive
     assert isinstance(borrow.source, astx.Identifier)
     assert borrow.source.name == "items"
+
+
+def test_invalid_multiline_call_restores_layout() -> None:
+    """
+    title: Diagnose a missing argument separator and restore block layout.
+    """
+    ArxIO.string_to_buffer(
+        "fn read() -> i32:\n  value: i32 = count(\n    &items\n    2\n  )\n"
+    )
+    tokens = Lexer().lex()
+    with pytest.raises(
+        ParserException, match="Expected operator ','"
+    ) as error:
+        Parser().parse(tokens)
+    location = error.value.location
+    assert location is not None
+    assert (location.line, location.col) == (4, 5)
+    assert not tokens.ignore_indentation
 
 
 def test_require_explicit_list_parameter_borrow() -> None:
