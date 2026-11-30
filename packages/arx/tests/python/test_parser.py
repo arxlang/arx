@@ -661,21 +661,32 @@ def test_parse_call_borrow_modes(operand: str) -> None:
     assert borrow.source.name == "items"
 
 
-def test_invalid_multiline_call_restores_layout() -> None:
+@pytest.mark.parametrize(
+    "call,contents,message,line",
+    [
+        ("count(", "    &items\n    2\n  )\n", "Expected operator ','", 4),
+        ("count(", "    return 0\n", "Expected a call argument expression", 3),
+        ("print(", "    return 0\n", "Expected a call argument expression", 3),
+    ],
+)
+def test_invalid_multiline_call_restores_layout(
+    call: str, contents: str, message: str, line: int
+) -> None:
     """
-    title: Diagnose a missing argument separator and restore block layout.
+    title: Diagnose malformed arguments and restore block layout.
+    parameters:
+      call: Call prefix through the opening parenthesis.
+      contents: Source following the call's opening parenthesis.
+      message: Expected diagnostic message.
+      line: Line of the unexpected token.
     """
-    ArxIO.string_to_buffer(
-        "fn read() -> i32:\n  value: i32 = count(\n    &items\n    2\n  )\n"
-    )
+    ArxIO.string_to_buffer(f"fn read() -> i32:\n  {call}\n{contents}")
     tokens = Lexer().lex()
-    with pytest.raises(
-        ParserException, match="Expected operator ','"
-    ) as error:
+    with pytest.raises(ParserException, match=message) as error:
         Parser().parse(tokens)
     location = error.value.location
     assert location is not None
-    assert (location.line, location.col) == (4, 5)
+    assert (location.line, location.col) == (line, 5)
     assert not tokens.ignore_indentation
 
 

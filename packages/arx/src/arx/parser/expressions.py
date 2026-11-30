@@ -162,7 +162,37 @@ class ExpressionParserMixin(ParserMixinBase):
                         "A borrow requires a source place.", token.location
                     )
                 return astx.BorrowArgument(source, access, loc=token.location)
-        return cast(astx.DataType, self.parse_expression())
+        return self.parse_call_data_value()
+
+    @private
+    @typechecked
+    def parse_call_value(self) -> astx.Expr:
+        """
+        title: Require an expression where a call needs a value.
+        returns: The argument expression.
+        """
+        location = self.tokens.cur_tok.location
+        operand = self.parse_expression()
+        if not isinstance(operand, astx.Expr):
+            raise ParserException(
+                "Expected a call argument expression.", location
+            )
+        return operand
+
+    @private
+    @typechecked
+    def parse_call_data_value(self) -> astx.DataType:
+        """
+        title: Require a data value as a call argument.
+        returns: The argument expression.
+        """
+        location = self.tokens.cur_tok.location
+        operand = self.parse_expression()
+        if not isinstance(operand, astx.DataType):
+            raise ParserException(
+                "Expected a call argument expression.", location
+            )
+        return operand
 
     def parse_call_arguments(
         self,
@@ -667,7 +697,7 @@ class ExpressionParserMixin(ParserMixinBase):
         }:
             if template_args is not None:
                 raise ParserException("Series reductions reject templates.")
-            value = cast(astx.Expr, self.parse_expression())
+            value = self.parse_call_value()
             return astx.SeriesReduction(
                 id_name.removeprefix("series_"), value, loc=id_loc
             )
@@ -677,17 +707,17 @@ class ExpressionParserMixin(ParserMixinBase):
                 raise ParserException(
                     "Null operations reject template arguments."
                 )
-            value = cast(astx.Expr, self.parse_expression())
+            value = self.parse_call_value()
             if id_name == "is_null":
                 return astx.NullCheck(value, loc=id_loc)
             self._consume_operator(",")
-            replacement = cast(astx.Expr, self.parse_expression())
+            replacement = self.parse_call_value()
             return astx.NullFill(value, replacement, loc=id_loc)
 
         if id_name in {"wrapping_add", "wrapping_sub", "wrapping_mul"}:
-            lhs = cast(astx.DataType, self.parse_expression())
+            lhs = self.parse_call_data_value()
             self._consume_operator(",")
-            rhs = cast(astx.DataType, self.parse_expression())
+            rhs = self.parse_call_data_value()
             operation = astx.BinaryOp(
                 {
                     "wrapping_add": "+",
@@ -708,7 +738,7 @@ class ExpressionParserMixin(ParserMixinBase):
                 raise ParserException(
                     f"Builtin '{id_name}' does not accept template arguments."
                 )
-            value_expr = self.parse_expression()
+            source = self.parse_call_data_value()
             self._consume_operator(",")
             target_type = self.parse_type(
                 allow_union=True, type_context=TypeUseContext.EXPRESSION
@@ -718,7 +748,7 @@ class ExpressionParserMixin(ParserMixinBase):
                     "Builtin 'cast' does not support union target types yet."
                 )
             result = astx.Cast(
-                cast(astx.DataType, value_expr),
+                source,
                 target_type,
                 mode=(
                     astx.NumericMode.WRAPPING
@@ -734,14 +764,14 @@ class ExpressionParserMixin(ParserMixinBase):
                 raise ParserException(
                     f"Builtin '{id_name}' does not accept template arguments."
                 )
-            value_expr = self.parse_expression()
+            value_expr = self.parse_call_value()
             self._consume_operator(",")
             target_type = self.parse_type(
                 allow_union=True,
                 type_context=TypeUseContext.EXPRESSION,
             )
             return builtins.build_isinstance(
-                cast(astx.Expr, value_expr),
+                value_expr,
                 target_type,
             )
 
@@ -750,8 +780,8 @@ class ExpressionParserMixin(ParserMixinBase):
                 raise ParserException(
                     f"Builtin '{id_name}' does not accept template arguments."
                 )
-            message = self.parse_expression()
-            output = builtins.build_print(cast(astx.Expr, message))
+            message = self.parse_call_value()
+            output = builtins.build_print(message)
             output.loc = id_loc
             return output
 
@@ -760,8 +790,8 @@ class ExpressionParserMixin(ParserMixinBase):
                 raise ParserException(
                     f"Builtin '{id_name}' does not accept template arguments."
                 )
-            value_expr = self.parse_expression()
-            return builtins.build_type_of(cast(astx.Expr, value_expr))
+            value_expr = self.parse_call_value()
+            return builtins.build_type_of(value_expr)
 
         if id_name in {"date", "time", "datetime", "timestamp"}:
             if template_args is not None:
