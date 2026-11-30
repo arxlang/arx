@@ -1059,6 +1059,8 @@ def test_elif_condition_requires_boolean() -> None:
         ("(1 < x) < 10", "<", ("Boolean", "Int32")),
         ('1 < x == "hello"', "==", ("Int32", "String")),
         ("none < none", "<", ("NoneType", "NoneType")),
+        ("[x] < [x]", "<", ("ListType[Int32]", "ListType[Int32]")),
+        ("values == flags", "==", ("ListType[Int32]", "ListType[Boolean]")),
     ],
 )
 def test_invalid_comparison_reports_its_operator(
@@ -1076,6 +1078,8 @@ def test_invalid_comparison_reports_its_operator(
         "```\ntitle: Invalid comparison\n```\n"
         "fn main() -> i32:\n"
         "  x: i32 = 5\n"
+        "  values: list[i32] = [1]\n"
+        "  flags: list[bool] = [true]\n"
         f"{line}\n"
         "  return 0\n"
     )
@@ -1089,7 +1093,42 @@ def test_invalid_comparison_reports_its_operator(
     )
     location = diagnostic.resolved_source()
     assert location is not None
-    assert (location.line, location.col) == (6, line.rindex(operator) + 1)
+    assert (location.line, location.col) == (8, line.rindex(operator) + 1)
+
+
+def test_list_comparison_preserves_borrowed_storage() -> None:
+    """
+    title: Prevent RHS evaluation from invalidating a live list descriptor.
+    """
+    ArxIO.string_to_buffer(
+        "import (copy) from stdlib.memory\n"
+        "fn grow(values: &&list[i32]) -> list[i32]:\n"
+        "  values.append(2)\n"
+        "  return copy(values)\n"
+        "fn main() -> i32:\n"
+        "  values: list[i32] = [1]\n"
+        "  assert values == grow(&&values)\n"
+        "  return 0\n"
+    )
+    with pytest.raises(
+        SemanticError, match="while evaluating a list comparison operand"
+    ):
+        ArxBuilder().translate(Parser().parse(Lexer().lex()))
+
+
+def test_list_comparison_reuses_borrowed_buffers() -> None:
+    """
+    title: Verify a length-guarded loop without copies or per-item ABI calls.
+    """
+    ArxIO.string_to_buffer(
+        "fn same(left: &list[i32], right: &list[i32]) -> bool:\n"
+        "  return left == right\n"
+    )
+    module = ArxBuilder().translate(Parser().parse(Lexer().lex()))
+    llvm.parse_assembly(module).verify()
+    assert "list.equal.loop" in module
+    assert "irx_list_clone" not in module
+    assert "irx_list_at" not in module
 
 
 @pytest.mark.parametrize(

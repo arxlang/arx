@@ -306,25 +306,52 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
         analyze_constant_operation(node, self.context, result_type)
 
     @private
-    def validate_scalar_comparison(
+    def analyze_list_comparison_rhs(
+        self, left: astx.AST, right: astx.AST
+    ) -> None:
+        """
+        title: Keep a borrowed left descriptor valid while evaluating the RHS.
+        parameters:
+          left: Previously analyzed list value.
+          right: Operand to analyze.
+        """
+        ownership = resource_ownership(left)
+        if (
+            ownership is not None
+            and ownership.kind is OwnershipKind.BORROWED
+            and ownership.source_symbol_id is not None
+        ):
+            with self.context.pin_list_store_root(
+                ownership.source_symbol_id,
+                evaluation="a list comparison operand",
+            ):
+                self.visit(right)
+            return
+        self.visit(right)
+
+    @private
+    def validate_comparison(
         self,
         node: astx.AST,
-        operator: str,
-        lhs_type: astx.DataType | None,
-        rhs_type: astx.DataType | None,
+        plan: ResolvedOperator,
         *,
         source: SourceLocation | None = None,
     ) -> bool:
         """
-        title: Validate two scalar operands under the shared comparison rules.
+        title: Validate operands under the shared comparison rules.
         parameters:
           node: Source node for diagnostics.
-          operator: Comparison operator.
-          lhs_type: Resolved type of the left operand.
-          rhs_type: Resolved type of the right operand.
+          plan: Normalized comparison and operand types.
           source: Location of the operator, when known.
         returns: Whether both operands can be compared.
         """
+        if plan.list_equality is not None:
+            return True
+        operator, lhs_type, rhs_type = (
+            plan.op_code,
+            plan.lhs_type,
+            plan.rhs_type,
+        )
         lhs_storage = numeric_operand_storage(lhs_type)
         rhs_storage = numeric_operand_storage(rhs_type)
         numeric = is_numeric_type(lhs_storage) and is_numeric_type(rhs_storage)
@@ -387,7 +414,14 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
         first = node.comparators[0]
         source_literal = (astx.LiteralInteger, astx.LiteralFloat)
         left_literal = isinstance(node.left, source_literal)
-        first_visited = left_literal and not isinstance(first, source_literal)
+        empty_list = (
+            node.ops[0] in {"==", "!="}
+            and isinstance(node.left, astx.ListExpr)
+            and not node.left.elements
+        )
+        first_visited = empty_list or (
+            left_literal and not isinstance(first, source_literal)
+        )
         if first_visited:
             self.visit(first)
             contextualize_literal(node.left, self._expr_type(first))
@@ -399,6 +433,7 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
             node.left, context="Comparison chain", fallback=node
         )
         plans: list[ResolvedOperator] = []
+        lhs_operand: astx.AST = node.left
         for index, (operator, operand) in enumerate(
             zip(node.ops, node.comparators)
         ):
@@ -406,7 +441,13 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
                 contextualize_literal(operand, lhs_type)
                 # Only the first comparison is guaranteed to be evaluated.
                 with self.context.constant_diagnostics(index == 0):
-                    self.visit(operand)
+                    if isinstance(lhs_type, astx.ListType) and operator in {
+                        "==",
+                        "!=",
+                    }:
+                        self.analyze_list_comparison_rhs(lhs_operand, operand)
+                    else:
+                        self.visit(operand)
             rhs_type = self._expr_type(operand)
             rhs_valid = isinstance(
                 operand, astx.LiteralNone
@@ -418,27 +459,25 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
                 and rhs_valid
                 and not isinstance(lhs_type, FailedInferenceType)
                 and not isinstance(rhs_type, FailedInferenceType)
-                and self.validate_scalar_comparison(
-                    node,
+            ):
+                plan = normalize_operator(
                     operator,
-                    lhs_type,
-                    rhs_type,
+                    result_type=boolean,
+                    lhs_type=lhs_type,
+                    rhs_type=rhs_type,
+                    flags=normalize_flags(
+                        node, lhs_type=lhs_type, rhs_type=rhs_type
+                    ),
+                )
+                if self.validate_comparison(
+                    node,
+                    plan,
                     source=source_location_from_loc(
                         node.operator_locations[index]
                     ),
-                )
-            ):
-                plans.append(
-                    normalize_operator(
-                        operator,
-                        result_type=boolean,
-                        lhs_type=lhs_type,
-                        rhs_type=rhs_type,
-                        flags=normalize_flags(
-                            node, lhs_type=lhs_type, rhs_type=rhs_type
-                        ),
-                    )
-                )
+                ):
+                    plans.append(plan)
+            lhs_operand = operand
             lhs_type = rhs_type
             lhs_valid = rhs_valid
         if len(plans) == len(node.ops):
@@ -532,8 +571,14 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
             contextualize_literal(node.rhs, expected)
         source_literal = (astx.LiteralInteger, astx.LiteralFloat)
         rhs_visited = False
-        if isinstance(node.lhs, source_literal) and not isinstance(
-            node.rhs, source_literal
+        empty_list = (
+            node.op_code in {"==", "!="}
+            and isinstance(node.lhs, astx.ListExpr)
+            and not node.lhs.elements
+        )
+        if empty_list or (
+            isinstance(node.lhs, source_literal)
+            and not isinstance(node.rhs, source_literal)
         ):
             self.visit(node.rhs)
             rhs_visited = True
@@ -566,7 +611,13 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
                     and node.lhs.value == (node.op_code in {"&&", "and"})
                 )
             ):
-                self.visit(node.rhs)
+                if isinstance(target, astx.ListType) and node.op_code in {
+                    "==",
+                    "!=",
+                }:
+                    self.analyze_list_comparison_rhs(node.lhs, node.rhs)
+                else:
+                    self.visit(node.rhs)
         lhs_type = self._expr_type(node.lhs)
         rhs_type = self._expr_type(node.rhs)
         if isinstance(lhs_type, FailedInferenceType) or isinstance(
@@ -821,13 +872,18 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
             )
 
         result_type = binary_result_type(node.op_code, lhs_type, rhs_type)
+        operation = normalize_operator(
+            node.op_code,
+            result_type=result_type,
+            lhs_type=lhs_type,
+            rhs_type=rhs_type,
+            flags=flags,
+        )
         if is_comparison:
             # Keep the Boolean result for error recovery in enclosing contexts.
             self._set_type(node, result_type)
             self._set_operator(node, None)
-            if not self.validate_scalar_comparison(
-                node, node.op_code, lhs_type, rhs_type
-            ):
+            if not self.validate_comparison(node, operation):
                 return
         elif (
             is_numeric_type(lhs_type)
@@ -843,16 +899,7 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
             return
         self._set_type(node, result_type)
         analyze_constant_operation(node, self.context, result_type)
-        self._set_operator(
-            node,
-            normalize_operator(
-                node.op_code,
-                result_type=result_type,
-                lhs_type=lhs_type,
-                rhs_type=rhs_type,
-                flags=flags,
-            ),
-        )
+        self._set_operator(node, operation)
         if node.op_code == "+" and is_string_type(result_type):
             self._set_resource_ownership(
                 node,

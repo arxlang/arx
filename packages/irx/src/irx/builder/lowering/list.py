@@ -18,6 +18,7 @@ from irx.analysis.resolved_nodes import (
     IterationKind,
     OwnershipKind,
     ResolvedIteration,
+    ResolvedListEquality,
     ResolvedListStore,
     ResourceKind,
     SemanticInfo,
@@ -26,6 +27,7 @@ from irx.analysis.types import is_string_type, sequence_element_type
 from irx.builder.core import VisitorCore, semantic_symbol_key
 from irx.builder.diagnostics import (
     raise_lowering_error,
+    raise_lowering_internal_error,
     require_lowered_value,
     require_semantic_metadata,
 )
@@ -274,6 +276,148 @@ class ListVisitorMixin(VisitorMixinBase):
         temp = self.create_entry_block_alloca(name, llvm_list_type)
         self._llvm.ir_builder.store(value, temp)
         return temp
+
+    @private
+    def list_comparison_value(self, node: astx.AST) -> ir.Value:
+        """
+        title: Evaluate a list operand once and normalize its representation.
+        parameters:
+          node: Analyzed list operand.
+        returns: Lowered list descriptor.
+        """
+        self.visit(node)
+        value = require_lowered_value(
+            safe_pop(self.result_stack), node=node, context="list comparison"
+        )
+        if isinstance(node, astx.LiteralList):
+            view = self._literal_list_pointer_for_runtime(
+                base=node, literal_value=value
+            )
+            return self._llvm.ir_builder.load(view)
+        if value.type != self._llvm_list_type():
+            raise_lowering_internal_error(
+                "list comparison operand has no lowered descriptor", node=node
+            )
+        return value
+
+    @private
+    def emit_list_equality(
+        self,
+        node: astx.AST,
+        plan: ResolvedListEquality,
+        left: ir.Value,
+        right: ir.Value,
+    ) -> ir.Value:
+        """
+        title: Compare two analyzed list values without copying their storage.
+        parameters:
+          node: Comparison syntax for diagnostics.
+          plan: Validated element storage and comparison domain.
+          left: Lowered left list descriptor.
+          right: Lowered right list descriptor.
+        returns: Whether the list values are equal.
+        """
+        element_type = require_semantic_metadata(
+            self._llvm_type_for_ast_type(plan.element_type),
+            node=node,
+            metadata="list element storage",
+            context="list equality",
+        )
+        return self.compare_list_elements(
+            left,
+            right,
+            plan.depth,
+            element_type,
+            string_comparison=plan.string_comparison,
+        )
+
+    @private
+    def compare_list_elements(
+        self,
+        left: ir.Value,
+        right: ir.Value,
+        depth: int,
+        element_type: ir.Type,
+        *,
+        string_comparison: bool,
+    ) -> ir.Value:
+        """
+        title: Compare lengths then walk paired in-bounds elements.
+        parameters:
+          left: Lowered left list descriptor.
+          right: Lowered right list descriptor.
+          depth: Remaining analyzed list nesting.
+          element_type: LLVM storage type of the scalar leaves.
+          string_comparison: Whether scalar equality compares text contents.
+        returns: Whether the paired lists are equal.
+        """
+        builder = self._llvm.ir_builder
+        function = builder.function
+        entry = builder.block
+        loop = function.append_basic_block("list.equal.loop")
+        body = function.append_basic_block("list.equal.body")
+        done = function.append_basic_block("list.equal.done")
+        left_length = builder.extract_value(left, LIST_FIELD_INDICES["length"])
+        right_length = builder.extract_value(
+            right, LIST_FIELD_INDICES["length"]
+        )
+        length_matches = builder.icmp_unsigned("==", left_length, right_length)
+        storage = self._llvm_list_type() if depth > 1 else element_type
+        left_data = builder.bitcast(
+            builder.extract_value(left, LIST_FIELD_INDICES["data"]),
+            storage.as_pointer(),
+        )
+        right_data = builder.bitcast(
+            builder.extract_value(right, LIST_FIELD_INDICES["data"]),
+            storage.as_pointer(),
+        )
+        builder.cbranch(length_matches, loop, done)
+
+        builder.position_at_end(loop)
+        index = builder.phi(self._llvm.INT64_TYPE, name="list.equal.index")
+        index.add_incoming(ir.Constant(self._llvm.INT64_TYPE, 0), entry)
+        at_end = builder.icmp_unsigned("==", index, left_length)
+        builder.cbranch(at_end, done, body)
+
+        builder.position_at_end(body)
+        left_item = builder.load(
+            builder.gep(left_data, [index], inbounds=True)
+        )
+        right_item = builder.load(
+            builder.gep(right_data, [index], inbounds=True)
+        )
+        if depth > 1:
+            matches = self.compare_list_elements(
+                left_item,
+                right_item,
+                depth - 1,
+                element_type,
+                string_comparison=string_comparison,
+            )
+        elif string_comparison:
+            matches = self._handle_string_comparison(
+                left_item, right_item, "=="
+            )
+        else:
+            matches = self._emit_numeric_compare(
+                "==",
+                left_item,
+                right_item,
+                unsigned=False,
+                name="list.item.equal",
+            )
+        next_index = builder.add(index, ir.Constant(self._llvm.INT64_TYPE, 1))
+        compared = builder.block
+        index.add_incoming(next_index, compared)
+        builder.cbranch(matches, loop, done)
+
+        builder.position_at_end(done)
+        result = builder.phi(self._llvm.BOOLEAN_TYPE, name="list.equal")
+        false = ir.Constant(self._llvm.BOOLEAN_TYPE, 0)
+        result.add_incoming(false, entry)
+        result.add_incoming(ir.Constant(self._llvm.BOOLEAN_TYPE, 1), loop)
+        result.add_incoming(false, compared)
+        return result
 
     def _static_integer_literal_value(self, node: astx.AST) -> int | None:
         """

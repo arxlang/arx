@@ -14,6 +14,7 @@ from public import private
 
 from irx.analysis.resolved_nodes import (
     ImplicitConversion,
+    ResolvedListEquality,
     ResolvedOperator,
     SemanticFlags,
 )
@@ -24,9 +25,43 @@ from irx.analysis.types import (
     is_numeric_type,
     is_string_type,
     is_unsigned_type,
+    same_type,
     union_storage_type,
 )
+from irx.builtins.collections.list import (
+    list_element_type,
+    list_supports_owned_element,
+)
 from irx.typecheck import typechecked
+
+
+@private
+@typechecked
+def resolve_list_equality(
+    lhs: astx.ListType, rhs: astx.ListType
+) -> ResolvedListEquality | None:
+    """
+    title: Match list nesting and scalar types independently of list lengths.
+    parameters:
+      lhs: Resolved left list type.
+      rhs: Resolved right list type.
+    returns: Elementwise comparison plan for compatible storage.
+    """
+    left: astx.DataType | None = lhs
+    right: astx.DataType | None = rhs
+    depth = 0
+    while isinstance(left, astx.ListType) and isinstance(right, astx.ListType):
+        left = list_element_type(left)
+        right = list_element_type(right)
+        depth += 1
+    if (
+        left is None
+        or isinstance(left, astx.ListType)
+        or not same_type(left, right)
+        or not list_supports_owned_element(left)
+    ):
+        return None
+    return ResolvedListEquality(depth, left, is_string_type(left))
 
 
 @private
@@ -144,6 +179,13 @@ def normalize_operator(
             and is_boolean_type(result_type)
             and is_none_type(lhs_type)
             and is_none_type(rhs_type)
+            else None
+        ),
+        list_equality=(
+            resolve_list_equality(lhs_type, rhs_type)
+            if op_code in {"==", "!="}
+            and isinstance(lhs_type, astx.ListType)
+            and isinstance(rhs_type, astx.ListType)
             else None
         ),
     )
