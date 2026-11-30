@@ -377,7 +377,7 @@ def get_version() -> str:
     try:
         return importlib_metadata.version(__name__)
     except importlib_metadata.PackageNotFoundError:  # pragma: no cover
-        return "1.31.0"  # semantic-release
+        return "1.32.0"  # semantic-release
 
 
 __all__ = [

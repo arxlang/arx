@@ -1,6 +1,34 @@
 # Release Notes
 ---
 
+# [1.32.0](https://github.com/arxlang/arx/compare/1.31.0...1.32.0) (2026-11-30)
+
+
+### Bug Fixes
+
+* **arx:** reject unsupported list and nullable annotations ([#249](https://github.com/arxlang/arx/issues/249)) ([996d480](https://github.com/arxlang/arx/commit/996d48098157539c6af1270256102fd262850723))
+* **arx:** support multiline call arguments ([#262](https://github.com/arxlang/arx/issues/262)) ([ca6fa5d](https://github.com/arxlang/arx/commit/ca6fa5d158dd79ac09563cdad0aebbc42a1dae7d))
+* **arx:** support multiline list literals ([#251](https://github.com/arxlang/arx/issues/251)) ([97b12ab](https://github.com/arxlang/arx/commit/97b12abf1d22053cf337bf3ecfb8e6dcb5071d69))
+* **arx:** support multiline parenthesized expressions ([#261](https://github.com/arxlang/arx/issues/261)) ([7be8fcd](https://github.com/arxlang/arx/commit/7be8fcd98711a36d4d7ad7805c5dcadead3ea191))
+* **arx:** treat operator as a contextual identifier ([#252](https://github.com/arxlang/arx/issues/252)) ([542c8fa](https://github.com/arxlang/arx/commit/542c8fab0fcaeef7ffaa84046623db1cf72aacb4))
+* **irx:** allow list length reads alongside shared borrows ([#260](https://github.com/arxlang/arx/issues/260)) ([f43d436](https://github.com/arxlang/arx/commit/f43d436d63880f787f14b532c63c6d6ca064fc54))
+* **irx:** avoid LeakSanitizer startup failure on macOS ([#248](https://github.com/arxlang/arx/issues/248)) ([749a70a](https://github.com/arxlang/arx/commit/749a70ad1fb64ea4fe7dda6b5640a9f1ff1873aa))
+* **irx:** reject unsupported RecordBatch column types safely ([#250](https://github.com/arxlang/arx/issues/250)) ([13f90c9](https://github.com/arxlang/arx/commit/13f90c90aaaca0876dea1fd4b3cff2dfaf61bd2c))
+* **irx:** release short-circuit temporaries on the evaluated branch ([#253](https://github.com/arxlang/arx/issues/253)) ([6cd16b1](https://github.com/arxlang/arx/commit/6cd16b138c63c6a167be20c6a6e4f0de679f37ca))
+
+
+### Features
+
+* **arx:** add native set collections ([#265](https://github.com/arxlang/arx/issues/265)) ([9d08b26](https://github.com/arxlang/arx/commit/9d08b26a119f963a7dd9dadabe2b5e172141e669))
+* **arx:** support += on indexed list elements ([#263](https://github.com/arxlang/arx/issues/263)) ([774f1dc](https://github.com/arxlang/arx/commit/774f1dcc30726a9702b052cc7da696e7af378177))
+* **arx:** support += on numeric instance fields ([#256](https://github.com/arxlang/arx/issues/256)) ([805e9ad](https://github.com/arxlang/arx/commit/805e9ad6302d75a5ddee4689528782e576abdf2c))
+* **arx:** support scalar integer bitwise XOR ([#254](https://github.com/arxlang/arx/issues/254)) ([eaec97f](https://github.com/arxlang/arx/commit/eaec97f4a8a131df57caa54d4196bd943d5748ca))
+* **arx:** support typed integer ranges ([#255](https://github.com/arxlang/arx/issues/255)) ([b19f628](https://github.com/arxlang/arx/commit/b19f6280ecf30435ebcdd40880766b9fb29a3d2a))
+* **arx:** support value equality for lists ([#264](https://github.com/arxlang/arx/issues/264)) ([30aa5fc](https://github.com/arxlang/arx/commit/30aa5fc986db51647cadbcaca4cfb3ccfedf3f82))
+* **irx:** support indexed list assignment ([#258](https://github.com/arxlang/arx/issues/258)) ([599d43e](https://github.com/arxlang/arx/commit/599d43ebd38db650f9e08c5e8a9a4e66625300f9))
+* **irx:** support integer bitwise operators ([#259](https://github.com/arxlang/arx/issues/259)) ([d284bb6](https://github.com/arxlang/arx/commit/d284bb64bd57706f6324f81448f59aafb1ac92f8))
+* **irx:** support nested owned lists ([#257](https://github.com/arxlang/arx/issues/257)) ([94e80d8](https://github.com/arxlang/arx/commit/94e80d843972f082ec9e70fad1b7dda08a5ba133))
+
 # [1.31.0](https://github.com/arxlang/arx/compare/1.30.0...1.31.0) (2026-11-29)
 
 
