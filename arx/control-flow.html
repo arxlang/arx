@@ -28,7 +28,7 @@
       <a class="site-brand" href="../index.html">
         <img class="brand-logo" src="../images/arx-logo-terracotta.png" alt="ArxLang">
         <span class="brand-name">ArxLang</span>
-        <span class="version badge rounded-pill">1.31.0</span>
+        <span class="version badge rounded-pill">1.32.0</span>
       </a>
       
       <nav class="site-navbar" aria-label="Primary">
@@ -1289,13 +1289,27 @@ fn range_loop(n: i32) -&gt; i32:
     total = total + i
   return total
 </code></pre>
-<p><code>range(stop)</code> and <code>range(start, stop[, step])</code> produce immutable <code>range</code> values,
-not lists. Named <code>start</code>, <code>stop</code>, and <code>step</code> are supported. Endpoints and
-elements are <code>i32</code>; internal arithmetic and <code>len</code> use <code>i64</code>. Storage is
-constant-size, and each iteration has an independent cursor. Rebinding the input
-does not replace an active cursor's snapshot. Integer indexing is checked;
-negative indices and slicing are unsupported. Zero step raises <code>AssertionError</code>,
-even for an empty interval.</p>
+<p><code>range(stop)</code> and <code>range(start, stop[, step])</code> produce lazy, stop-exclusive
+integer progressions. Named <code>start</code>, <code>stop</code>, and <code>step</code> are supported. All
+signed and unsigned integer widths from 8 through 64 bits are accepted. The step
+has its own type, so a negative step can count down between unsigned bounds.
+Zero step raises <code>AssertionError</code>, even for an empty interval.</p>
+<p>Iteration and indexing yield the element type of <code>range[T]</code>. A bare <code>range</code>
+annotation means <code>range[i32]</code>. Without an explicit type argument, the bounds
+select the smallest lossless common integer type. A literal uses the type of a
+concrete bound when it fits. Otherwise ordinary literals use <code>i32</code> when they
+fit, widening to <code>i64</code> or <code>u64</code> for larger values. For example,
+<code>range(len(values))</code> yields <code>i64</code> indices.</p>
+<p>Use <code>range&lt;T&gt;(...)</code> to choose the element type explicitly, including for bounds
+with no common integer type. The first and last yielded values must fit <code>T</code>, and
+construction raises <code>OverflowError</code> before publishing a range that would yield
+an unrepresentable value. <code>range&lt;u8&gt;(256)</code> yields 0 through 255. An empty
+progression has no element to check.</p>
+<p>Storage is constant-size, and each iteration has an independent cursor.
+Rebinding the input does not replace an active cursor's snapshot. Integer
+indexing checks bounds. Negative indices and slicing are unsupported. <code>len</code>
+returns <code>i64</code> and raises <code>OverflowError</code> when the count exceeds that type.
+Indexing and iteration remain available for such a range.</p>
 <p>Request list storage explicitly with <code>list(values, max_items=N)</code>; exceeding the
 bound raises <code>ValueError</code> without publishing a truncated prefix. There is no
 implicit allocation when passing a range to a list or numeric-sequence consumer.</p>

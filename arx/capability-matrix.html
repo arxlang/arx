@@ -28,7 +28,7 @@
       <a class="site-brand" href="../index.html">
         <img class="brand-logo" src="../images/arx-logo-terracotta.png" alt="ArxLang">
         <span class="brand-name">ArxLang</span>
-        <span class="version badge rounded-pill">1.31.0</span>
+        <span class="version badge rounded-pill">1.32.0</span>
       </a>
       
       <nav class="site-navbar" aria-label="Primary">
@@ -1245,6 +1245,11 @@ caller updates and concise migration notes.</p>
 <td><a href="specification.html#fixed-width-integer-overflow">Numeric safety</a></td>
 <td>Lossless promotion, checked arithmetic/casts, scalar compound assignment, explicit wrapping</td>
 <td>8–64-bit integers; no bigint fallback; typed recoverable dynamic failures</td>
+</tr>
+<tr>
+<td><a href="collections.html#sets">Sets</a></td>
+<td>Typed integer, Boolean, and string sets with membership, iteration, algebra, predicates, and mutation</td>
+<td>Owned locals and results, with shared and exclusive call borrows</td>
 </tr>
 <tr>
 <td><a href="control-flow.html">Control flow</a></td>

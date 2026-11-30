@@ -28,7 +28,7 @@
       <a class="site-brand" href="../index.html">
         <img class="brand-logo" src="../images/arx-logo-terracotta.png" alt="ArxLang">
         <span class="brand-name">ArxLang</span>
-        <span class="version badge rounded-pill">1.31.0</span>
+        <span class="version badge rounded-pill">1.32.0</span>
       </a>
       
       <nav class="site-navbar" aria-label="Primary">
@@ -1262,7 +1262,12 @@ amount: i32 = 5
 start -= amount
 start %= 100  # start is now 2
 </code></pre>
-<p>Targets must be identifiers, not fields or subscripts. Boolean, string,
+<p>Targets can be mutable identifiers. <code>+=</code> also accepts writable numeric instance
+fields and list elements, such as <code>counter.value += 1</code> and <code>values[index] += 1</code>.
+Arx evaluates the receiver and any indices once and keeps the destination
+address valid through the store. List indices are checked from outermost to
+innermost before the RHS runs. The RHS may read the list, while writes that
+could invalidate the destination address are rejected. Boolean, string,
 collection, and nullable operands are unsupported. Compound assignment is a
 statement, not an expression for arguments, conditions, or returns. It is also
 allowed in a <a href="control-flow.html#for-loop-count-style">count-loop update</a>, where it
@@ -1311,6 +1316,24 @@ integer-to-float conversions may not discard integer precision.</p>
 must have the same integer type, or an explicit lossless specialization such as
 <code>wrapping_add&lt;i64&gt;(narrow, 1)</code>. Boolean and floating operands are rejected.
 These forms do not change surrounding expressions' checked behavior.</p>
+<h3 id="integer-bitwise-operators">Integer bitwise operators</h3>
+<p>The bitwise operators work on fixed-width integer scalars. For <code>&amp;</code> (AND), <code>|</code>
+(OR), and <code>^</code> (XOR), both operands convert to their lossless common type, which
+is also the result type. For example, <code>i8 ^ u8</code> computes in <code>i16</code>,
+sign-extending the signed operand and zero-extending the unsigned operand. Unary
+<code>~</code> flips each bit and preserves the operand's type.</p>
+<p>Both shifts keep the type of the left operand. Left shift <code>&lt;&lt;</code> fills with zero
+and discards bits shifted past the width. Right shift <code>&gt;&gt;</code> fills with the sign
+bit for signed values and zero for unsigned values. A count can have any
+supported integer scalar type and must be in <code>[0, width)</code>, where <code>width</code> is the
+left operand's bit width. A statically invalid count is a compile-time error. An
+invalid count at runtime raises <code>OverflowError</code> with code
+<code>ARX-RUNTIME-ARITHMETIC-001</code>.</p>
+<p>Unary <code>~</code> binds with other prefix operators. Binary operators associate left and
+bind from strongest to weakest as follows: addition, shifts, <code>&amp;</code>, <code>^</code>, <code>|</code>,
+comparisons. For example, <code>a + b &lt;&lt; n &amp; mask == value</code> means
+<code>(((a + b) &lt;&lt; n) &amp; mask) == value</code>. Infix <code>&amp;</code> is bitwise AND, while prefix <code>&amp;</code>
+introduces a borrow. A <code>|</code> between types forms a type union.</p>
 <h3 id="integer-division-and-remainder-failures">Integer division and remainder failures</h3>
 <p>Signed integer <code>/</code> truncates toward zero. Scalar <code>%</code> is the remainder from that
 quotient, so <code>-5 / 100 == 0</code> and <code>-5 % 100 == -5</code>, unlike Python's floor-modulo
@@ -1418,6 +1441,8 @@ periods. The pre-2.0 policy must not silently continue afterward.</p>
             <li class="toc-h3"><a href="#compound-assignment">Compound assignment</a></li>
             
             <li class="toc-h3"><a href="#fixed-width-integer-overflow">Fixed-width integer overflow</a></li>
+            
+            <li class="toc-h3"><a href="#integer-bitwise-operators">Integer bitwise operators</a></li>
             
             <li class="toc-h3"><a href="#integer-division-and-remainder-failures">Integer division and remainder failures</a></li>
             

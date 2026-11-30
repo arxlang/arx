@@ -28,7 +28,7 @@
       <a class="site-brand" href="../../../index.html">
         <img class="brand-logo" src="../../../images/arx-logo-terracotta.png" alt="ArxLang">
         <span class="brand-name">ArxLang</span>
-        <span class="version badge rounded-pill">1.31.0</span>
+        <span class="version badge rounded-pill">1.32.0</span>
       </a>
       
       <nav class="site-navbar" aria-label="Primary">
@@ -1225,8 +1225,9 @@
         <h1 id="parse-_array-_expr"><span class="api-kind api-kind--method">method</span> parse_array_expr</h1>
 <pre class="highlight"><code><span class="n">parse_array_expr</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">astx</span><span class="o">.</span><span class="n">ListExpr</span>
 </code></pre>
-<p>Source: packages/arx/src/arx/parser/expressions.py:491</p>
+<p>Source: packages/arx/src/arx/parser/expressions.py:571</p>
 <p>Parse ordered lists without selecting storage or types.</p>
+<p>Ignore continuation indentation within the brackets.</p>
 <h3 id="returns">Returns</h3>
 <p>Parsed ordered lists without selecting storage or types.; <strong>Type:</strong> astx.ListExpr</p>
 

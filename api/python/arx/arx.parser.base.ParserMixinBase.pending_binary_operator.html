@@ -9,7 +9,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
-    <title>_skip_inline_indents · ArxLang</title>
+    <title>pending_binary_operator · ArxLang</title>
     <script src="../../../theme.js"></script>
     <script src="../../../search.js" defer></script>
     
@@ -28,7 +28,7 @@
       <a class="site-brand" href="../../../index.html">
         <img class="brand-logo" src="../../../images/arx-logo-terracotta.png" alt="ArxLang">
         <span class="brand-name">ArxLang</span>
-        <span class="version badge rounded-pill">1.31.0</span>
+        <span class="version badge rounded-pill">1.32.0</span>
       </a>
       
       <nav class="site-navbar" aria-label="Primary">
@@ -845,12 +845,12 @@
         
           
           
-          <details class="api-module" name="doukimd-api-sidebar-5">
+          <details class="api-module" name="doukimd-api-sidebar-5" open>
             <summary><span class="nav-label">parser.base</span></summary>
             <ul class="api-members">
               <li class="api-overview"><a href="arx.parser.base.html" aria-label="parser.base module overview">Module overview</a></li>
               
-              <li><a href="arx.parser.base.ParserMixinBase.html"><span class="nav-label">ParserMixinBase</span><span class="api-kind api-kind--class">class</span></a></li>
+              <li><a href="arx.parser.base.ParserMixinBase.html" aria-current="location"><span class="nav-label">ParserMixinBase</span><span class="api-kind api-kind--class">class</span></a></li>
               
             </ul>
           </details>
@@ -905,14 +905,14 @@
         
           
           
-          <details class="api-module" name="doukimd-api-sidebar-5" open>
+          <details class="api-module" name="doukimd-api-sidebar-5">
             <summary><span class="nav-label">parser.expressions</span></summary>
             <ul class="api-members">
               <li class="api-overview"><a href="arx.parser.expressions.html" aria-label="parser.expressions module overview">Module overview</a></li>
               
               <li><a href="arx.parser.expressions.COMPOUND_OPERATORS.html"><span class="nav-label">COMPOUND_OPERATORS</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
               
-              <li><a href="arx.parser.expressions.ExpressionParserMixin.html" aria-current="location"><span class="nav-label">ExpressionParserMixin</span><span class="api-kind api-kind--class">class</span></a></li>
+              <li><a href="arx.parser.expressions.ExpressionParserMixin.html"><span class="nav-label">ExpressionParserMixin</span><span class="api-kind api-kind--class">class</span></a></li>
               
               <li><a href="arx.parser.expressions.NOT_PRECEDENCE.html"><span class="nav-label">NOT_PRECEDENCE</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
               
@@ -1217,18 +1217,18 @@
         <div class="page-heading">
           <p class="eyebrow">API reference</p>
           
-          <p class="symbol-path">python:arx:arx.parser.expressions.ExpressionParserMixin._skip_inline_indents</p>
+          <p class="symbol-path">python:arx:arx.parser.base.ParserMixinBase.pending_binary_operator</p>
           
         </div>
         
         
-        <h1 id="_skip-_inline-_indents"><span class="api-kind api-kind--method">method</span> _skip_inline_indents</h1>
-<pre class="highlight"><code><span class="n">_skip_inline_indents</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span>
+        <h1 id="pending-_binary-_operator"><span class="api-kind api-kind--method">method</span> pending_binary_operator</h1>
+<pre class="highlight"><code><span class="n">pending_binary_operator</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">str</span>
 </code></pre>
-<p>Source: packages/arx/src/arx/parser/expressions.py:896</p>
-<p>Skip indentation markers inside grouped expressions.</p>
+<p>Source: packages/arx/src/arx/parser/base.py:403</p>
+<p>Return an infix operator, including contextual membership.</p>
 <h3 id="returns">Returns</h3>
-<p><strong>Type:</strong> None</p>
+<p>Operator spelling or an empty string.; <strong>Type:</strong> str</p>
 
       </main>
       

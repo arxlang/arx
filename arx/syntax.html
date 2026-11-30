@@ -28,7 +28,7 @@
       <a class="site-brand" href="../index.html">
         <img class="brand-logo" src="../images/arx-logo-terracotta.png" alt="ArxLang">
         <span class="brand-name">ArxLang</span>
-        <span class="version badge rounded-pill">1.31.0</span>
+        <span class="version badge rounded-pill">1.32.0</span>
       </a>
       
       <nav class="site-navbar" aria-label="Primary">
@@ -1236,6 +1236,9 @@ support is summarized in the <a href="capability-matrix.html">capability matrix<
 <li>newlines delimit logical lines</li>
 <li>blank lines do not create indentation transitions</li>
 </ul>
+<p>Parenthesized expressions and call arguments can span multiple lines.
+Indentation inside the parentheses is continuation whitespace. Block indentation
+applies again after the closing parenthesis.</p>
 <p>Files must be valid UTF-8 and no larger than 4 MiB of UTF-8 bytes. Token start
 locations use one-based lines and Unicode code-point columns. The lexer also
 limits delimiter nesting to 256, numeric tokens to 4,096 characters, and non-EOF
@@ -1267,9 +1270,9 @@ alphanumeric characters or <code>_</code>.</p>
 <p>The exact Unicode categories currently follow the Python runtime. Matching is
 case-sensitive.</p>
 <h2 id="reserved-forms">Reserved forms</h2>
-<p>Lexical reservation does not promise parsing or lowering. In particular, <code>then</code>
-and operator declarations remain unavailable even though their spellings are
-recognized.</p>
+<p>Lexical reservation does not promise parsing or lowering. For example, <code>then</code> is
+reserved. The contextual spelling <code>operator</code> can be used as an ordinary
+identifier.</p>
 <h2 id="numeric-literals">Numeric literals</h2>
 <p>Supported forms:</p>
 <ul>

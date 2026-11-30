@@ -28,7 +28,7 @@
       <a class="site-brand" href="../index.html">
         <img class="brand-logo" src="../images/arx-logo-terracotta.png" alt="ArxLang">
         <span class="brand-name">ArxLang</span>
-        <span class="version badge rounded-pill">1.31.0</span>
+        <span class="version badge rounded-pill">1.32.0</span>
       </a>
       
       <nav class="site-navbar" aria-label="Primary">
@@ -1279,9 +1279,10 @@ pending return cannot be read or reassigned through that binding in <code>finall
 The finalizer can return a fresh owner.</p>
 <p>Use <code>copy(values)</code> from <code>stdlib.memory</code> for an independent list of the same
 type. It reads an owned list or a borrowed list parameter and copies numeric and
-Boolean values inline. Each string in the copy owns its own bytes. The source
-remains usable and assignment replaces its destination only after the copy
-succeeds. Bind an empty literal to a typed list before copying it.</p>
+Boolean values inline. Each string in the copy owns its own bytes, and child
+lists are copied recursively. The source remains usable and assignment replaces
+its destination only after the copy succeeds. Bind an empty literal to a typed
+list before copying it.</p>
 <pre class="highlight"><code>import (copy) from stdlib.memory
 
 values: list[i32] = [10, 20]
@@ -1305,13 +1306,15 @@ fn edit() -&gt; i64:
 parameter has a fixed target and cannot be returned as an owned list. The
 parameter and source must have exactly the same element type. A named borrowed
 parameter can be borrowed again for a nested call with compatible access.
-Multiple read-only loans to one list can coexist in a call. Other operands in
-the same call must use independent storage when they access lists. Exclusive
-call borrows require writable storage outside active iteration. Borrow sources
-are named locals or borrowed parameters. Functions with borrow parameters
-require explicit operands and cannot have default arguments or return
-generators. Instance methods, static methods, and constructors accept the same
-borrow spellings. The borrow mode participates in method overload selection and
+Multiple read-only loans to one list can coexist in a call. With a read-only
+loan, another argument can read the same named list's length, as in
+<code>measure(&amp;values, len(values) - 1)</code>. Other overlapping list accesses remain
+restricted, including length reads alongside an exclusive loan. Exclusive call
+borrows require writable storage outside active iteration. Borrow sources are
+named locals or borrowed parameters. Functions with borrow parameters require
+explicit operands and cannot have default arguments or return generators.
+Instance methods, static methods, and constructors accept the same borrow
+spellings. The borrow mode participates in method overload selection and
 inherited dispatch.</p>
 <p>Local aliases can borrow a numeric or Boolean element of an owned local list or
 a borrowed list parameter. The index is evaluated and bounds-checked once when
@@ -1340,7 +1343,8 @@ fn edit() -&gt; i32:
 lasts until the call returns or raises. Arx evaluates its index once and checks
 its bounds before evaluating later arguments. Other operands, including the
 receiver and nested calls, may use disjoint places or compatible direct
-read-only loans. A borrowed scalar parameter can be forwarded with compatible
+read-only loans. A shared loan also permits reading a named list's length as
+described above. A borrowed scalar parameter can be forwarded with compatible
 access. The parameter's target stays fixed throughout the call.</p>
 <p>While a <code>for ... in</code> loop borrows a list, replacing that owner binding anywhere
 in the body is a compile-time ownership error (<code>IRX-S013</code>), including nested
@@ -1354,7 +1358,38 @@ still moves it to the caller.</p>
 an explicit fixed-shape tensor target selects tensor storage. An explicit list
 target types fresh literal elements first. Otherwise all elements must have a
 common lossless domain, independent of order. Empty lists need a target, for
-example <code>values: list[i64] = []</code>. Nested owned lists remain unsupported.</p>
+example <code>values: list[i64] = []</code>. List literals can span multiple lines. Inside
+their brackets, line breaks and continuation indentation are treated as
+whitespace.</p>
+<p>Lists can nest to any depth and can include empty or ragged rows. Each index
+selects an element, and the next index uses the rules for that element's type.
+For example, <code>labels[i][j]</code> selects a character from a <code>list[str]</code>. Inserting a
+child list copies it recursively. Indexing and iteration yield independent child
+values. Chained reads can use a child's storage directly when the next index
+expression cannot mutate its owner.</p>
+<p>Lists with matching element types support <code>==</code> and <code>!=</code>. Equality checks lengths
+first, then compares corresponding elements in order and recursively compares
+child lists. String elements compare by contents. Floating-point elements follow
+scalar equality rules, including equal signed zeros and unequal NaNs. A
+comparison evaluates its operands once and protects the left list's storage
+while the right operand is evaluated.</p>
+<pre class="highlight"><code>rows: list[list[i64]] = [[10, 20], []]
+rows.append([30])
+assert rows[2][0] == 30
+row: list[i64] = rows[0]
+row.append(40)
+assert len(rows[0]) == 2
+</code></pre>
+<p>Use an assignment statement with one or more indices to update a mutable list
+binding or an exclusive list parameter. Arx evaluates the right-hand side once,
+then evaluates and checks the indices from outermost to innermost. Deeper index
+expressions can read the target list. Mutating that list within a deeper index
+expression is a compile-time error. Replacing a string or child list copies the
+incoming value before releasing the old element.</p>
+<pre class="highlight"><code>layers: list[list[list[i64]]] = [[[10, 20], []]]
+layers[0][0][1] = 25
+layers[0][1] = [30]
+</code></pre>
 <p>Direct indexing of an integer literal list such as <code>[-1, 0, 1][index]</code> can use
 static data and still checks bounds. For other lists and for fixed-shape tensors
 reused in a hot loop, construct the collection before the loop to avoid repeated
@@ -1363,10 +1398,63 @@ allocations.</p>
 insertion copies the bytes, and indexing or iterating a string list produces
 independent strings that survive list replacement. Failed construction drops
 initialized elements without replacing an existing destination. See the
-<a href="../irx/runtime-ownership.html#enforced-scalar-dynamic-list-contract">enforced list contract</a>.
+<a href="../irx/runtime-ownership.html#enforced-dynamic-list-contract">enforced list contract</a>.
 Ranges are allocation-free values; see
 <a href="control-flow.html#for-loop-for-in-style">range workflows</a>. Rank-one numeric
 tensors and typed Series also support <code>len</code>.</p>
+<h2 id="sets">Sets</h2>
+<p>A <code>set[T]</code> stores unique, non-nullable keys of one type. Keys may be fixed-width
+integers, Booleans, or strings. A set expression evaluates its elements once in
+source order and stores each distinct key once. <code>set()</code> and <code>{}</code> need a key type
+from the declaration, return type, or explicit <code>set&lt;T&gt;()</code> specialization.
+<code>set(items)</code> copies keys from a list or another set. <code>len(values)</code> counts
+distinct keys, <code>in</code> and <code>not in</code> test membership, and <code>for key in values</code> visits
+each key once in unspecified order.</p>
+<pre class="highlight"><code>visited: set[i64] = {1, 2, 2}
+frontier: set[i64] = set([2, 3])
+assert 2 in visited
+assert visited &amp; frontier == {2}
+visited |= frontier
+assert visited.issuperset({1, 3})
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Methods and operators</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>New sets</td>
+<td><code>copy()</code>, <code>union(other)</code> or <code>a | b</code>, <code>intersection(other)</code> or <code>a &amp; b</code>, <code>difference(other)</code> or <code>a - b</code>, <code>symmetric_difference(other)</code> or <code>a ^ b</code></td>
+</tr>
+<tr>
+<td>Relations</td>
+<td><code>==</code>, <code>!=</code>, <code>issubset(other)</code> or <code>&lt;=</code>, <code>issuperset(other)</code> or <code>&gt;=</code>, strict subset <code>&lt;</code>, strict superset <code>&gt;</code>, and <code>isdisjoint(other)</code></td>
+</tr>
+<tr>
+<td>In-place algebra</td>
+<td><code>update(other)</code>, <code>intersection_update(other)</code>, <code>difference_update(other)</code>, <code>symmetric_difference_update(other)</code>, and <code>|=</code>, <code>&amp;=</code>, <code>-=</code>, <code>^=</code></td>
+</tr>
+<tr>
+<td>Key updates</td>
+<td><code>add(key)</code>, <code>remove(key)</code>, <code>discard(key)</code>, <code>pop()</code>, and <code>clear()</code></td>
+</tr>
+<tr>
+<td>Queries</td>
+<td><code>contains(key)</code>, <code>is_empty()</code>, and <code>len(values)</code></td>
+</tr>
+</tbody>
+</table>
+<p>Binary set operations take one set with the same key type. Adding a duplicate or
+discarding a missing key is harmless. <code>remove</code> raises <code>KeyError</code> for a missing
+key, and <code>pop</code> removes an unspecified key or raises <code>KeyError</code> on an empty set.
+Non-mutating operations return independent owners.</p>
+<p>Set locals and return values follow list-style move semantics. Use <code>&amp;set[T]</code>
+parameters for shared access, <code>&amp;&amp;set[T]</code> for mutation, and <code>copy()</code> for
+independent storage. Mutation requires a writable owner outside active
+iteration. Nested and field storage for sets is currently unsupported.</p>
 <h2 id="read-only-numeric-consumers">Read-only numeric consumers</h2>
 <p><code>sequence[T]</code> is a <strong>parameter-only borrow</strong>, not a new owning container. Like
 Python's <code>collections.abc.Sequence</code>, it offers ordered iteration, integer
@@ -1497,9 +1585,10 @@ RecordBatch IPC, and current interoperability details.</p>
 <p>Use <code>nullable[T]</code> or <code>T | none</code> to annotate a nullable scalar. Both forms store
 a fixed-width numeric or Boolean scalar plus a validity bit. The two spellings
 work in variable, field, parameter, return, and type alias annotations.
-<code>none | T</code> and <code>T | none | none</code> are equivalent. A nullable column is spelled
-<code>series[T | none]</code>. Indexing a nullable column returns <code>nullable[T]</code>; indexing a
-non-nullable column returns <code>T</code>. Indices are zero-based; negative or
+<code>none | T</code> and <code>T | none | none</code> are equivalent. Use a single spelling for each
+payload, such as <code>nullable[i64]</code> or <code>i64 | none</code>. Use <code>series[T | none]</code> for a
+nullable column. Indexing a nullable column returns <code>nullable[T]</code>, and indexing
+a non-nullable column returns <code>T</code>. Indices are zero-based. Negative or
 out-of-range indices fail at runtime.</p>
 <pre class="highlight"><code>```
 title: Nullable column expressions
@@ -1599,6 +1688,8 @@ variables remain unsupported.</p>
           <ul>
             
             <li class="toc-h2"><a href="#lists">Lists</a></li>
+            
+            <li class="toc-h2"><a href="#sets">Sets</a></li>
             
             <li class="toc-h2"><a href="#read-only-numeric-consumers">Read-only numeric consumers</a></li>
             

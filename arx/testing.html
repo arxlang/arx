@@ -28,7 +28,7 @@
       <a class="site-brand" href="../index.html">
         <img class="brand-logo" src="../images/arx-logo-terracotta.png" alt="ArxLang">
         <span class="brand-name">ArxLang</span>
-        <span class="version badge rounded-pill">1.31.0</span>
+        <span class="version badge rounded-pill">1.32.0</span>
       </a>
       
       <nav class="site-navbar" aria-label="Primary">
@@ -1284,11 +1284,13 @@ the nullable Series native header and compiled kernel calls.</p>
 <p>A separate Linux job runs <code>makim irx.test-sanitizers</code>: registered Arrow and
 Parquet runtime artifacts are compiled with AddressSanitizer and UBSan. Its
 standalone harness exercises ownership/release, nullable scalar and Series
-outputs, invalid indices, overflow, and durable atomic Parquet round trips. Leak
-detection is enabled in CI. Third-party Arrow libraries are not rebuilt with
-instrumentation. Restricted local environments may run
-<code>python scripts/test_native_sanitizers.py --no-leaks</code>; that is <strong>not</strong> evidence
-of a passing leak check.</p>
+outputs, invalid indices, overflow, and durable atomic Parquet round trips. The
+harness uses the installed third-party Arrow libraries as provided.</p>
+<p>Run <code>python scripts/test_native_sanitizers.py</code> for local ASan and UBSan checks.
+Leak detection is enabled in Linux CI and defaults to off on macOS for
+compatibility with Apple Clang. Use <code>--leaks</code> on macOS if your sanitizer runtime
+supports it. Use <code>--no-leaks</code> in restricted local environments to run ASan and
+UBSan without a leak check. The runner reports when leak detection is disabled.</p>
 <p>Live cloud-provider compatibility requires provisioned services and credentials
 and is not covered by these jobs. Local URI and unsupported transaction/error
 paths remain in the regular suites. No finite test suite proves every possible

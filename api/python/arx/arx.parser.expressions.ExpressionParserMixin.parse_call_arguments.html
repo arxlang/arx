@@ -28,7 +28,7 @@
       <a class="site-brand" href="../../../index.html">
         <img class="brand-logo" src="../../../images/arx-logo-terracotta.png" alt="ArxLang">
         <span class="brand-name">ArxLang</span>
-        <span class="version badge rounded-pill">1.31.0</span>
+        <span class="version badge rounded-pill">1.32.0</span>
       </a>
       
       <nav class="site-navbar" aria-label="Primary">
@@ -1225,14 +1225,14 @@
         <h1 id="parse-_call-_arguments"><span class="api-kind api-kind--method">method</span> parse_call_arguments</h1>
 <pre class="highlight"><code><span class="n">parse_call_arguments</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">allow_trailing</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="n">astx</span><span class="o">.</span><span class="n">DataType</span><span class="p">],</span> <span class="nb">list</span><span class="p">[</span><span class="n">astx</span><span class="o">.</span><span class="n">KeywordArgument</span><span class="p">]]</span>
 </code></pre>
-<p>Source: packages/arx/src/arx/parser/expressions.py:167</p>
-<p>Preserve source-ordered operands after an opening parenthesis.</p>
+<p>Source: packages/arx/src/arx/parser/expressions.py:202</p>
+<p>Parse source-ordered operands up to the closing parenthesis.</p>
 <h3 id="parameters">Parameters</h3>
 <ul>
-<li><strong>allow_trailing</strong> — Whether to use allow trailing.; <strong>Type:</strong> bool</li>
+<li><strong>allow_trailing</strong> — Whether to permit a trailing positional comma.; <strong>Type:</strong> bool</li>
 </ul>
 <h3 id="returns">Returns</h3>
-<p>Result of this operation: preserve source-ordered operands after an opening parenthesis.; <strong>Type:</strong> tuple[list[astx.DataType], list[astx.KeywordArgument]]</p>
+<p>Positional and keyword operands in source order.; <strong>Type:</strong> tuple[list[astx.DataType], list[astx.KeywordArgument]]</p>
 
       </main>
       
