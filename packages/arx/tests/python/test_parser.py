@@ -29,6 +29,66 @@ def _parse_module(code: str, module_name: str = "main") -> astx.Module:
     return tree
 
 
+def test_multiline_expression_group_ignores_continuation_indent() -> None:
+    """
+    title: Keep nested expression groups and surrounding blocks distinct.
+    """
+    module = _parse_module(
+        "fn choose() -> i32:\n"
+        "  value: i32 = (\n"
+        "    (1\n"
+        "       + 2)\n"
+        "    * 3\n"
+        " )\n"
+        "  if (\n"
+        "    value == 9 or # continue the condition\n\n"
+        "false\n"
+        "  ):\n"
+        "    return value\n"
+        "  return 0\n"
+        "fn sibling() -> i32:\n  return 1\n"
+    )
+    function, sibling = module.nodes
+    assert isinstance(function, astx.FunctionDef)
+    assert isinstance(sibling, astx.FunctionDef)
+    declaration, branch, returned = function.body.nodes
+    assert isinstance(declaration, astx.VariableDeclaration)
+    assert isinstance(declaration.value, astx.BinaryOp)
+    assert declaration.value.op_code == "*"
+    assert isinstance(declaration.value.lhs, astx.BinaryOp)
+    assert declaration.value.lhs.op_code == "+"
+    assert isinstance(branch, astx.IfStmt)
+    assert isinstance(branch.condition, astx.BinaryOp)
+    assert branch.condition.op_code == "or"
+    assert isinstance(returned, astx.FunctionReturn)
+
+
+@pytest.mark.parametrize(
+    "rest,column", [("    2\n  )\n", 5), ("  return 0\n", 3)]
+)
+def test_invalid_multiline_expression_group_restores_layout(
+    rest: str, column: int
+) -> None:
+    """
+    title: Point to an unexpected token and restore layout on failure.
+    parameters:
+      rest: Source following the first expression in the group.
+      column: Column of the unexpected token.
+    """
+    ArxIO.string_to_buffer(
+        f"fn compute() -> i32:\n  value: i32 = (\n    1\n{rest}"
+    )
+    tokens = Lexer().lex()
+    with pytest.raises(
+        ParserException, match=r"Expected operator '\)'"
+    ) as error:
+        Parser().parse(tokens)
+    location = error.value.location
+    assert location is not None
+    assert (location.line, location.col) == (4, column)
+    assert not tokens.ignore_indentation
+
+
 @pytest.mark.parametrize("trailing_comma", ["", ","])
 def test_multiline_list_ignores_continuation_indent(
     trailing_comma: str,
