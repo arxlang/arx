@@ -103,11 +103,14 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
           and store conversions. This internal value-producing operation
           does not imply expression-context support in a frontend. Reject
           other modeled opcodes and non-scalar domains before lowering.
-          Addition also accepts mutable class instance fields.
+          Addition also accepts writable instance fields and list elements.
         parameters:
           node: Syntax node to process.
         """
-        self._semantic(node).resolved_aug_assignment = None
+        info = self._semantic(node)
+        info.resolved_assignment = None
+        info.resolved_aug_assignment = None
+        info.resolved_list_store = None
         if node.op_code not in {"+=", "-=", "*=", "/=", "%="}:
             self.context.diagnostics.add(
                 f"unsupported compound assignment '{node.op_code}'",
@@ -115,36 +118,58 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
                 code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
             )
             return
-        self.visit(node.target)
-        target_type = self._expr_type(node.target)
-        if isinstance(target_type, FailedInferenceType):
-            self.visit(node.value)
-            self._set_type(node, target_type)
-            return
-        if isinstance(node.target, astx.FieldAccess) and (
-            node.op_code != "+="
-            or self._semantic(node.target).resolved_class_field_access is None
-        ):
-            self.context.diagnostics.add(
-                "compound field assignment requires += on a class "
-                "instance field",
+        target_type: astx.DataType | None
+        if isinstance(node.target, (astx.ListIndex, astx.SubscriptExpr)):
+            if node.op_code != "+=" or not resolve_list_store(
+                cast(SemanticAnalyzerCore, self), node
+            ):
+                self.context.diagnostics.add(
+                    "indexed compound assignment requires += on a list "
+                    "element",
+                    node=node,
+                    code=DiagnosticCodes.SEMANTIC_INVALID_ASSIGNMENT_TARGET,
+                )
+                return
+            if (
+                info.resolved_list_store is None
+                or info.resolved_assignment is None
+            ):
+                return
+            symbol = info.resolved_assignment.target
+            target_name = "list element"
+            target_type = info.resolved_list_store.element_type
+        else:
+            self.visit(node.target)
+            target_type = self._expr_type(node.target)
+            if isinstance(target_type, FailedInferenceType):
+                self.visit(node.value)
+                self._set_type(node, target_type)
+                return
+            if isinstance(node.target, astx.FieldAccess) and (
+                node.op_code != "+="
+                or self._semantic(node.target).resolved_class_field_access
+                is None
+            ):
+                self.context.diagnostics.add(
+                    "compound field assignment requires += on a class "
+                    "instance field",
+                    node=node,
+                    code=DiagnosticCodes.SEMANTIC_INVALID_ASSIGNMENT_TARGET,
+                )
+                return
+            resolved = self._resolve_mutation_target(
+                node.target,
                 node=node,
-                code=DiagnosticCodes.SEMANTIC_INVALID_ASSIGNMENT_TARGET,
+                action="assign to",
+                invalid_message=(
+                    "compound assignment requires a mutable variable or field"
+                ),
             )
-            return
-        resolved = self._resolve_mutation_target(
-            node.target,
-            node=node,
-            action="assign to",
-            invalid_message=(
-                "compound assignment requires a mutable variable or field"
-            ),
-        )
-        if resolved is None:
-            return
-        symbol, target_name, target_type = resolved
-        contextualize_literal(node.value, target_type)
-        self.visit(node.value)
+            if resolved is None:
+                return
+            symbol, target_name, target_type = resolved
+            contextualize_literal(node.value, target_type)
+            self.visit(node.value)
         if not self._require_value_expression(
             node.value, context="Compound assignment"
         ):
@@ -173,9 +198,9 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
             value_type=result_type,
             node=node,
         )
-        if not symbol.is_mutable or not is_assignable(
-            target_type, result_type
-        ):
+        if (
+            info.resolved_list_store is None and not symbol.is_mutable
+        ) or not is_assignable(target_type, result_type):
             return
         flags = normalize_flags(
             node, lhs_type=target_type, rhs_type=value_type
@@ -189,9 +214,10 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
         )
         self._set_flags(node, flags)
         self._set_operator(node, operation)
-        self._set_assignment(node, symbol)
+        if info.resolved_list_store is None:
+            self._set_assignment(node, symbol)
         self._set_type(node, target_type)
-        self._semantic(node).resolved_aug_assignment = ResolvedAugAssignment(
+        info.resolved_aug_assignment = ResolvedAugAssignment(
             symbol, operation, ImplicitConversion(result_type, target_type)
         )
 

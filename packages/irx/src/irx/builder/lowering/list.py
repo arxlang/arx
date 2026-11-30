@@ -442,6 +442,30 @@ class ListVisitorMixin(VisitorMixinBase):
         return owned, rollback
 
     @private
+    def list_store_address(
+        self, plan: ResolvedListStore, element_type: ir.Type
+    ) -> ir.Value:
+        """
+        title: Follow a resolved index path to the writable element.
+        parameters:
+          plan: Analyzed writable storage path.
+          element_type: Lowered type of the projected element.
+        returns: Checked element address.
+        """
+        list_ptr = self._lvalue_address(plan.root)
+        for index in plan.indices[:-1]:
+            list_ptr = self.list_element_address(
+                index,
+                list_ptr,
+                self.list_index_value(index),
+                self._llvm_list_type(),
+            )
+        leaf = plan.indices[-1]
+        return self.list_element_address(
+            leaf, list_ptr, self.list_index_value(leaf), element_type
+        )
+
+    @private
     def lower_list_store(
         self, node: astx.BinaryOp, plan: ResolvedListStore
     ) -> None:
@@ -453,18 +477,7 @@ class ListVisitorMixin(VisitorMixinBase):
         """
         depth = len(self.cleanup_stack)
         value, rollback = self.prepare_list_store_value(node, plan)
-        list_ptr = self._lvalue_address(plan.root)
-        for index in plan.indices[:-1]:
-            list_ptr = self.list_element_address(
-                index,
-                list_ptr,
-                self.list_index_value(index),
-                self._llvm_list_type(),
-            )
-        leaf = plan.indices[-1]
-        address = self.list_element_address(
-            leaf, list_ptr, self.list_index_value(leaf), value.type
-        )
+        address = self.list_store_address(plan, value.type)
         if len(self.cleanup_stack) > depth:
             self._emit_temporary_cleanups(depth)
 

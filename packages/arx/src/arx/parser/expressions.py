@@ -342,12 +342,13 @@ class ExpressionParserMixin(ParserMixinBase):
         return expr
 
     def parse_expression(
-        self, *, allow_field_compound: bool = False
+        self, *, allow_projected_compound: bool = False
     ) -> astx.AST:
         """
         title: Parse an expression.
         parameters:
-          allow_field_compound: Whether to allow field addition in a statement.
+          allow_projected_compound: Allow field or index addition
+            in a statement.
         returns: Parsed an expression.
         """
         lhs = self.parse_unary()
@@ -358,16 +359,20 @@ class ExpressionParserMixin(ParserMixinBase):
         ):
             operator = self.tokens.cur_tok
             if (
-                allow_field_compound
+                allow_projected_compound
                 and operator.value == "+="
-                and isinstance(expression, astx.FieldAccess)
+                and isinstance(
+                    expression, (astx.FieldAccess, astx.SubscriptExpr)
+                )
             ):
-                member = self.tokens.tokens[self.tokens.position - 2]
-                if (
-                    member.kind == TokenKind.identifier
-                    and member.location.line == operator.location.line
+                end = self.tokens.tokens[self.tokens.position - 2]
+                if end.location.line == operator.location.line and (
+                    end.kind == TokenKind.identifier
+                    if isinstance(expression, astx.FieldAccess)
+                    else end == Token(TokenKind.operator, "]")
                 ):
-                    expression.loc = member.location
+                    if isinstance(expression, astx.FieldAccess):
+                        expression.loc = end.location
                     self.tokens.get_next_token()
                     return astx.AugAssign(
                         expression,
@@ -403,7 +408,7 @@ class ExpressionParserMixin(ParserMixinBase):
             or following.kind != TokenKind.operator
             or following.location.line != target.location.line
         ):
-            return self.parse_expression(allow_field_compound=True)
+            return self.parse_expression(allow_projected_compound=True)
 
         access = None
         prefix = self._peek_token(1)
@@ -414,7 +419,7 @@ class ExpressionParserMixin(ParserMixinBase):
         ):
             access = BORROW_OPERATORS.get(cast(str, prefix.value))
         if access is None and following.value not in COMPOUND_OPERATORS:
-            return self.parse_expression(allow_field_compound=True)
+            return self.parse_expression(allow_projected_compound=True)
 
         self.tokens.get_next_token()
         self.tokens.get_next_token()
