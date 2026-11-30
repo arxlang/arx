@@ -469,6 +469,27 @@ def _literal_list_dynamic_index_module(index: astx.Expr) -> astx.Module:
     )
 
 
+def test_binary_equality_of_static_lists() -> None:
+    """
+    title: Compare typed ASTx literal lists through the binary operator API.
+    """
+    left = astx.LiteralList([astx.LiteralInt32(1), astx.LiteralInt32(2)])
+    equal = astx.LiteralList([astx.LiteralInt32(1), astx.LiteralInt32(2)])
+    shorter = astx.LiteralList([astx.LiteralInt32(1)])
+    matches = astx.BinaryOp(
+        "and",
+        astx.BinaryOp("==", left, equal),
+        astx.BinaryOp("!=", left, shorter),
+    )
+    success = astx.Block()
+    success.append(astx.FunctionReturn(astx.LiteralInt32(0)))
+    module = _module_with_main(
+        astx.IfStmt(matches, success),
+        astx.FunctionReturn(astx.LiteralInt32(1)),
+    )
+    assert_jit_int_main_result(Builder(), module, 0)
+
+
 def test_dynamic_list_appends_variable_values() -> None:
     """
     title: Dynamic list creation should accept appended variable values.

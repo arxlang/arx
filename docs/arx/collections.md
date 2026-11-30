@@ -139,6 +139,13 @@ child list copies it recursively. Indexing and iteration yield independent child
 values. Chained reads can use a child's storage directly when the next index
 expression cannot mutate its owner.
 
+Lists with matching element types support `==` and `!=`. Equality checks lengths
+first, then compares corresponding elements in order and recursively compares
+child lists. String elements compare by contents. Floating-point elements follow
+scalar equality rules, including equal signed zeros and unequal NaNs. A
+comparison evaluates its operands once and protects the left list's storage
+while the right operand is evaluated.
+
 ```arx
 rows: list[list[i64]] = [[10, 20], []]
 rows.append([30])

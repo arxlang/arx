@@ -1394,6 +1394,23 @@ class SemanticFlags:
 @public
 @typechecked
 @dataclass(frozen=True)
+class ResolvedListEquality:
+    """
+    title: Resolve the storage path and scalar comparison for list equality.
+    attributes:
+      depth: Number of list levels before reaching scalar elements.
+      element_type: Exact storage type of the scalar elements.
+      string_comparison: Whether the elements compare text contents.
+    """
+
+    depth: int
+    element_type: astx.DataType
+    string_comparison: bool
+
+
+@public
+@typechecked
+@dataclass(frozen=True)
 class ResolvedOperator:
     """
     title: Normalized operator meaning.
@@ -1411,6 +1428,7 @@ class ResolvedOperator:
       rhs_conversion: Right operand conversion.
       string_comparison: Whether equality compares text contents.
       constant_result: Known Boolean result for equality of null literals.
+      list_equality: Elementwise equality plan for two lists.
     """
 
     op_code: str
@@ -1424,6 +1442,7 @@ class ResolvedOperator:
     rhs_conversion: ImplicitConversion | None = None
     string_comparison: bool = False
     constant_result: bool | None = None
+    list_equality: ResolvedListEquality | None = None
 
 
 @public

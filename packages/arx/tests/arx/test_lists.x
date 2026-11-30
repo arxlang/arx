@@ -258,6 +258,44 @@ fn test_indexed_list_add_assignment() -> none:
   floats[0] += floats[0]
   assert floats[0] == 2.5
 
+fn traced_list(log: Trace, marker: i32, item: i32) -> list[i32]:
+  ```
+  title: Build a one-item list and record its evaluation
+  ```
+  log.value = log.value * 10 + marker
+  return [item]
+
+fn test_list_equality() -> none:
+  ```
+  title: Compare values, preserve scalar rules, and evaluate operands once
+  ```
+  left: list[i32] = [1, 2]
+  right: list[i32] = [1, 2]
+  assert left == right and not (left != right)
+  assert left != [2, 1]
+  assert left != [1]
+  empty: list[i32] = []
+  assert empty == [] and [] == empty
+  assert left != empty
+
+  rows: list[list[list[str]]] = [[["hello"]], []]
+  assert rows == [[["he" + "llo"]], []]
+  assert rows != [[["world"]], []]
+  flags: list[bool] = [true, false]
+  assert flags == [true, false] and flags != [false, false]
+  floats: list[f64] = [0.0, 1.25]
+  assert floats == [-0.0, 1.25]
+  invalid: f64 = 1.0
+  invalid %= 0.0
+  nan_values: list[f64] = [invalid]
+  assert nan_values != nan_values and not (nan_values == nan_values)
+
+  log: Trace = Trace()
+  assert traced_list(log, 1, 4) == traced_list(log, 2, 4) != traced_list(log, 3, 5)
+  assert log.value == 123
+  assert not (traced_list(log, 4, 4) == traced_list(log, 5, 5) == traced_list(log, 6, 5))
+  assert log.value == 12345
+
 fn test_indexed_list_store_failures() -> none:
   ```
   title: Keep the destination on failed evaluation or bounds checks

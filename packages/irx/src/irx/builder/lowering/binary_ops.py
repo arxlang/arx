@@ -973,6 +973,22 @@ class BinaryOpVisitorMixin(ClassVisitorMixin):
         )
 
     @private
+    def lower_comparison_operand(
+        self, node: astx.AST, plan: ResolvedOperator
+    ) -> ir.Value | None:
+        """
+        title: Evaluate a comparison operand in its analyzed representation.
+        parameters:
+          node: Operand to evaluate.
+          plan: Resolved comparison consuming the operand.
+        returns: Lowered comparison operand when it has a runtime value.
+        """
+        if plan.list_equality is not None:
+            return cast(ListVisitorMixin, self).list_comparison_value(node)
+        self.visit(node)
+        return safe_pop(self.result_stack)
+
+    @private
     def emit_chain_comparison(
         self,
         node: astx.AST,
@@ -997,6 +1013,13 @@ class BinaryOpVisitorMixin(ClassVisitorMixin):
             raise_lowering_internal_error(
                 "comparison operand has no lowered value", node=node
             )
+        if comparison.list_equality is not None:
+            equal = cast(ListVisitorMixin, self).emit_list_equality(
+                node, comparison.list_equality, left, right
+            )
+            if comparison.op_code == "!=":
+                return self._llvm.ir_builder.not_(equal, name="list.not.equal")
+            return equal
         if comparison.string_comparison:
             return self._handle_string_comparison(
                 left, right, comparison.op_code
@@ -1053,13 +1076,11 @@ class BinaryOpVisitorMixin(ClassVisitorMixin):
         incoming: list[tuple[ir.Value, ir.Block]] = []
         false = ir.Constant(self._llvm.BOOLEAN_TYPE, 0)
         depth = len(self.cleanup_stack)
-        self.visit(node.left)
-        left = safe_pop(self.result_stack)
+        left = self.lower_comparison_operand(node.left, plans[0])
 
         for index, (plan, operand) in enumerate(zip(plans, node.comparators)):
             rhs_depth = len(self.cleanup_stack)
-            self.visit(operand)
-            right = safe_pop(self.result_stack)
+            right = self.lower_comparison_operand(operand, plan)
             if builder.block.is_terminated:
                 raise_lowering_internal_error(
                     "comparison operand terminated its expression block",
@@ -1218,6 +1239,13 @@ class BinaryOpVisitorMixin(ClassVisitorMixin):
                 ir.Constant(
                     self._llvm.BOOLEAN_TYPE, int(operation.constant_result)
                 )
+            )
+            return
+        if operation.list_equality is not None:
+            left = self.lower_comparison_operand(node.lhs, operation)
+            right = self.lower_comparison_operand(node.rhs, operation)
+            self.result_stack.append(
+                self.emit_chain_comparison(node, operation, left, right)
             )
             return
         llvm_lhs, llvm_rhs, unsigned = self._load_binary_operands(node)
