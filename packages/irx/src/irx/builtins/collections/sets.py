@@ -12,6 +12,7 @@ from irx.typecheck import typechecked
 
 
 @private
+@typechecked
 class SetCode(IntEnum):
     """
     title: Set algebra and predicates shared with irx_set_runtime.h.

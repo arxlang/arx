@@ -184,13 +184,13 @@ tensors and typed Series also support `len`.
 
 ## Sets
 
-A `set[T]` stores unique, non-nullable keys of one type. Keys may be
-fixed-width integers, Booleans, or strings. A set expression evaluates its
-elements once in source order and stores each distinct key once. `set()` and
-`{}` need a key type from the declaration, return type, or explicit
-`set<T>()` specialization. `set(items)` copies keys from a list or another
-set. `len(values)` counts distinct keys, `in` and `not in` test membership,
-and `for key in values` visits each key once in unspecified order.
+A `set[T]` stores unique, non-nullable keys of one type. Keys may be fixed-width
+integers, Booleans, or strings. A set expression evaluates its elements once in
+source order and stores each distinct key once. `set()` and `{}` need a key type
+from the declaration, return type, or explicit `set<T>()` specialization.
+`set(items)` copies keys from a list or another set. `len(values)` counts
+distinct keys, `in` and `not in` test membership, and `for key in values` visits
+each key once in unspecified order.
 
 ```arx
 visited: set[i64] = {1, 2, 2}
@@ -201,23 +201,23 @@ visited |= frontier
 assert visited.issuperset({1, 3})
 ```
 
-| Operation | Methods and operators |
-| --- | --- |
-| New sets | `copy()`, `union(other)` or `a \| b`, `intersection(other)` or `a & b`, `difference(other)` or `a - b`, `symmetric_difference(other)` or `a ^ b` |
-| Relations | `==`, `!=`, `issubset(other)` or `<=`, `issuperset(other)` or `>=`, strict subset `<`, strict superset `>`, and `isdisjoint(other)` |
-| In-place algebra | `update(other)`, `intersection_update(other)`, `difference_update(other)`, `symmetric_difference_update(other)`, and `\|=`, `&=`, `-=`, `^=` |
-| Key updates | `add(key)`, `remove(key)`, `discard(key)`, `pop()`, and `clear()` |
-| Queries | `contains(key)`, `is_empty()`, and `len(values)` |
+| Operation        | Methods and operators                                                                                                                            |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| New sets         | `copy()`, `union(other)` or `a \| b`, `intersection(other)` or `a & b`, `difference(other)` or `a - b`, `symmetric_difference(other)` or `a ^ b` |
+| Relations        | `==`, `!=`, `issubset(other)` or `<=`, `issuperset(other)` or `>=`, strict subset `<`, strict superset `>`, and `isdisjoint(other)`              |
+| In-place algebra | `update(other)`, `intersection_update(other)`, `difference_update(other)`, `symmetric_difference_update(other)`, and `\|=`, `&=`, `-=`, `^=`     |
+| Key updates      | `add(key)`, `remove(key)`, `discard(key)`, `pop()`, and `clear()`                                                                                |
+| Queries          | `contains(key)`, `is_empty()`, and `len(values)`                                                                                                 |
 
-Binary set operations take one set with the same key type. Adding a duplicate
-or discarding a missing key is harmless. `remove` raises `KeyError` for a
-missing key, and `pop` removes an unspecified key or raises `KeyError` on an
-empty set. Non-mutating operations return independent owners.
+Binary set operations take one set with the same key type. Adding a duplicate or
+discarding a missing key is harmless. `remove` raises `KeyError` for a missing
+key, and `pop` removes an unspecified key or raises `KeyError` on an empty set.
+Non-mutating operations return independent owners.
 
-Set locals and return values follow list-style move semantics. Use
-`&set[T]` parameters for shared access, `&&set[T]` for mutation, and
-`copy()` for independent storage. Mutation requires a writable owner outside
-active iteration. Nested and field storage for sets is currently unsupported.
+Set locals and return values follow list-style move semantics. Use `&set[T]`
+parameters for shared access, `&&set[T]` for mutation, and `copy()` for
+independent storage. Mutation requires a writable owner outside active
+iteration. Nested and field storage for sets is currently unsupported.
 
 ## Read-only numeric consumers
 

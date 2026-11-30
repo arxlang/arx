@@ -324,9 +324,9 @@ set, or dict.
 The executable MVP supports `ForInLoopStmt` and `ListComprehension` over list
 iterables, including literal lists and dynamic IRx lists. List iteration follows
 index order and evaluates the iterable once when that loop or comprehension
-clause is entered. Runtime sets use the existing dense, indexed loop adapter
-and expose unspecified iteration order. Dictionary and legacy constant-set
-AST iterables remain semantically modeled.
+clause is entered. Runtime sets use the existing dense, indexed loop adapter and
+expose unspecified iteration order. Dictionary and legacy constant-set AST
+iterables remain semantically modeled.
 
 ## Generator Semantics
 

@@ -1410,6 +1410,7 @@ class ResolvedListEquality:
 
 
 @public
+@typechecked
 class SetAction(str, Enum):
     """
     title: Runtime set actions selected by semantic analysis.
