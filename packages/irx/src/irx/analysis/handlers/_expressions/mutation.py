@@ -287,7 +287,9 @@ class ExpressionMutationVisitorMixin(ClassMemberFormattingVisitorMixin):
           target_type: Destination type for the conversion.
           is_local: Whether is local.
         """
-        if not isinstance(target_type, (astx.ListType, astx.Bytes)):
+        if not isinstance(
+            target_type, (astx.ListType, astx.Bytes, astx.RuntimeSetType)
+        ):
             return
         if not is_local:
             self.context.diagnostics.add(

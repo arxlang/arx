@@ -83,7 +83,9 @@ class DeclarationStructVisitorMixin(SemanticVisitorMixinBase):
                     node=attr,
                     code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,
                 )
-            if isinstance(attr.type_, (astx.ListType, astx.Bytes)):
+            if isinstance(
+                attr.type_, (astx.ListType, astx.Bytes, astx.RuntimeSetType)
+            ):
                 self.context.diagnostics.add(
                     f"struct field '{struct.name}.{attr.name}' cannot own "
                     "dynamic list storage because struct destruction is not "

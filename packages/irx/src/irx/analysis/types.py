@@ -119,6 +119,18 @@ def sequence_element_type(type_: astx.Bytes) -> astx.DataType:
 
 @dispatch
 @typechecked
+def sequence_element_type(type_: astx.RuntimeSetType) -> astx.DataType | None:
+    """
+    title: Resolve the dense key storage of a runtime set.
+    parameters:
+      type_: Set type analyzed for iteration.
+    returns: The type of each key.
+    """
+    return cast(astx.DataType, type_.element_type)
+
+
+@dispatch
+@typechecked
 def sequence_element_type(type_: astx.ListType) -> astx.DataType | None:
     """
     title: Resolve a homogeneous list element without widening it.
@@ -505,7 +517,7 @@ def clone_type(type_: astx.DataType) -> astx.DataType:
         )
     if isinstance(type_, astx.SetType):
         return with_alias(
-            astx.SetType(clone_type(cast(astx.DataType, type_.element_type)))
+            type(type_)(clone_type(cast(astx.DataType, type_.element_type)))
         )
     if isinstance(type_, astx.DictType):
         return with_alias(
@@ -808,7 +820,7 @@ def same_type(lhs: astx.DataType | None, rhs: astx.DataType | None) -> bool:
             )
         )
     if isinstance(lhs, astx.SetType) and isinstance(rhs, astx.SetType):
-        return same_type(
+        return type(lhs) is type(rhs) and same_type(
             cast(astx.DataType, lhs.element_type),
             cast(astx.DataType, rhs.element_type),
         )
@@ -1251,6 +1263,10 @@ def is_assignable(
                 value.element_types,
             )
         )
+    if isinstance(target, astx.RuntimeSetType) or isinstance(
+        value, astx.RuntimeSetType
+    ):
+        return same_type(target, value)
     if isinstance(target, astx.SetType) and isinstance(value, astx.SetType):
         return is_assignable(
             cast(astx.DataType, target.element_type),
@@ -1366,18 +1382,28 @@ def contains_file_type(type_: astx.DataType | None) -> bool:
 
 @public
 @typechecked
-def contains_bytes(type_: astx.DataType | None) -> bool:
+def contains_bytes(
+    type_: astx.DataType | None,
+    *,
+    include_sets: bool = False,
+) -> bool:
     """
-    title: Detect unsupported nested byte-buffer storage.
+    title: Detect nested runtime collections with direct ownership.
     parameters:
       type_: Type expression to process.
+      include_sets: Also detect runtime set storage.
     returns: 'Result of this operation: detect unsupported nested byte-buffer
       storage.'
     """
-    if isinstance(type_, astx.Bytes):
+    if isinstance(type_, astx.Bytes) or (
+        include_sets and isinstance(type_, astx.RuntimeSetType)
+    ):
         return True
     if isinstance(type_, astx.DataFrameType) and type_.columns is not None:
-        return any(contains_bytes(column.type_) for column in type_.columns)
+        return any(
+            contains_bytes(column.type_, include_sets=include_sets)
+            for column in type_.columns
+        )
     for attribute in (
         "element_types",
         "members",
@@ -1389,11 +1415,14 @@ def contains_bytes(type_: astx.DataType | None) -> bool:
         "bound",
     ):
         value: object = getattr(type_, attribute, None)
-        if isinstance(value, astx.DataType) and contains_bytes(value):
+        if isinstance(value, astx.DataType) and contains_bytes(
+            value, include_sets=include_sets
+        ):
             return True
         if isinstance(value, (list, tuple)):
             if any(
-                isinstance(item, astx.DataType) and contains_bytes(item)
+                isinstance(item, astx.DataType)
+                and contains_bytes(item, include_sets=include_sets)
                 for item in value
             ):
                 return True

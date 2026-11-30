@@ -124,6 +124,7 @@ from astx.collections import (
     ListExpr,
     ListIndex,
     ListLength,
+    SetExpr,
 )
 from astx.comprehensions import (
     Comprehension,
@@ -343,6 +344,7 @@ from astx.types import (
     Number,
     OrOp,
     RangeType,
+    RuntimeSetType,
     SequenceType,
     SetType,
     SignedInteger,
@@ -580,6 +582,7 @@ __all__ = [
     "Program",
     "RangeType",
     "RightShiftBinOp",
+    "RuntimeSetType",
     "ScopeKind",
     "SequenceType",
     "SeriesReduction",
@@ -587,6 +590,7 @@ __all__ = [
     "SeriesRetain",
     "SeriesType",
     "SetComprehension",
+    "SetExpr",
     "SetType",
     "SignedInteger",
     "SourceLocation",

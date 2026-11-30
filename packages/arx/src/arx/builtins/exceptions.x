@@ -82,3 +82,9 @@ class IndexError(LookupError):
   title: IndexError
   summary: Nominal LookupError subtype with an inherited message constructor.
   ```
+
+class KeyError(LookupError):
+  ```
+  title: KeyError
+  summary: A requested key is absent from a collection.
+  ```

@@ -87,7 +87,12 @@ class DeclarationBlockVisitorMixin(SemanticVisitorMixinBase):
                 or is_sequence_element(symbol.type_)
                 or isinstance(
                     symbol.type_,
-                    (astx.ListType, astx.Bytes, astx.GeneratorType),
+                    (
+                        astx.ListType,
+                        astx.Bytes,
+                        astx.RuntimeSetType,
+                        astx.GeneratorType,
+                    ),
                 )
                 or is_string_type(symbol.type_)
             )
@@ -147,7 +152,9 @@ class DeclarationBlockVisitorMixin(SemanticVisitorMixinBase):
                 ),
             )
             return
-        if not isinstance(symbol.type_, (astx.ListType, astx.Bytes)):
+        if not isinstance(
+            symbol.type_, (astx.ListType, astx.Bytes, astx.RuntimeSetType)
+        ):
             return
         function = self.context.current_function
         if function is None:

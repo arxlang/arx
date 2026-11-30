@@ -48,6 +48,7 @@ from irx.builtins.collections.list import (
     LIST_STATUS_MESSAGE_SYMBOL,
     list_element_type,
 )
+from irx.builtins.collections.sets import set_element_type
 from irx.diagnostics import DiagnosticCodes
 from irx.typecheck import typechecked
 
@@ -207,7 +208,7 @@ class ListVisitorMixin(VisitorMixinBase):
           length: Number of elements in the storage.
         returns: A list value with length and capacity matching the storage.
         """
-        element_type = list_element_type(type_)
+        element_type = list_element_type(type_) or set_element_type(type_)
         element_kind = LIST_ELEMENT_TRIVIAL
         if isinstance(element_type, astx.ListType):
             element_kind = LIST_ELEMENT_LIST
@@ -1605,6 +1606,17 @@ class ListVisitorMixin(VisitorMixinBase):
             node=node,
             code=DiagnosticCodes.LOWERING_TYPE_MISMATCH,
         )
+
+    @VisitorCore.visit.dispatch
+    def visit(self, node: astx.SetExpr) -> None:
+        """
+        title: Lower runtime set construction from ordered key expressions.
+        parameters:
+          node: Analyzed set expression.
+        """
+        from irx.builder.lowering.sets import lower_set_operation  # noqa: PLC0415
+
+        lower_set_operation(cast(VisitorCore, self), node)
 
     @VisitorCore.visit.dispatch
     def visit(self, node: astx.ListCreate) -> None:

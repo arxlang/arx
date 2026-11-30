@@ -11,6 +11,8 @@ from public import private
 
 from irx.analysis.handlers.base import SemanticAnalyzerCore
 from irx.analysis.ownership import resource_ownership
+from irx.analysis.sets import resolve_set_method
+from irx.builtins.collections.sets import set_element_type
 from irx.diagnostics import DiagnosticCodes
 from irx.typecheck import typechecked
 
@@ -83,6 +85,10 @@ def resolve_collection_access(
     """
     analyzer._semantic(node).normalized_collection = None
     receiver_type = analyzer._expr_type(node.receiver)
+    analyzer._semantic(node).resolved_set_operation = None
+    if (key := set_element_type(receiver_type)) is not None:
+        resolve_set_method(analyzer, node, key)
+        return True
     if (
         isinstance(receiver_type, astx.ListType)
         and node.method_name == "append"

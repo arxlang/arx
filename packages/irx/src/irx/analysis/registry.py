@@ -435,7 +435,10 @@ class SemanticRegistry:
             for argument in prototype.args.nodes:
                 if argument.borrow_access is not None and (
                     not (
-                        isinstance(argument.type_, astx.ListType)
+                        isinstance(
+                            argument.type_,
+                            (astx.ListType, astx.RuntimeSetType),
+                        )
                         or is_numeric_type(argument.type_)
                         or is_boolean_type(argument.type_)
                     )

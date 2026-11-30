@@ -42,6 +42,7 @@ BUILTIN_RUNTIME_FEATURES = frozenset(
         "list",
         "parquet",
         "record_batch",
+        "set",
         "tensor",
         "text",
     }

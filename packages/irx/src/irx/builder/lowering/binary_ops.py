@@ -60,6 +60,7 @@ from irx.builder.diagnostics import (
 from irx.builder.lowering.classes import ClassVisitorMixin
 from irx.builder.lowering.list import ListVisitorMixin
 from irx.builder.lowering.nullable import NullableVisitorMixin
+from irx.builder.lowering.sets import emit_set_comparison, lower_set_operation
 from irx.builder.numeric import integer_operation, resolved_integer_operation
 from irx.builder.runtime import safe_pop
 from irx.builder.types import is_fp_type, is_int_type
@@ -116,6 +117,8 @@ class BinaryOpVisitorMixin(ClassVisitorMixin):
         parameters:
           node: Syntax node to process.
         """
+        if lower_set_operation(cast(VisitorCore, self), node):
+            return
         semantic = require_semantic_metadata(
             cast(SemanticInfo | None, getattr(node, "semantic", None)),
             node=node,
@@ -665,6 +668,8 @@ class BinaryOpVisitorMixin(ClassVisitorMixin):
         """
         if cast(NullableVisitorMixin, self).lower_column_operation(node):
             return
+        if lower_set_operation(cast(VisitorCore, self), node):
+            return
         specialized = self._resolved_binary_variant(node)
         if specialized is node:
             raise Exception(f"Binary op {node.op_code} not implemented yet.")
@@ -1012,6 +1017,10 @@ class BinaryOpVisitorMixin(ClassVisitorMixin):
         if left is None or right is None:
             raise_lowering_internal_error(
                 "comparison operand has no lowered value", node=node
+            )
+        if comparison.set_comparison is not None:
+            return emit_set_comparison(
+                cast(VisitorCore, self), comparison.set_comparison, left, right
             )
         if comparison.list_equality is not None:
             equal = cast(ListVisitorMixin, self).emit_list_equality(

@@ -1538,7 +1538,7 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
             if pointee_type is None:
                 return None
             return pointee_type.as_pointer()
-        if isinstance(type_, (astx.ListType, astx.Bytes)):
+        if isinstance(type_, (astx.ListType, astx.Bytes, astx.RuntimeSetType)):
             return ir.LiteralStructType(
                 [
                     self._llvm.INT8_TYPE.as_pointer(),

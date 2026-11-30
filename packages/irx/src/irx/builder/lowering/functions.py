@@ -52,6 +52,7 @@ from irx.builder.lowering.collection_access import lower_collection_access
 from irx.builder.lowering.materialization import lower_materialization
 from irx.builder.lowering.ranges import lower_range_call
 from irx.builder.lowering.sequences import adapt_sequence
+from irx.builder.lowering.sets import lower_set_operation
 from irx.builder.lowering.text import lower_text_operation
 from irx.builder.runtime import safe_pop
 from irx.builder.runtime.record_batch_api import is_checked_native_facade
@@ -717,6 +718,8 @@ class FunctionVisitorMixin(ClassVisitorMixin):
         parameters:
           node: Syntax node to process.
         """
+        if lower_set_operation(cast(VisitorCore, self), node):
+            return
         if lower_text_operation(cast(VisitorCore, self), node):
             return
         info = getattr(node, "semantic", None)
@@ -802,6 +805,8 @@ class FunctionVisitorMixin(ClassVisitorMixin):
         parameters:
           node: Syntax node to process.
         """
+        if lower_set_operation(cast(VisitorCore, self), node):
+            return
         if lower_collection_access(cast(VisitorCore, self), node):
             return
         if lower_text_operation(cast(VisitorCore, self), node):

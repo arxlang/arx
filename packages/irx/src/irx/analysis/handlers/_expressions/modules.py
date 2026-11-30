@@ -67,6 +67,7 @@ from irx.analysis.resolved_nodes import (
     SemanticModule,
 )
 from irx.analysis.sequences import resolve_materialization
+from irx.analysis.sets import resolve_set_constructor
 from irx.analysis.text import resolve_text_call
 from irx.analysis.types import class_resource_kind, is_string_type
 from irx.analysis.validation import validate_call
@@ -219,7 +220,9 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
                 node,
                 ResourceOwnership(ResourceKind.GENERATOR, OwnershipKind.OWNED),
             )
-        elif isinstance(result_type, (astx.ListType, astx.Bytes)):
+        elif isinstance(
+            result_type, (astx.ListType, astx.Bytes, astx.RuntimeSetType)
+        ):
             self._set_resource_ownership(
                 node,
                 list_resource_ownership(OwnershipKind.OWNED),
@@ -668,7 +671,9 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
                         transfer_kind=OwnershipTransferKind.BORROW,
                     ),
                 )
-            elif isinstance(symbol.type_, (astx.ListType, astx.Bytes)):
+            elif isinstance(
+                symbol.type_, (astx.ListType, astx.Bytes, astx.RuntimeSetType)
+            ):
                 declaration_ownership = symbol_resource_ownership(symbol)
                 self._set_resource_ownership(
                     node,
@@ -735,6 +740,7 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
         info.resolved_file_open = None
         info.resolved_class_construction = None
         info.collection_length = None
+        info.resolved_set_operation = None
         if info.materialization is not None:
             info.resource_ownership = None
         info.materialization = None
@@ -755,7 +761,7 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
             resolve_iteration_builtin(cast(SemanticAnalyzerCore, self), node)
             return
         if (
-            node.fn in {"list", "bytes"}
+            node.fn in {"list", "bytes", "set"}
             and self.bindings.resolve(node.fn) is None
         ):
             info.resolved_call = None
@@ -768,7 +774,10 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
                     code=DiagnosticCodes.SEMANTIC_UNRESOLVED_NAME,
                 )
                 return
-            resolve_materialization(cast(SemanticAnalyzerCore, self), node)
+            if node.fn == "set":
+                resolve_set_constructor(cast(SemanticAnalyzerCore, self), node)
+            else:
+                resolve_materialization(cast(SemanticAnalyzerCore, self), node)
             return
         if info.resolved_text_operation is not None:
             info.resource_ownership = None

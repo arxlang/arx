@@ -511,7 +511,7 @@ def resolve_list_call_borrow(
     if (
         not isinstance(source, astx.Identifier)
         or symbol is None
-        or not isinstance(symbol.type_, astx.ListType)
+        or not isinstance(symbol.type_, (astx.ListType, astx.RuntimeSetType))
         or not any(
             scope.symbols.get(source.name) is symbol
             for scope in context.scopes.function_scopes
@@ -584,7 +584,9 @@ def analyze_call_borrow_operand(
         if isinstance(source, astx.Identifier)
         else None
     )
-    if symbol is not None and isinstance(symbol.type_, astx.ListType):
+    if symbol is not None and isinstance(
+        symbol.type_, (astx.ListType, astx.RuntimeSetType)
+    ):
         analyzer.visit(source)
         root = resolve_list_call_borrow(analyzer.context, operand)
         place = (

@@ -108,7 +108,9 @@ def contextualize_literal(
                 target = astx.ListType([target])
             literal_semantic(base).literal_context = target
         return
-    if isinstance(value, astx.ListExpr):
+    if isinstance(value, (astx.ListExpr, astx.SetExpr)) or (
+        isinstance(value, astx.FunctionCall) and value.fn == "set"
+    ):
         literal_semantic(value).literal_context = target
         return
     if isinstance(target, astx.NullableType):

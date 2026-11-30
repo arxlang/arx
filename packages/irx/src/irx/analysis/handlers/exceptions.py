@@ -350,7 +350,7 @@ class ExceptionVisitorMixin(SemanticVisitorMixinBase):
                             continue
                         if child.value is None or not isinstance(
                             self._expr_type(child.value),
-                            (astx.ListType, astx.Bytes),
+                            (astx.ListType, astx.Bytes, astx.RuntimeSetType),
                         ):
                             continue
                         ownership = self._semantic(child).resource_ownership

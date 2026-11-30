@@ -308,8 +308,9 @@ instead of re-resolving the collection operation from raw AST shape.
 Literal lists, tuples, sets, and dictionaries support common length, emptiness,
 and containment queries. Dynamic IRx lists also support length, emptiness,
 contains, index, and count by reusing the existing list runtime and emitting
-small search loops where needed. Dynamic set and dictionary method lowering
-remains intentionally deferred until those runtime representations exist.
+small search loops where needed. Runtime sets use a registered native hash
+index, shared owned collection cleanup, and typed operation plans. Dynamic
+dictionary methods remain deferred.
 
 ## Iterable Semantics
 
@@ -323,10 +324,9 @@ set, or dict.
 The executable MVP supports `ForInLoopStmt` and `ListComprehension` over list
 iterables, including literal lists and dynamic IRx lists. List iteration follows
 index order and evaluates the iterable once when that loop or comprehension
-clause is entered. Dict and set literals are recognized semantically as
-iterables as well: dict iteration yields keys, while set iteration order remains
-unspecified. Their dynamic lowering is intentionally guarded until IRx has
-runtime-backed dynamic dict and set construction APIs.
+clause is entered. Runtime sets use the existing dense, indexed loop adapter
+and expose unspecified iteration order. Dictionary and legacy constant-set
+AST iterables remain semantically modeled.
 
 ## Generator Semantics
 
