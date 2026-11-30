@@ -395,6 +395,12 @@ fn combined_length(left: &list[i32], right: &list[i32]) -> i64:
   ```
   return len(left) + len(right)
 
+fn length_difference(values: &list[i32], length: i64) -> i64:
+  ```
+  title: Compare the shared view's length with a scalar call argument
+  ```
+  return len(values) - length
+
 fn test_call_scoped_list_borrows() -> none:
   ```
   title: Commit growth through a borrow and release the loan on return or raise
@@ -403,6 +409,8 @@ fn test_call_scoped_list_borrows() -> none:
   grow(fail=false, values=&&values)
   assert values[24] == 23
   assert combined_length(&values, &values) == 50
+  assert length_difference(&values, len(values) - 1) == 1
+  assert length_difference(length=len(values), values=&values) == 0
 
   try:
     grow(&&values, true)
