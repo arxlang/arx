@@ -224,7 +224,8 @@ def test_range_diagnostic_source_location(
     diagnostic = error.value.diagnostics[0]
     assert diagnostic.code == DiagnosticCodes.SEMANTIC_TYPE_MISMATCH
     assert diagnostic.message == (
-        "argument 1 of call to 'range' expects Int32 but got Float32"
+        "argument 1 of call to 'range' requires a fixed-width integer, "
+        "got Float32"
     )
     assert (diagnostic.line, diagnostic.column) == (
         5,
