@@ -62,7 +62,19 @@ fn test_tcp_timeout_and_close() -> none:
           assert false, "zero-byte reads fail"
         except ValueError as error:
           assert error.message == "socket read size must be positive"
+        client.set_read_deadline(25)
+        try:
+          client.read_bytes(1)
+          assert false, "the shared read deadline expires"
+        except OSError as error:
+          assert error.message == "socket read timed out"
         peer.send_all(bytes([42]))
+        try:
+          client.read_bytes(1)
+          assert false, "the same deadline applies to the next read"
+        except OSError as error:
+          assert error.message == "socket read timed out"
+        client.set_read_deadline(0)
         payload: bytes = client.read_bytes(9223372036854775807)
         alias: TcpStream = client
         alias.close()

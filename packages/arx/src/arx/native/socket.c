@@ -50,6 +50,7 @@ enum socket_status {
 typedef struct arx_socket {
   socket_fd fd;
   int32_t timeout_ms;
+  int64_t read_deadline_ms;
   bool active;
   bool write_shutdown;
 } arx_socket;
@@ -88,6 +89,7 @@ int32_t arx_socket_close(arx_socket* state) {
   socket_fd fd = state->fd;
   state->fd = BAD_SOCKET;
   state->active = false;
+  state->read_deadline_ms = 0;
   /* Do not retry close on EINTR. The number may already have been reused. */
   int result = fd == BAD_SOCKET ? 0 : close_fd(fd);
 #ifdef _WIN32
@@ -341,6 +343,16 @@ int32_t arx_socket_accept(arx_socket* listener, arx_socket* stream) {
   return status;
 }
 
+int32_t arx_socket_set_read_deadline(arx_socket* state, int32_t timeout_ms) {
+  int32_t status = arx_socket_require_open(state);
+  if (status != SOCKET_OK) return status;
+  if (timeout_ms < 0) return SOCKET_INVALID;
+  const int64_t deadline = timeout_ms == 0 ? 0 : deadline_after(timeout_ms);
+  if (deadline < 0) return SOCKET_OS_ERROR;
+  state->read_deadline_ms = deadline;
+  return SOCKET_OK;
+}
+
 static const char* read_error(int32_t status) {
   switch (status) {
     case SOCKET_CLOSED: return "socket is closed";
@@ -365,7 +377,9 @@ int32_t arx_socket_read(arx_socket* state, int64_t max_size,
     return status;
   }
   const int capacity = (int)max_size;
-  const int64_t deadline = deadline_after(state->timeout_ms);
+  int64_t deadline = deadline_after(state->timeout_ms);
+  if (state->read_deadline_ms > 0 && state->read_deadline_ms < deadline)
+    deadline = state->read_deadline_ms;
   unsigned char* data = NULL;
   while ((status = wait_ready(state->fd, false, deadline)) == SOCKET_OK) {
     if (!data) data = malloc((size_t)capacity);
