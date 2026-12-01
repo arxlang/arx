@@ -36,6 +36,7 @@ from irx.analysis.resolved_nodes import (
 from irx.analysis.sequences import resolve_sequence_access
 from irx.analysis.types import (
     bit_width,
+    callable_type_identity,
     contains_file_type,
     display_type_name,
     is_assignable,
@@ -45,6 +46,7 @@ from irx.analysis.types import (
     is_integer_type,
     is_none_type,
     same_type,
+    supports_function_value_type,
 )
 from irx.diagnostics import DiagnosticBag, DiagnosticCodes
 from irx.typecheck import typechecked
@@ -416,9 +418,29 @@ def validate_indirect_call(
         )
         return None
     evaluations = call_evaluations(node)
-    if len(evaluations) != len(type_.parameter_types):
+    parameters = type_.parameter_types
+    indirect_signature = None
+    if parameters is None:
+        argument_types: list[astx.DataType] = []
+        for argument, arg_type in zip(evaluations, arg_types, strict=True):
+            if isinstance(arg_type, FailedInferenceType):
+                return None
+            if arg_type is None or not supports_function_value_type(arg_type):
+                diagnostics.add(
+                    "calls through Callable[..., R] require concrete "
+                    "by-value arguments",
+                    node=argument,
+                    code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+                )
+                return None
+            argument_types.append(arg_type)
+        parameters = tuple(argument_types)
+        indirect_signature = callable_type_identity(
+            astx.CallableType(parameters, type_.return_type)
+        )
+    elif len(evaluations) != len(parameters):
         diagnostics.add(
-            f"call to '{callee.name}' expects {len(type_.parameter_types)} "
+            f"call to '{callee.name}' expects {len(parameters)} "
             f"arguments but got {len(evaluations)}",
             node=node,
             code=DiagnosticCodes.SEMANTIC_CALL_ARITY,
@@ -428,7 +450,7 @@ def validate_indirect_call(
         name=callee.name,
         parameters=tuple(
             ParameterSpec(str(index + 1), param)
-            for index, param in enumerate(type_.parameter_types)
+            for index, param in enumerate(parameters)
         ),
         return_type=type_.return_type,
         calling_convention=CallingConvention.IRX_DEFAULT,
@@ -449,6 +471,7 @@ def validate_indirect_call(
         ),
         sequence_arguments=sequence_arguments,
         indirect_callee=callee,
+        indirect_signature=indirect_signature,
     )
 
 

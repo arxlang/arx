@@ -656,7 +656,7 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
         callee = astx.Identifier(node.fn, loc=node.loc)
         self.visit(callee)
         evaluations = call_evaluations(node)
-        for argument, target in zip(evaluations, type_.parameter_types):
+        for argument, target in zip(evaluations, type_.parameter_types or ()):
             contextualize_literal(argument, target)
         for argument in evaluations:
             self.visit(argument)

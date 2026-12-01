@@ -34,6 +34,7 @@ from irx.analysis.resolved_nodes import (
 from irx.analysis.types import CLASS_RESOURCES, display_type_name
 from irx.builder.core import (
     VisitorCore,
+    callable_signature_address,
     semantic_symbol_key,
 )
 from irx.builder.diagnostics import (
@@ -743,6 +744,34 @@ class FunctionVisitorMixin(ClassVisitorMixin):
         self.llvm_functions_by_symbol_id[function_key] = fn
         return fn
 
+    @private
+    def check_indirect_signature(
+        self,
+        node: astx.FunctionCall,
+        value: ir.Value,
+        signature: tuple[object, ...],
+    ) -> ir.Value:
+        """
+        title: Verify an erased callable before using its native pointer.
+        parameters:
+          node: Source call.
+          value: Erased callable and its stored signature marker.
+          signature: Required signature resolved from the supplied arguments.
+        returns: Function pointer available on the successful path.
+        """
+        builder = self._llvm.ir_builder
+        actual = builder.extract_value(value, 1)
+        expected = callable_signature_address(self._llvm.module, signature)
+        self._guard_runtime_condition(
+            node,
+            builder.icmp_unsigned("==", actual, expected),
+            code="ARX-RUNTIME-CALLABLE-001",
+            message="arguments do not match the stored Callable signature",
+            block_name="callable.signature",
+            exception_role="TypeError",
+        )
+        return builder.extract_value(value, 0)
+
     @VisitorCore.visit.dispatch
     def visit(self, node: astx.FunctionCall) -> None:
         """
@@ -807,10 +836,6 @@ class FunctionVisitorMixin(ClassVisitorMixin):
             value = require_lowered_value(
                 safe_pop(self.result_stack), node=target, context="callee"
             )
-            pointer_type = self._llvm_function_type_for_signature(
-                resolution.signature
-            ).as_pointer()
-            callee_f = self._llvm.ir_builder.bitcast(value, pointer_type)
             plan = require_semantic_metadata(
                 resolution.arguments,
                 node=node,
@@ -822,6 +847,14 @@ class FunctionVisitorMixin(ClassVisitorMixin):
                 resolution=resolution,
                 label="indirect call",
             )
+            if resolution.indirect_signature is not None:
+                value = self.check_indirect_signature(
+                    node, value, resolution.indirect_signature
+                )
+            pointer_type = self._llvm_function_type_for_signature(
+                resolution.signature
+            ).as_pointer()
+            callee_f = self._llvm.ir_builder.bitcast(value, pointer_type)
         else:
             callee = require_semantic_metadata(
                 resolution.callee,

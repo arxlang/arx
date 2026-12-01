@@ -59,6 +59,9 @@ fn main() -> i32:
   selected: Handler = lookup(&routes, 0)
   response: Response = selected(request)
   assert response.status == 200
+  generic_handler: Callable[..., Response] = selected
+  generic_response: Response = generic_handler(request)
+  assert generic_response.status == 200
 
   selected = lookup(&routes, 1)
   try:
@@ -86,6 +89,7 @@ fn main() -> i32:
     [
         ("handler: Callable[[i64], i32] = increment", "cannot assign"),
         ("handler: Callable[[i32], i64] = increment", "cannot assign"),
+        ("handler: Callable[..., i64] = increment", "cannot assign"),
         ("handler: Callable[[i32], i32] = external", "cannot be used"),
         ("handler: Callable[[none], i32] = increment", "by-value parameters"),
         ("assert selected() == 1", "expects 1 arguments"),

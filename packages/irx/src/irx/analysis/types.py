@@ -210,6 +210,28 @@ def supports_function_value_type(type_: astx.DataType) -> bool:
     )
 
 
+@private
+@typechecked
+def callable_type_identity(type_: astx.DataType) -> tuple[object, ...]:
+    """
+    title: Identify a resolved type within a callable signature.
+    parameters:
+      type_: A parameter type, result type, or callable signature.
+    returns: A structural identity independent of source spelling and aliases.
+    """
+    if isinstance(type_, astx.CallableType):
+        parameters = (
+            None
+            if type_.parameter_types is None
+            else tuple(map(callable_type_identity, type_.parameter_types))
+        )
+        result = callable_type_identity(type_.return_type)
+        return ("callable", parameters, result)
+    if isinstance(type_, astx.ClassType):
+        return ("class", type_.qualified_name or type_.name)
+    return ("type", type(type_).__name__)
+
+
 @public
 @typechecked
 def contains_template_variables(type_: astx.DataType | None) -> bool:
@@ -226,7 +248,7 @@ def contains_template_variables(type_: astx.DataType | None) -> bool:
     if isinstance(type_, astx.CallableType):
         return any(
             contains_template_variables(item)
-            for item in (*type_.parameter_types, type_.return_type)
+            for item in (*(type_.parameter_types or ()), type_.return_type)
         )
     if isinstance(type_, astx.WeakClassType):
         return contains_template_variables(type_.target)
@@ -434,7 +456,9 @@ def clone_type(type_: astx.DataType) -> astx.DataType:
     if isinstance(type_, astx.CallableType):
         return with_alias(
             astx.CallableType(
-                tuple(clone_type(item) for item in type_.parameter_types),
+                None
+                if type_.parameter_types is None
+                else tuple(map(clone_type, type_.parameter_types)),
                 clone_type(type_.return_type),
                 loc=type_.loc,
             )
@@ -624,8 +648,10 @@ def display_type_name(type_: astx.DataType | None) -> str:
     if isinstance(alias_name, str):
         return alias_name
     if isinstance(type_, astx.CallableType):
-        parameters = ", ".join(map(display_type_name, type_.parameter_types))
         result = display_type_name(type_.return_type)
+        if type_.parameter_types is None:
+            return f"Callable[..., {result}]"
+        parameters = ", ".join(map(display_type_name, type_.parameter_types))
         return f"Callable[[{parameters}], {result}]"
     if isinstance(type_, astx.IterationConstraint):
         kind = "iterator" if type_.requires_iterator else "iterable"
@@ -749,6 +775,10 @@ def same_type(lhs: astx.DataType | None, rhs: astx.DataType | None) -> bool:
     if isinstance(lhs, astx.CallableType) and isinstance(
         rhs, astx.CallableType
     ):
+        if lhs.parameter_types is None or rhs.parameter_types is None:
+            return lhs.parameter_types is rhs.parameter_types and same_type(
+                lhs.return_type, rhs.return_type
+            )
         return (
             len(lhs.parameter_types) == len(rhs.parameter_types)
             and all(
@@ -1262,6 +1292,12 @@ def is_assignable(
         )
     if same_type(target, value):
         return True
+    if (
+        isinstance(target, astx.CallableType)
+        and isinstance(value, astx.CallableType)
+        and target.parameter_types is None
+    ):
+        return same_type(target.return_type, value.return_type)
     if isinstance(target, astx.UnionType):
         return any(is_assignable(member, value) for member in target.members)
     if isinstance(value, astx.UnionType):
@@ -1603,7 +1639,7 @@ def contains_inferred_type(type_: astx.DataType | None) -> bool:
     if isinstance(type_, astx.CallableType):
         return any(
             contains_inferred_type(item)
-            for item in (*type_.parameter_types, type_.return_type)
+            for item in (*(type_.parameter_types or ()), type_.return_type)
         )
     if isinstance(type_, astx.DataFrameType) and type_.columns is not None:
         if any(

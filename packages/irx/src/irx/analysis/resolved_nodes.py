@@ -1215,6 +1215,7 @@ class CallResolution:
       arguments: Arguments supplied to the call.
       sequence_arguments: Sequence arguments.
       indirect_callee: The value to evaluate for an indirect call.
+      indirect_signature: Signature to check for an ellipsis-typed call.
     """
 
     callee: CallableResolution | None
@@ -1225,6 +1226,7 @@ class CallResolution:
     arguments: ResolvedCallArguments | None = None
     sequence_arguments: tuple[ResolvedSequenceAccess | None, ...] = ()
     indirect_callee: astx.Identifier | None = None
+    indirect_signature: tuple[object, ...] | None = None
 
 
 @public

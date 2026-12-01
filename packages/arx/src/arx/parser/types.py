@@ -203,9 +203,11 @@ class TypeParserMixin(ParserMixinBase):
             setattr(alias_type, "alias_name", alias_name)
         self.type_aliases[alias_name] = alias_type
 
-    def _consume_runtime_shape_marker(self) -> None:
+    @private
+    @typechecked
+    def consume_ellipsis(self) -> None:
         """
-        title: Consume one runtime-shape ellipsis marker.
+        title: Consume the ellipsis used in a type annotation.
         """
         for _ in range(3):
             if not self._is_operator("."):
@@ -312,21 +314,26 @@ class TypeParserMixin(ParserMixinBase):
         self.tokens.get_next_token()
         previous_layout = self.tokens.ignore_indentation
         self.tokens.ignore_indentation = True
-        parameters: list[astx.DataType] = []
+        parameters: tuple[astx.DataType, ...] | None = None
         try:
             self._consume_operator("[")
-            self._consume_operator("[")
-            while not self._is_operator("]"):
-                parameters.append(
-                    self.parse_type(
-                        allow_template_vars=allow_template_vars,
-                        type_context=TypeUseContext.NESTED,
+            if self._is_operator("."):
+                self.consume_ellipsis()
+            else:
+                self._consume_operator("[")
+                items: list[astx.DataType] = []
+                while not self._is_operator("]"):
+                    items.append(
+                        self.parse_type(
+                            allow_template_vars=allow_template_vars,
+                            type_context=TypeUseContext.NESTED,
+                        )
                     )
-                )
-                if self._is_operator("]"):
-                    break
-                self._consume_operator(",")
-            self._consume_operator("]")
+                    if self._is_operator("]"):
+                        break
+                    self._consume_operator(",")
+                self._consume_operator("]")
+                parameters = tuple(items)
             self._consume_operator(",")
             result = self.parse_type(
                 allow_template_vars=allow_template_vars,
@@ -337,7 +344,7 @@ class TypeParserMixin(ParserMixinBase):
         finally:
             self.tokens.ignore_indentation = previous_layout
         self._consume_operator("]")
-        return astx.CallableType(tuple(parameters), result, loc=location)
+        return astx.CallableType(parameters, result, loc=location)
 
     def parse_type(
         self,
@@ -562,7 +569,7 @@ class TypeParserMixin(ParserMixinBase):
                 if self._is_operator(","):
                     self._consume_operator(",")
                     if self._is_operator("."):
-                        self._consume_runtime_shape_marker()
+                        self.consume_ellipsis()
                         runtime_shape = True
                     else:
                         while True:
@@ -578,7 +585,7 @@ class TypeParserMixin(ParserMixinBase):
                                 break
                             self._consume_operator(",")
                             if self._is_operator("."):
-                                self._consume_runtime_shape_marker()
+                                self.consume_ellipsis()
                                 raise ParserException(
                                     "Runtime-shaped tensor ellipsis cannot "
                                     "be combined with static dimensions."
@@ -633,7 +640,7 @@ class TypeParserMixin(ParserMixinBase):
                 self.tokens.get_next_token()  # eat dataframe
                 self._consume_operator("[")
                 if self._is_operator("."):
-                    self._consume_runtime_shape_marker()
+                    self.consume_ellipsis()
                     self._consume_operator("]")
                     self._ensure_runtime_layout_allowed(
                         "dataframe",

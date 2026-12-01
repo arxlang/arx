@@ -192,7 +192,11 @@ actual types; inference does not implicitly choose a nullable wrapper.
 
 Write `Callable[[Param1, Param2], Result]` to annotate a function value.
 
-Use `Callable[[], Result]` for a function with no parameters.
+Use `Callable[[], Result]` for a function with no parameters. Use
+`Callable[..., Result]` to accept functions with an unspecified parameter list
+and the given result type. When you invoke an ellipsis-typed value, the supplied
+positional argument types must match its stored signature. A mismatch raises
+`TypeError`.
 
 ````arx
 ```

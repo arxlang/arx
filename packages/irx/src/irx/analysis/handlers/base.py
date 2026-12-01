@@ -1553,10 +1553,11 @@ class SemanticAnalyzerCore(BaseVisitor):
         )
 
         if isinstance(type_, astx.CallableType):
+            parameters = type_.parameter_types or ()
             result = type_.return_type
             if any(
                 not supports_function_value_type(item)
-                for item in type_.parameter_types
+                for item in parameters
             ) or not (
                 isinstance(result, astx.NoneType)
                 or supports_function_value_type(result)
@@ -1569,7 +1570,7 @@ class SemanticAnalyzerCore(BaseVisitor):
                     code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
                 )
                 return FailedInferenceType()
-            for part in (*type_.parameter_types, result):
+            for part in (*parameters, result):
                 self._resolve_declared_type(
                     part, node=node, unknown_message=unknown_message
                 )
