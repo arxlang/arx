@@ -212,7 +212,7 @@ def materialize_call_operands(
 
 @public
 @typechecked
-class CallableType(DataType):
+class CallableType(AnyType):
     """
     title: The positional signature of a function value.
     attributes:

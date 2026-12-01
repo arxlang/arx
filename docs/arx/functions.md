@@ -190,9 +190,9 @@ actual types; inference does not implicitly choose a nullable wrapper.
 
 ## Function Values
 
-Use a function name as a value and annotate it with
-`Callable[[Param1, Param2], Result]`. The inner brackets give the parameter types
-in order. Use `Callable[[], Result]` for a function that takes no arguments.
+Write `Callable[[Param1, Param2], Result]` to annotate a function value.
+
+Use `Callable[[], Result]` for a function with no parameters.
 
 ````arx
 ```
@@ -210,9 +210,8 @@ fn main() -> i32:
   return 0
 ````
 
-A named Arx function with a concrete by-value signature can be passed, returned,
-or stored in a list. A call through a function value takes positional arguments.
-Parameter names and defaults belong to direct calls.
+Function values can be passed, returned, and stored in lists. Call through a
+value with positional arguments. Names and defaults belong to direct calls.
 
 Signatures can use numeric scalars, Booleans, strings, bytes, classes, and
 function values. A function can also return `none`.

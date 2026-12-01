@@ -87,10 +87,7 @@ fn main() -> i32:
         ("handler: Callable[[i64], i32] = increment", "cannot assign"),
         ("handler: Callable[[i32], i64] = increment", "cannot assign"),
         ("handler: Callable[[i32], i32] = external", "cannot be used"),
-        (
-            "handler: Callable[[none], i32] = increment",
-            "by-value parameters",
-        ),
+        ("handler: Callable[[none], i32] = increment", "by-value parameters"),
         ("assert selected() == 1", "expects 1 arguments"),
         ("assert selected(value=1) == 1", "only positional"),
         ("assert selected(false) == 1", "expects Int32"),
@@ -128,7 +125,8 @@ def test_callable_requires_parameter_list() -> None:
     """
     with pytest.raises(ParseError):
         Compiler().parse_string(
-            DOC + """fn check(handler: Callable[i32, i32]) -> none:
+            DOC
+            + """fn check(handler: Callable[i32, i32]) -> none:
   assert false
 """
         )
