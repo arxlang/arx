@@ -55,6 +55,7 @@ class FileVisitorMixin(VisitorMixinBase):
         *,
         code: str = "ARX-RUNTIME-FILE-001",
         cleanup_temporaries: bool = False,
+        exception_type: str = "RuntimeError",
     ) -> None:
         """
         title: Guard file outputs before use, reporting caller-owned errors.
@@ -64,6 +65,7 @@ class FileVisitorMixin(VisitorMixinBase):
           error: Error being reported or inspected.
           code: Source code or diagnostic identifier.
           cleanup_temporaries: Whether to use cleanup temporaries.
+          exception_type: Exception type for other native operations.
         """
         function = self._llvm.ir_builder.function
         fail = function.append_basic_block("native.fail")
@@ -130,11 +132,31 @@ class FileVisitorMixin(VisitorMixinBase):
             )
         cast(Any, self).raise_runtime_exception(
             node,
-            "ValueError" if "FILE" in code else "RuntimeError",
+            "ValueError" if "FILE" in code else exception_type,
             error,
             code=code,
         )
         self._llvm.ir_builder.position_at_end(success)
+
+    def native_bytes_value(
+        self, node: astx.AST, data: ir.Value, count: ir.Value
+    ) -> ir.Value:
+        """
+        title: Assemble the canonical descriptor for an owned byte buffer.
+        parameters:
+          node: Operation producing the bytes result.
+          data: Malloc-owned bytes, or null for an empty result.
+          count: Number of initialized bytes.
+        returns: Byte descriptor ready for ownership registration.
+        """
+        from irx.builder.lowering.list import ListVisitorMixin  # noqa: PLC0415
+
+        builder = self._llvm.ir_builder
+        descriptor = builder.insert_value(
+            cast(ListVisitorMixin, self)._empty_list_value(node), data, 0
+        )
+        descriptor = builder.insert_value(descriptor, count, 1)
+        return builder.insert_value(descriptor, count, 2)
 
     def file_cleanup(
         self,
@@ -357,20 +379,11 @@ class FileVisitorMixin(VisitorMixinBase):
             if operation.name == "read":
                 self._register_owned_string_temporary(node, result)
             if operation.name == "read_bytes":
-                from irx.builder.lowering.list import (  # noqa: PLC0415
-                    ListVisitorMixin,
-                )
-
-                lists = cast(ListVisitorMixin, self)
                 assert byte_count is not None
                 count = builder.load(byte_count)
-                descriptor = builder.insert_value(
-                    lists._empty_list_value(node), result, 0
-                )
-                descriptor = builder.insert_value(descriptor, count, 1)
-                descriptor = builder.insert_value(descriptor, count, 2)
+                descriptor = self.native_bytes_value(node, result, count)
                 storage = self.create_entry_block_alloca(
-                    "file_bytes", lists._llvm_list_type()
+                    "file_bytes", descriptor.type
                 )
                 builder.store(descriptor, storage)
                 self._register_owned_list_temporary(node, storage)
