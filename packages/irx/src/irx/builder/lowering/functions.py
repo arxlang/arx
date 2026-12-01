@@ -34,6 +34,7 @@ from irx.analysis.resolved_nodes import (
 from irx.analysis.types import CLASS_RESOURCES, display_type_name
 from irx.builder.core import (
     VisitorCore,
+    callable_signature_address,
     semantic_symbol_key,
 )
 from irx.builder.diagnostics import (
@@ -376,9 +377,14 @@ class FunctionVisitorMixin(ClassVisitorMixin):
         returns: 'Result of this operation: evaluate in source order, fill
           defaults, then assemble ABI slots.'
         """
+        if resolution.callee is None:
+            raise_lowering_internal_error(
+                "bound call has no resolved declaration", node=None
+            )
+        declaration = resolution.callee.function.prototype
         plan = require_semantic_metadata(
             resolution.arguments,
-            node=resolution.callee.function.prototype,
+            node=declaration,
             metadata="arguments",
             context="bound call",
         )
@@ -397,7 +403,7 @@ class FunctionVisitorMixin(ClassVisitorMixin):
                 if receiver_value is None:
                     raise_lowering_internal_error(
                         "method defaults require a resolved receiver",
-                        node=resolution.callee.function.prototype,
+                        node=declaration,
                     )
                 self._bind_temporary_call_symbol(
                     symbol_name=plan.receiver.name,
@@ -426,7 +432,7 @@ class FunctionVisitorMixin(ClassVisitorMixin):
                 if value is None:
                     raise_lowering_internal_error(
                         "bound call contains an unpopulated parameter slot",
-                        node=resolution.callee.function.prototype,
+                        node=declaration,
                     )
                 if plan.defaults and index < len(plan.parameters):
                     symbol = plan.parameters[index]
@@ -439,7 +445,7 @@ class FunctionVisitorMixin(ClassVisitorMixin):
             if any(value is None for value in values):
                 raise_lowering_internal_error(
                     "bound call contains an unpopulated variadic slot",
-                    node=resolution.callee.function.prototype,
+                    node=declaration,
                 )
             return [cast(ir.Value, value) for value in values]
         finally:
@@ -738,6 +744,34 @@ class FunctionVisitorMixin(ClassVisitorMixin):
         self.llvm_functions_by_symbol_id[function_key] = fn
         return fn
 
+    @private
+    def check_indirect_signature(
+        self,
+        node: astx.FunctionCall,
+        value: ir.Value,
+        signature: tuple[object, ...],
+    ) -> ir.Value:
+        """
+        title: Verify an erased callable before using its native pointer.
+        parameters:
+          node: Source call.
+          value: Erased callable and its stored signature marker.
+          signature: Required signature resolved from the supplied arguments.
+        returns: Function pointer available on the successful path.
+        """
+        builder = self._llvm.ir_builder
+        actual = builder.extract_value(value, 1)
+        expected = callable_signature_address(self._llvm.module, signature)
+        self._guard_runtime_condition(
+            node,
+            builder.icmp_unsigned("==", actual, expected),
+            code="ARX-RUNTIME-CALLABLE-001",
+            message="arguments do not match the stored Callable signature",
+            block_name="callable.signature",
+            exception_role="TypeError",
+        )
+        return builder.extract_value(value, 0)
+
     @VisitorCore.visit.dispatch
     def visit(self, node: astx.FunctionCall) -> None:
         """
@@ -795,9 +829,41 @@ class FunctionVisitorMixin(ClassVisitorMixin):
             self.lower_file_open(node)
             return
         resolution = self._semantic_call_resolution(node)
-        target_function = resolution.callee.function
-        callee_f = self._declare_semantic_function(target_function)
-        llvm_args = self.lower_bound_call_arguments(resolution)
+        callee_f: ir.Value
+        if resolution.indirect_callee is not None:
+            target = resolution.indirect_callee
+            self.visit(target)
+            value = require_lowered_value(
+                safe_pop(self.result_stack), node=target, context="callee"
+            )
+            plan = require_semantic_metadata(
+                resolution.arguments,
+                node=node,
+                metadata="arguments",
+                context="indirect call",
+            )
+            llvm_args = self._lower_explicit_call_arguments(
+                args=plan.evaluations,
+                resolution=resolution,
+                label="indirect call",
+            )
+            if resolution.indirect_signature is not None:
+                value = self.check_indirect_signature(
+                    node, value, resolution.indirect_signature
+                )
+            pointer_type = self._llvm_function_type_for_signature(
+                resolution.signature
+            ).as_pointer()
+            callee_f = self._llvm.ir_builder.bitcast(value, pointer_type)
+        else:
+            callee = require_semantic_metadata(
+                resolution.callee,
+                node=node,
+                metadata="callee",
+                context="direct call",
+            )
+            callee_f = self._declare_semantic_function(callee.function)
+            llvm_args = self.lower_bound_call_arguments(resolution)
         self._apply_calling_convention(resolution.signature)
         result = self.emit_resolved_call(
             node, callee_f, resolution.signature, llvm_args

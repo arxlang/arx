@@ -45,6 +45,7 @@ from irx.analysis.handlers.base import (
     SemanticVisitorMixinBase,
 )
 from irx.analysis.iterables import resolve_iteration_builtin
+from irx.analysis.numeric_literals import contextualize_literal
 from irx.analysis.ownership import (
     list_resource_ownership,
     resource_ownership,
@@ -54,10 +55,12 @@ from irx.analysis.ownership import (
 )
 from irx.analysis.ranges import resolve_range_call
 from irx.analysis.resolved_nodes import (
+    CallingConvention,
     FailedInferenceType,
     OwnershipEscapeKind,
     OwnershipKind,
     OwnershipTransferKind,
+    ParameterPassingKind,
     ResolvedModuleMemberAccess,
     ResourceKind,
     ResourceOwnership,
@@ -69,8 +72,12 @@ from irx.analysis.resolved_nodes import (
 from irx.analysis.sequences import resolve_materialization
 from irx.analysis.sets import resolve_set_constructor
 from irx.analysis.text import resolve_text_call
-from irx.analysis.types import class_resource_kind, is_string_type
-from irx.analysis.validation import validate_call
+from irx.analysis.types import (
+    class_resource_kind,
+    is_string_type,
+    supports_function_value_type,
+)
+from irx.analysis.validation import validate_call, validate_indirect_call
 from irx.diagnostics import DiagnosticCodes
 from irx.typecheck import typechecked
 
@@ -202,7 +209,11 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
         class_kind = class_resource_kind(result_type)
         if class_kind is not None:
             call = self._semantic(node).resolved_call
-            if call is not None and call.callee.function.definition is None:
+            if (
+                call is not None
+                and call.callee is not None
+                and call.callee.function.definition is None
+            ):
                 self.context.diagnostics.add(
                     "external class results require an ownership ABI",
                     node=node,
@@ -393,7 +404,10 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
             ),
         )
         if binding.function is not None:
-            self._set_function(node, binding.function)
+            if isinstance(node, astx.FieldAccess):
+                self.resolve_function_reference(node, binding.function)
+            else:
+                self._set_function(node, binding.function)
             return
         if binding.module is not None:
             self._set_module(node, binding.module)
@@ -583,6 +597,84 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
         )
         return True
 
+    @private
+    def resolve_function_reference(
+        self, node: astx.AST, function: SemanticFunction
+    ) -> None:
+        """
+        title: Resolve a named definition used as a function value.
+        parameters:
+          node: Source reference.
+          function: Function declaration selected by name lookup.
+        """
+        signature = function.signature
+        parameters = tuple(param.type_ for param in signature.parameters)
+        result = signature.return_type
+        if (
+            function.definition is None
+            or function.template_params
+            or not signature.exception_abi
+            or signature.is_extern
+            or signature.is_variadic
+            or signature.operation is not None
+            or signature.calling_convention
+            is not CallingConvention.IRX_DEFAULT
+            or any(
+                param.passing_kind is not ParameterPassingKind.BY_VALUE
+                for param in signature.parameters
+            )
+            or any(not supports_function_value_type(p) for p in parameters)
+            or not (
+                isinstance(result, astx.NoneType)
+                or supports_function_value_type(result)
+            )
+        ):
+            self.context.diagnostics.add(
+                f"'{function.name}' cannot be used as a function value; "
+                "use an ordinary Arx definition with by-value parameters",
+                node=node,
+                code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+            )
+            self._set_function(node, None)
+            self._set_type(node, FailedInferenceType())
+            return
+        type_ = astx.CallableType(parameters, result, loc=node.loc)
+        self._resolve_declared_type(type_, node=node)
+        self._set_function(node, function)
+        self._set_type(node, type_)
+
+    @private
+    def resolve_indirect_call(
+        self, node: astx.FunctionCall, type_: astx.CallableType
+    ) -> None:
+        """
+        title: Analyze a call through a local binding before its arguments.
+        parameters:
+          node: Source call through a function value.
+          type_: Resolved type of the binding.
+        """
+        callee = astx.Identifier(node.fn, loc=node.loc)
+        self.visit(callee)
+        evaluations = call_evaluations(node)
+        for argument, target in zip(evaluations, type_.parameter_types or ()):
+            contextualize_literal(argument, target)
+        for argument in evaluations:
+            self.visit(argument)
+        arg_types = [self._expr_type(argument) for argument in evaluations]
+        call = validate_indirect_call(
+            self.context.diagnostics, node, callee, type_, arg_types
+        )
+        self._set_call(node, call)
+        if call is None or any(
+            isinstance(type_, FailedInferenceType) for type_ in arg_types
+        ):
+            self._set_type(node, FailedInferenceType())
+            return
+        self._set_type(node, call.result_type)
+        self._resolve_call_resource_ownership(
+            node, list(evaluations), call.result_type
+        )
+
     @SemanticAnalyzerCore.visit.dispatch
     def visit(self, node: astx.Identifier) -> None:
         """
@@ -590,8 +682,11 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
         parameters:
           node: Syntax node to process.
         """
-        self._semantic(node).resource_ownership = None
-        self._semantic(node).lifecycle_self = False
+        info = self._semantic(node)
+        info.resource_ownership = None
+        info.lifecycle_self = False
+        info.resolved_function = None
+        info.resolved_callable = None
         symbol = self.context.scopes.resolve(node.name)
         if symbol is not None:
             if node is not self.context.list_index_base:
@@ -709,6 +804,15 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
             return
 
         binding = self.bindings.resolve(node.name)
+        if (
+            binding is not None
+            and binding.function is not None
+            and self.bindings.allows_function_access(
+                binding, self._current_module_key()
+            )
+        ):
+            self.resolve_function_reference(node, binding.function)
+            return
         if binding is not None and binding.module is not None:
             self._set_module(node, binding.module)
             self._set_type(
@@ -745,6 +849,13 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
             info.resource_ownership = None
         info.materialization = None
         info.resolved_method_call = None
+        local_callee = self.context.scopes.resolve(node.fn)
+        if local_callee is not None and isinstance(
+            local_callee.type_, astx.CallableType
+        ):
+            info.resolved_function = None
+            self.resolve_indirect_call(node, local_callee.type_)
+            return
         if (
             node.fn in {"iter", "next"}
             and self.bindings.resolve(node.fn) is None

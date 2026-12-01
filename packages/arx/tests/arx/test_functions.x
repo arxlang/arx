@@ -108,3 +108,67 @@ fn test_name_first_binding_and_inference() -> none:
   for index: auto = 0; index < 3; ++index:
     total += index
   assert total == 3
+
+fn choose_increment() -> Callable[[i32], i32]:
+  ```
+  title: Return a function value from a named function.
+  ```
+  return increment_local
+
+fn verify_zero() -> none:
+  ```
+  title: Return through a function value with no parameters or result.
+  ```
+  assert add(0, 0) == 0
+
+fn test_function_values() -> none:
+  ```
+  title: Invoke returned and inferred function values.
+  ```
+  increment: auto = choose_increment()
+  assert increment(4) == 5
+  operation: Callable[[], none] = verify_zero
+  operation()
+  combine: Callable[[i32, i32], i32] = add
+  assert combine(2, 3) == 5
+
+
+fn always_five() -> i32:
+  ```
+  title: Supply a zero-argument callable.
+  ```
+  return 5
+
+fn erase_signature(callback: Callable[..., i32]) -> Callable[..., i32]:
+  ```
+  title: Pass an ellipsis-typed callable through a function.
+  ```
+  return callback
+
+fn test_callable_ellipsis() -> none:
+  ```
+  title: Preserve and check native signatures through Callable ellipsis.
+  ```
+  mismatch: str = "arguments do not match the stored Callable signature"
+  handlers: list[Callable[..., i32]]
+  handlers.append(erase_signature(always_five))
+  handlers.append(increment_local)
+
+  handler: auto = handlers[0]
+  assert handler() == 5
+  handler = handlers[1]
+  assert handler(8) == 9
+
+  try:
+    handler()
+    assert false, "a mismatched arity should raise TypeError"
+  except TypeError as error:
+    assert error.message == mismatch
+
+  try:
+    handler(true)
+    assert false, "a mismatched argument type should raise TypeError"
+  except TypeError as error:
+    assert error.message == mismatch
+
+  assert handler(9) == 10

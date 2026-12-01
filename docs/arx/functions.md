@@ -188,6 +188,38 @@ admitted by the bound or uses its unique compatible non-nullable numeric member.
 Ambiguous choices require explicit specialization. Typed values retain their
 actual types; inference does not implicitly choose a nullable wrapper.
 
+## Function Values
+
+Write `Callable[[Param1, Param2], Result]` to annotate a function value.
+
+Use `Callable[[], Result]` for a function with no parameters. Use
+`Callable[..., Result]` to accept functions with an unspecified parameter list
+and the given result type. When you invoke an ellipsis-typed value, the supplied
+positional argument types must match its stored signature. A mismatch raises
+`TypeError`.
+
+````arx
+```
+title: Call a typed function value
+```
+fn increment(value: i32) -> i32:
+  return value + 1
+
+fn apply(operation: Callable[[i32], i32], value: i32) -> i32:
+  return operation(value)
+
+fn main() -> i32:
+  handler: Callable[[i32], i32] = increment
+  assert apply(handler, 4) == 5
+  return 0
+````
+
+Function values can be passed, returned, and stored in lists. Call through a
+value with positional arguments. Names and defaults belong to direct calls.
+
+Signatures can use numeric scalars, Booleans, strings, bytes, classes, and
+function values. A function can also return `none`.
+
 ## Function Body Rules
 
 - The block starts after `:`.

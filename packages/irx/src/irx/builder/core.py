@@ -49,6 +49,7 @@ from irx.analysis.resolved_nodes import (
 )
 from irx.analysis.types import (
     bit_width,
+    callable_type_identity,
     float_promotion_width_for_integer_width,
     is_boolean_type,
     is_float_type,
@@ -330,6 +331,29 @@ def semantic_fma_rhs(node: astx.AST) -> astx.AST | None:
     if fma_rhs is not None:
         return cast(astx.AST, fma_rhs)
     return getattr(node, "fma_rhs", None)
+
+
+@private
+@typechecked
+def callable_signature_address(
+    module: ir.Module, signature: tuple[object, ...]
+) -> ir.GlobalVariable:
+    """
+    title: Intern a private address for a resolved callable signature.
+    parameters:
+      module: LLVM module that owns the callable values.
+      signature: Structural identity supplied by semantic analysis.
+    returns: Unique address used to check the indirect call ABI.
+    """
+    name = "irx.callable.signature." + repr(signature).encode("utf-8").hex()
+    existing = module.globals.get(name)
+    if isinstance(existing, ir.GlobalVariable):
+        return existing
+    marker = ir.GlobalVariable(module, ir.IntType(8), name)
+    marker.linkage = "private"
+    marker.global_constant = True
+    marker.initializer = ir.Constant(ir.IntType(8), 0)
+    return marker
 
 
 @private
@@ -1502,6 +1526,11 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
             )
         if isinstance(type_, astx.SequenceType):
             return sequence_view_type()
+        if isinstance(type_, astx.CallableType):
+            pointer = self._llvm.OPAQUE_POINTER_TYPE
+            if type_.parameter_types is None:
+                return ir.LiteralStructType([pointer, pointer])
+            return pointer
         if isinstance(type_, astx.WeakClassType):
             return self._llvm.OPAQUE_POINTER_TYPE
         if isinstance(type_, astx.NullableType):
@@ -2005,6 +2034,19 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
             return value
 
         builder = self._llvm.ir_builder
+
+        if (
+            isinstance(source_type, astx.CallableType)
+            and isinstance(target_type, astx.CallableType)
+            and target_type.parameter_types is None
+        ):
+            marker = callable_signature_address(
+                self._llvm.module, callable_type_identity(source_type)
+            )
+            packed = builder.insert_value(
+                ir.Constant(target_llvm_type, None), value, 0
+            )
+            return builder.insert_value(packed, marker, 1)
 
         if is_boolean_type(target_type):
             return self._bool_value_from_numeric(
