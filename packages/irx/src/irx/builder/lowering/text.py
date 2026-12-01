@@ -75,6 +75,9 @@ def check_text_status(
         ),
         TextOperationKind.INTEGER: "int requires ASCII digits for base 2..36, "
         "an optional sign, and surrounding whitespace only",
+        TextOperationKind.FLOAT: "float requires a decimal number",
+        TextOperationKind.CHARACTER: "chr requires a nonzero Unicode scalar",
+        TextOperationKind.CODEPOINTS: "codepoints requires UTF-8 text",
     }
     for number, role in (
         (1, "ValueError"),
@@ -85,12 +88,19 @@ def check_text_status(
         block = function.append_basic_block("text." + role)
         switch.add_case(ir.Constant(status.type, number), block)
         builder.position_at_end(block)
+        error_message: ir.Value = message
+        if number == 1:
+            error_message = exceptions.exception_string(
+                invalid_arguments[operation]
+            )
+        elif role == "OverflowError" and operation is TextOperationKind.FLOAT:
+            error_message = exceptions.exception_string(
+                "float result exceeds the f64 range"
+            )
         exceptions.raise_runtime_exception(
             node,
             role,
-            exceptions.exception_string(invalid_arguments[operation])
-            if number == 1
-            else message,
+            error_message,
             code="ARX-RUNTIME-TEXT-001",
         )
     builder.position_at_end(fallback)
@@ -131,6 +141,9 @@ def lower_text_operation(visitor: VisitorCore, node: astx.AST) -> bool:
         TextOperationKind.SPLIT: (None, None, -1),
         TextOperationKind.STRIP: (None, None),
         TextOperationKind.INTEGER: (None, 10),
+        TextOperationKind.FLOAT: (None,),
+        TextOperationKind.CHARACTER: (None,),
+        TextOperationKind.CODEPOINTS: (None,),
     }
     if (
         len(operation.argument_indices) != len(defaults[operation.kind])
@@ -220,17 +233,20 @@ def lower_text_operation(visitor: VisitorCore, node: astx.AST) -> bool:
     )
     check_text_status(visitor, node, status, operation.kind)
     result = visitor._llvm.ir_builder.load(output, name="text.result")
-    owned = operation.kind in {
+    owned_list = operation.kind in {
         TextOperationKind.SPLIT,
+        TextOperationKind.CODEPOINTS,
+    }
+    owned_string = operation.kind in {
         TextOperationKind.INDEX,
         TextOperationKind.SLICE,
         TextOperationKind.STRIP,
+        TextOperationKind.CHARACTER,
     }
-    if owned:
-        split = operation.kind is TextOperationKind.SPLIT
+    if owned_list or owned_string:
         destroy = visitor.require_runtime_symbol(
-            "list" if split else "libc",
-            "irx_list_destroy" if split else "free",
+            "list" if owned_list else "libc",
+            "irx_list_destroy" if owned_list else "free",
         )
 
         def release_result() -> None:
@@ -238,7 +254,7 @@ def lower_text_operation(visitor: VisitorCore, node: astx.AST) -> bool:
             title: Roll back a result if operand destruction fails.
             """
             visitor._llvm.ir_builder.call(
-                destroy, [output if split else result]
+                destroy, [output if owned_list else result]
             )
 
         guard = CleanupAction(release_result, fallible=False)
@@ -247,13 +263,9 @@ def lower_text_operation(visitor: VisitorCore, node: astx.AST) -> bool:
         visitor.cleanup_stack.remove(guard)
     else:
         visitor._emit_temporary_cleanups(depth)
-    if operation.kind is TextOperationKind.SPLIT:
+    if owned_list:
         visitor._register_owned_list_temporary(node, output)
-    elif operation.kind in {
-        TextOperationKind.INDEX,
-        TextOperationKind.SLICE,
-        TextOperationKind.STRIP,
-    }:
+    elif owned_string:
         visitor._register_owned_string_temporary(node, result)
     visitor.result_stack.append(result)
     return True

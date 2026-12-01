@@ -20,6 +20,13 @@ fail, and the minimum evidence of linked execution. Propose an ordinary one-week
 implementation slice, not a long speculative roadmap. Confirm whether similar
 functionality already exists.
 
+For stdlib work, implement the algorithm in `.x` using the existing surface.
+When a missing operation blocks the implementation, identify a reusable typed
+primitive and prove it independently. For example, add a Unicode scalar-to-text
+operation when a text parser needs one, and keep escape syntax in the parser.
+Follow the standard-library implementation rules in
+[AGENTS.md](../../../AGENTS.md) before introducing an extern.
+
 ## Stage-by-stage decision process
 
 1. **Surface:** verify actual accepted syntax in

@@ -18,7 +18,7 @@ from irx.analysis.module_interfaces import ImportResolutionError, ParsedModule
 from arx import builtins as arx_builtins
 from arx import native_packages, package_index
 from arx import settings as arx_settings
-from arx.bindings.stdlib import arrow, json, memory, socket
+from arx.bindings.stdlib import arrow, memory, socket
 from arx.codegen import ArxBuilder
 from arx.exceptions import ArxError
 from arx.io import ArxIO
@@ -802,8 +802,6 @@ class FileImportResolver:
             builtin_types = memory.type_bindings()
         elif resolved_specifier == "stdlib.socket":
             builtin_types = socket.type_bindings()
-        elif resolved_specifier == "stdlib.json":
-            builtin_types = json.type_bindings()
         module_ast = Parser().parse(
             Lexer().lex(), resolved_specifier, builtin_types=builtin_types
         )
@@ -820,9 +818,13 @@ class FileImportResolver:
             parsed_module = socket.prepare_socket_module(
                 module_ast, str(module_file)
             )
-        elif resolved_specifier == "stdlib.json":
-            parsed_module = json.prepare_json_module(
-                module_ast, str(module_file)
+        elif _is_stdlib_specifier(resolved_specifier):
+            parsed_module = ParsedModule(
+                resolved_specifier,
+                module_ast,
+                resolved_specifier,
+                str(module_file),
+                lazy_declarations=True,
             )
         else:
             parsed_module = self.prepare_module(

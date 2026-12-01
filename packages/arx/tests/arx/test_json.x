@@ -81,7 +81,7 @@ fn test_json_access_errors() -> none:
     json.loads("1e400").as_f64()
     assert false
   except OverflowError as error:
-    assert error.message == "JSON number is out of range for f64"
+    assert error.message == "float result exceeds the f64 range"
   try:
     values.at(1).as_i64()
     assert false

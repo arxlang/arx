@@ -33,6 +33,8 @@ def build_text_runtime_feature() -> RuntimeFeature:
         "len",
         "cached_len",
         "ord",
+        "chr",
+        "codepoints",
         "index",
         "cached_index",
         "cache_clear",
@@ -40,6 +42,7 @@ def build_text_runtime_feature() -> RuntimeFeature:
         "split",
         "strip",
         "int",
+        "float",
         "status_message",
     ):
 
@@ -61,6 +64,12 @@ def build_text_runtime_feature() -> RuntimeFeature:
             result: ir.Type = status
             if operation in {"len", "ord"}:
                 parameters = [string, integer.as_pointer()]
+            elif operation == "chr":
+                parameters = [integer, string.as_pointer()]
+            elif operation == "codepoints":
+                parameters = [string, _list_llvm_type(visitor).as_pointer()]
+            elif operation == "float":
+                parameters = [string, ir.DoubleType().as_pointer()]
             elif operation in {"validate", "int"}:
                 parameters = [string, integer, integer.as_pointer()]
             elif operation == "index":

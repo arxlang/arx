@@ -15,6 +15,12 @@ representations, compute semantics or interchange contracts.
 
 ## Work backward from the call contract
 
+Check the standard-library implementation rules in
+[AGENTS.md](../../../AGENTS.md) first. Identify the system interface or
+essential primitive that requires native code and what remains implementable in
+Arx. Keep format-specific policy in Arx and give reusable primitives their own
+tests.
+
 Find one existing typed native operation in the IRx runtime, its analyzed plan,
 feature registration, LLVM call site and C++ symbol. Before changing signatures
 write down:

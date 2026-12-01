@@ -29,6 +29,10 @@ typedef enum irx_text_status {
 int32_t irx_text_validate(const char* data, int64_t bytes, int64_t* count);
 int32_t irx_text_len(const char* text, int64_t* out);
 int32_t irx_text_ord(const char* text, int64_t* out);
+/* Encode one nonzero Unicode scalar. Surrogates and NUL are invalid. */
+int32_t irx_text_chr(int64_t codepoint, char** out);
+/* Materialize code points as an independent list of signed 64-bit integers. */
+int32_t irx_text_codepoints(const char* text, irx_list* out);
 int32_t irx_text_index(const char* text, int64_t index, char** out);
 /* A query cache is local to one binding. Start with a NULL slot and clear it
  * before changing the text or releasing/moving the binding. While cached,
@@ -55,6 +59,9 @@ int32_t irx_text_strip(const char* text, const char* chars, char** out);
  * Bases 2..36 only; no prefixes, underscores, Unicode digits, or partial parse.
  * Result must fit signed i64. */
 int32_t irx_text_int(const char* text, int64_t base, int64_t* out);
+/* Parse plain decimal text with an optional sign, exponent, and surrounding
+ * whitespace. Overflow fails, while underflow follows native rounding. */
+int32_t irx_text_float(const char* text, double* out);
 const char* irx_text_status_message(int32_t status);
 
 #ifdef __cplusplus

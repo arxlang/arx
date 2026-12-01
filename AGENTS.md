@@ -345,6 +345,20 @@ Arx-to-LLVM binding exists.
   source roots, and installed-package discovery
 - `packages/arx/src/arx/codegen.py`: remaining Arx builder/link adapter
 
+### Standard Library Implementation
+
+- Write stdlib algorithms and format-specific logic in Arx. Start with existing
+  Arx types, builtins, and modules. Text formats such as JSON should own
+  parsing, validation, and serialization in their `.x` sources.
+- Avoid adding `extern` declarations to fill gaps in Arx expressiveness. If a
+  missing primitive is needed, give it the smallest reusable, typed Arx API that
+  makes sense independently of the calling stdlib module. Keep all
+  format-specific policy at the call site in Arx.
+- Use registered native code for system interfaces or essential capabilities
+  that need native implementation. Keep the native boundary narrow and explain
+  why Arx cannot supply the capability directly. Keep parsing and other portable
+  logic on the Arx side of that boundary.
+
 ### Syntax Changes
 
 Arx uses significant two-space indentation. The lexical source of truth is

@@ -201,7 +201,9 @@ fn read_port(source: str) -> i64:
 `json.load` and `json.dump` work with open text files on POSIX. For a parsed
 value, `json.dumps` preserves number spellings and the original text inside the
 value. `as_str` raises `ValueError` for a decoded NUL because Arx strings cannot
-store it. The encoded escape is preserved when writing the value back.
+store it. The encoded escape is preserved when writing the value back. Values
+own their encoded text. Indexed access and key lookup can scan the container's
+text, so repeated lookups on large containers incur that cost.
 
 ## Bundled `builtins`
 

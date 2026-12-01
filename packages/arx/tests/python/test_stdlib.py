@@ -48,7 +48,7 @@ def test_json_text_does_not_activate_file_runtime() -> None:
     module = Parser().parse(Lexer().lex(), "json_text")
     llvm.parse_assembly(builder.translate(module)).verify()
     features = builder.translator.runtime_features.active_feature_names()
-    assert "arx_json" in features
+    assert "text" in features
     assert "file" not in features
 
 
