@@ -376,13 +376,11 @@ class FunctionVisitorMixin(ClassVisitorMixin):
         returns: 'Result of this operation: evaluate in source order, fill
           defaults, then assemble ABI slots.'
         """
-        callee = require_semantic_metadata(
-            resolution.callee,
-            node=None,
-            metadata="callee",
-            context="bound call",
-        )
-        declaration = callee.function.prototype
+        if resolution.callee is None:
+            raise_lowering_internal_error(
+                "bound call has no resolved declaration", node=None
+            )
+        declaration = resolution.callee.function.prototype
         plan = require_semantic_metadata(
             resolution.arguments,
             node=declaration,
