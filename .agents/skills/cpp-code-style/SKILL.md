@@ -22,6 +22,12 @@ naming, formatting, and the configured language standard for each source file.
 
 ## Style and safety
 
+- Name first-party native sources by their module or responsibility. Omit the
+  project prefix when the directory already identifies the owner, as in
+  `arx/native/socket.c`. Keep vendored code in a separate vendor directory and
+  retain its upstream filenames and license notices.
+- Keep the component prefix on exported C ABI symbols, such as `arx_socket_*`.
+  The linker resolves symbols by name across native objects and libraries.
 - Prefer minimal functions with one responsibility and clear ownership
   boundaries. Use RAII, scoped cleanup, explicit `const` references and checked
   narrowing. Avoid raw owning allocations when a managed type already exists.

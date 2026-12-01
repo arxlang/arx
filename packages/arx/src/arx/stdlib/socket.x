@@ -15,6 +15,10 @@ extern arx_socket_read(handle: SocketHandle, max_size: i64) -> private :: bytes
 extern arx_socket_send_all(handle: SocketHandle, data: bytes) -> private :: i32
 extern arx_socket_shutdown_write(handle: SocketHandle) -> private :: i32
 
+MAX_PORT: const :: i32 = 65535
+MAX_READ_BYTES: const :: i64 = 65536
+
+
 fn check_status(status: i32, operation: str) -> private :: none:
   ```
   title: Translate a native socket status into a recoverable exception.
@@ -32,6 +36,20 @@ fn check_status(status: i32, operation: str) -> private :: none:
   if status == 6:
     raise OSError("could not allocate socket storage")
   raise OSError("socket operation failed: " + operation)
+
+
+fn validate_endpoint(
+  host: str,
+  port: i32,
+  min_port: i32,
+  timeout_ms: i32
+) -> private :: none:
+  ```
+  title: Validate endpoint options before allocating a socket.
+  ```
+  if host == "" or port < min_port or port > MAX_PORT or timeout_ms <= 0:
+    raise ValueError("invalid socket options")
+
 
 class TcpStream:
   ```
@@ -62,12 +80,16 @@ class TcpStream:
   fn read_bytes(self, max_bytes: i64) -> bytes:
     ```
     title: Receive at most max_bytes octets.
-    summary: Size must be positive. An empty result is EOF. The owned result
-      survives close. A timeout raises OSError.
+    summary: Size must be positive. Each read returns at most 65536 octets.
+      An empty result is EOF. The owned result survives close. A timeout raises
+      OSError.
     ```
     if max_bytes <= 0:
       raise ValueError("socket read size must be positive")
-    return arx_socket_read(self.handle, max_bytes)
+    capacity: i64 = max_bytes
+    if capacity > MAX_READ_BYTES:
+      capacity = MAX_READ_BYTES
+    return arx_socket_read(self.handle, capacity)
 
   fn send_all(self, data: bytes) -> none:
     ```
@@ -81,6 +103,7 @@ class TcpStream:
     title: Finish sending while keeping the read side open.
     ```
     check_status(arx_socket_shutdown_write(self.handle), "shutdown")
+
 
 class TcpListener:
   ```
@@ -127,24 +150,48 @@ class TcpListener:
     check_status(arx_socket_accept(self.handle, handle), "accept")
     return stream
 
-fn connect(host: str, port: i32, connect_timeout_ms: i32 = 30000, io_timeout_ms: i32 = 30000) -> TcpStream:
+
+fn connect(
+  host: str,
+  port: i32,
+  connect_timeout_ms: i32 = 30000,
+  io_timeout_ms: i32 = 30000
+) -> TcpStream:
   ```
   title: Connect to a TCP endpoint.
   summary: Resolve the hostname, then apply one deadline across address attempts.
     The separate I/O timeout applies to each read or send. Timeouts are positive.
   ```
+  validate_endpoint(host, port, 1, connect_timeout_ms)
+  if io_timeout_ms <= 0:
+    raise ValueError("invalid socket options")
   handle: SocketHandle = arx_socket_new()
   stream: TcpStream = TcpStream(handle)
-  check_status(arx_socket_connect(handle, host, port, connect_timeout_ms, io_timeout_ms), "connect")
+  check_status(
+    arx_socket_connect(handle, host, port, connect_timeout_ms, io_timeout_ms),
+    "connect"
+  )
   return stream
 
-fn listen(host: str, port: i32, backlog: i32 = 128, timeout_ms: i32 = 30000) -> TcpListener:
+
+fn listen(
+  host: str,
+  port: i32,
+  backlog: i32 = 128,
+  timeout_ms: i32 = 30000
+) -> TcpListener:
   ```
   title: Bind and listen on a TCP endpoint.
   summary: Port zero requests a port from the operating system. The backlog
     and timeout are positive.
   ```
+  validate_endpoint(host, port, 0, timeout_ms)
+  if backlog <= 0:
+    raise ValueError("invalid socket options")
   handle: SocketHandle = arx_socket_new()
   listener: TcpListener = TcpListener(handle)
-  check_status(arx_socket_listen(handle, host, port, backlog, timeout_ms), "listen")
+  check_status(
+    arx_socket_listen(handle, host, port, backlog, timeout_ms),
+    "listen"
+  )
   return listener

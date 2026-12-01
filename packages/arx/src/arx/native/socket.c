@@ -227,16 +227,14 @@ static bool bind_listener(socket_fd fd, const struct addrinfo* address,
          listen(fd, backlog) == 0;
 }
 
-/* backlog == 0 selects a client connection; positive values select listen. */
+/* The Arx wrappers validate endpoint options before calling this adapter. */
 static int32_t open_endpoint(arx_socket* state, const char* host, int32_t port,
-                             int32_t backlog, int32_t connect_timeout_ms,
-                             int32_t io_timeout_ms) {
-  if (!host || !*host || port < 0 || port > 65535 || backlog < 0 ||
-      (backlog == 0 && port == 0) || connect_timeout_ms <= 0 ||
-      io_timeout_ms <= 0) return SOCKET_INVALID;
+                             bool listening, int32_t backlog,
+                             int32_t connect_timeout_ms, int32_t io_timeout_ms) {
+  if (!host) return SOCKET_INVALID;
   int32_t status = start_network(state);
   if (status != SOCKET_OK) return status;
-  char service[6];
+  char service[12];
   (void)snprintf(service, sizeof(service), "%d", (int)port);
   struct addrinfo hints = {0};
   hints.ai_family = AF_UNSPEC;
@@ -252,7 +250,7 @@ static int32_t open_endpoint(arx_socket* state, const char* host, int32_t port,
   status = SOCKET_OS_ERROR;
   for (const struct addrinfo* address = addresses; address;
        address = address->ai_next) {
-    if (!backlog) {
+    if (!listening) {
       int64_t now = monotonic_ms();
       if (now < 0 || deadline < 0) break;
       if (now >= deadline) {
@@ -264,7 +262,7 @@ static int32_t open_endpoint(arx_socket* state, const char* host, int32_t port,
                           address->ai_protocol);
     if (fd == BAD_SOCKET) continue;
     if (prepare_fd(fd)) {
-      if (backlog) {
+      if (listening) {
         if (bind_listener(fd, address, backlog)) status = SOCKET_OK;
       } else {
         status = connect_fd(fd, address, deadline);
@@ -286,13 +284,13 @@ static int32_t open_endpoint(arx_socket* state, const char* host, int32_t port,
 
 int32_t arx_socket_connect(arx_socket* state, const char* host, int32_t port,
                            int32_t connect_timeout_ms, int32_t io_timeout_ms) {
-  return open_endpoint(state, host, port, 0, connect_timeout_ms, io_timeout_ms);
+  return open_endpoint(state, host, port, false, 0, connect_timeout_ms,
+                       io_timeout_ms);
 }
 
 int32_t arx_socket_listen(arx_socket* state, const char* host, int32_t port,
                           int32_t backlog, int32_t timeout_ms) {
-  if (backlog <= 0) return SOCKET_INVALID;
-  return open_endpoint(state, host, port, backlog, timeout_ms, timeout_ms);
+  return open_endpoint(state, host, port, true, backlog, timeout_ms, timeout_ms);
 }
 
 int32_t arx_socket_local_port(arx_socket* state) {
@@ -360,13 +358,13 @@ int32_t arx_socket_read(arx_socket* state, int64_t max_size,
   if (count) *count = 0;
   if (!out || !count || !error) return SOCKET_INVALID;
   int32_t status = arx_socket_require_open(state);
-  if (status == SOCKET_OK && max_size <= 0) status = SOCKET_INVALID;
+  if (status == SOCKET_OK && (max_size <= 0 || max_size > INT_MAX))
+    status = SOCKET_INVALID;
   if (status != SOCKET_OK) {
     (void)snprintf(error, 256, "%s", read_error(status));
     return status;
   }
-  /* A TCP read is allowed to return a short chunk. Bound the allocation. */
-  const int capacity = max_size > 65536 ? 65536 : (int)max_size;
+  const int capacity = (int)max_size;
   const int64_t deadline = deadline_after(state->timeout_ms);
   unsigned char* data = NULL;
   while ((status = wait_ready(state->fd, false, deadline)) == SOCKET_OK) {
