@@ -255,7 +255,9 @@ jobs:
           poetry install --no-directory
           poetry install
       - name: Install system sanitizer toolchain
-        run: sudo apt-get update && sudo apt-get install -y clang
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang libcurl4-openssl-dev pkg-config openssl
       - name: Check native prerequisites
         run: python scripts/check_native_test_environment.py
       - name: Exercise native ownership, kernels and Parquet with sanitizers
@@ -263,3 +265,11 @@ jobs:
           SANITIZER_CC: /usr/bin/clang
           SANITIZER_CXX: /usr/bin/clang++
         run: makim irx.test-sanitizers
+      - name: Exercise HTTPS streaming with sanitizers
+        env:
+          CC: /usr/bin/clang
+          CFLAGS: -fsanitize=address,undefined -fno-omit-frame-pointer
+          UBSAN_OPTIONS: halt_on_error=1
+        run: |
+          python_binary="$(command -v python)"
+          PATH=/usr/bin:/bin "$python_binary" scripts/test_http_runtime.py
