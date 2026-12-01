@@ -579,7 +579,13 @@ class FunctionVisitorMixin(ClassVisitorMixin):
         returns: The LLVM function type for one semantic signature.
         """
         args_type: list[ir.Type] = []
+        bytes_abi = signature.ffi is not None and signature.ffi.byte_buffers
         for parameter in signature.parameters:
+            if bytes_abi and isinstance(parameter.type_, astx.Bytes):
+                args_type.extend(
+                    (self._llvm.INT8_TYPE.as_pointer(), self._llvm.INT64_TYPE)
+                )
+                continue
             llvm_type = self._llvm_type_for_ast_type(parameter.type_)
             if llvm_type is None:
                 raise_lowering_error(
@@ -608,6 +614,16 @@ class FunctionVisitorMixin(ClassVisitorMixin):
             if not isinstance(return_type, ir.VoidType):
                 args_type.append(return_type.as_pointer())
             return_type = ir.IntType(32)
+        elif bytes_abi and isinstance(signature.return_type, astx.Bytes):
+            pointer = self._llvm.INT8_TYPE.as_pointer()
+            args_type.extend(
+                (
+                    pointer.as_pointer(),
+                    self._llvm.INT64_TYPE.as_pointer(),
+                    pointer,
+                )
+            )
+            return_type = self._llvm.INT32_TYPE
         return ir.FunctionType(
             return_type,
             args_type,
@@ -701,8 +717,19 @@ class FunctionVisitorMixin(ClassVisitorMixin):
         offset = int(signature.exception_abi)
         if offset:
             fn.args[0].name = "context"
-        for idx, symbol in enumerate(function.args):
-            fn.args[idx + offset].name = symbol.name
+        index = offset
+        for position, symbol in enumerate(function.args):
+            fn.args[index].name = symbol.name
+            index += 1
+            if (
+                signature.ffi is not None
+                and signature.ffi.byte_buffers
+                and isinstance(
+                    signature.parameters[position].type_, astx.Bytes
+                )
+            ):
+                fn.args[index].name = f"{symbol.name}.length"
+                index += 1
         if offset and not isinstance(signature.return_type, astx.NoneType):
             fn.args[-1].name = "result_out"
         self.llvm_function_signatures[fn.name] = signature
