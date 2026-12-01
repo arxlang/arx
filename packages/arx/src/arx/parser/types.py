@@ -289,6 +289,44 @@ class TypeParserMixin(ParserMixinBase):
             f"An explicit initializer is required."
         )
 
+    @private
+    @typechecked
+    def parse_function_type(
+        self, *, allow_template_vars: bool
+    ) -> astx.FunctionType:
+        """
+        title: Parse a positional function signature.
+        parameters:
+          allow_template_vars: Whether to permit enclosing type variables.
+        returns: The function type annotation.
+        """
+        location = self.tokens.cur_tok.location
+        self.tokens.get_next_token()
+        previous_layout = self.tokens.ignore_indentation
+        self.tokens.ignore_indentation = True
+        parameters: list[astx.DataType] = []
+        try:
+            self._consume_operator("(")
+            while not self._is_operator(")"):
+                parameters.append(
+                    self.parse_type(
+                        allow_template_vars=allow_template_vars,
+                        type_context=TypeUseContext.NESTED,
+                    )
+                )
+                if self._is_operator(")"):
+                    break
+                self._consume_operator(",")
+        finally:
+            self.tokens.ignore_indentation = previous_layout
+        self._consume_operator(")")
+        self._consume_operator("->")
+        result = self.parse_type(
+            allow_template_vars=allow_template_vars,
+            type_context=TypeUseContext.NESTED,
+        )
+        return astx.FunctionType(tuple(parameters), result, loc=location)
+
     def parse_type(
         self,
         *,
@@ -335,6 +373,10 @@ class TypeParserMixin(ParserMixinBase):
                 # The token after ')' may be a body's or sibling's indentation.
                 self.tokens.ignore_indentation = previous_layout
             self._consume_operator(")")
+        elif self.tokens.cur_tok.kind == TokenKind.kw_function:
+            type_ = self.parse_function_type(
+                allow_template_vars=allow_template_vars
+            )
         elif self.tokens.cur_tok.kind == TokenKind.none_literal:
             self.tokens.get_next_token()  # eat none
             type_ = astx.NoneType(loc=type_location)

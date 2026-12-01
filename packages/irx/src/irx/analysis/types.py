@@ -193,6 +193,25 @@ def sequence_element_type(type_: astx.SequenceType) -> astx.DataType:
     return type_.element_type
 
 
+@private
+@typechecked
+def supports_function_value_type(type_: astx.DataType) -> bool:
+    """
+    title: Check whether a value type can cross an indirect Arx call.
+    parameters:
+      type_: Type of a parameter or result.
+    returns: Whether the existing by-value ABI supports this type.
+    """
+    return (
+        is_numeric_type(type_)
+        or is_boolean_type(type_)
+        or is_string_type(type_)
+        or isinstance(
+            type_, astx.Bytes | astx.ClassType | astx.FunctionType
+        )
+    )
+
+
 @public
 @typechecked
 def contains_template_variables(type_: astx.DataType | None) -> bool:
@@ -206,6 +225,11 @@ def contains_template_variables(type_: astx.DataType | None) -> bool:
     """
     if isinstance(type_, astx.TemplateTypeVar):
         return True
+    if isinstance(type_, astx.FunctionType):
+        return any(
+            contains_template_variables(item)
+            for item in (*type_.parameter_types, type_.return_type)
+        )
     if isinstance(type_, astx.WeakClassType):
         return contains_template_variables(type_.target)
     if isinstance(type_, (astx.ListType, astx.TupleType)):
@@ -409,6 +433,14 @@ def clone_type(type_: astx.DataType) -> astx.DataType:
             setattr(cloned, "alias_name", alias_name)
         return cloned
 
+    if isinstance(type_, astx.FunctionType):
+        return with_alias(
+            astx.FunctionType(
+                tuple(clone_type(item) for item in type_.parameter_types),
+                clone_type(type_.return_type),
+                loc=type_.loc,
+            )
+        )
     if isinstance(type_, astx.NullableType):
         return with_alias(astx.NullableType(clone_type(type_.value_type)))
     if isinstance(type_, astx.WeakClassType):
@@ -593,6 +625,9 @@ def display_type_name(type_: astx.DataType | None) -> str:
     alias_name = getattr(type_, "alias_name", None)
     if isinstance(alias_name, str):
         return alias_name
+    if isinstance(type_, astx.FunctionType):
+        parameters = ", ".join(map(display_type_name, type_.parameter_types))
+        return f"fn({parameters}) -> {display_type_name(type_.return_type)}"
     if isinstance(type_, astx.IterationConstraint):
         kind = "iterator" if type_.requires_iterator else "iterable"
         return f"{kind}[{display_type_name(type_.element_type)}]"
@@ -712,6 +747,19 @@ def same_type(lhs: astx.DataType | None, rhs: astx.DataType | None) -> bool:
     """
     if lhs is None or rhs is None:
         return False
+    if isinstance(lhs, astx.FunctionType) and isinstance(
+        rhs, astx.FunctionType
+    ):
+        return (
+            len(lhs.parameter_types) == len(rhs.parameter_types)
+            and all(
+                same_type(left, right)
+                for left, right in zip(
+                    lhs.parameter_types, rhs.parameter_types, strict=True
+                )
+            )
+            and same_type(lhs.return_type, rhs.return_type)
+        )
     if isinstance(lhs, astx.IterationConstraint) and isinstance(
         rhs, astx.IterationConstraint
     ):
@@ -1553,6 +1601,11 @@ def contains_inferred_type(type_: astx.DataType | None) -> bool:
     """
     if isinstance(type_, astx.InferredType):
         return True
+    if isinstance(type_, astx.FunctionType):
+        return any(
+            contains_inferred_type(item)
+            for item in (*type_.parameter_types, type_.return_type)
+        )
     if isinstance(type_, astx.DataFrameType) and type_.columns is not None:
         if any(
             contains_inferred_type(column.type_) for column in type_.columns

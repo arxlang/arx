@@ -1502,7 +1502,7 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
             )
         if isinstance(type_, astx.SequenceType):
             return sequence_view_type()
-        if isinstance(type_, astx.WeakClassType):
+        if isinstance(type_, astx.WeakClassType | astx.FunctionType):
             return self._llvm.OPAQUE_POINTER_TYPE
         if isinstance(type_, astx.NullableType):
             if (payload := nullable_class_type(type_)) is not None:

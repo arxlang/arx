@@ -108,3 +108,24 @@ fn test_name_first_binding_and_inference() -> none:
   for index: auto = 0; index < 3; ++index:
     total += index
   assert total == 3
+
+fn choose_increment() -> fn(i32) -> i32:
+  ```
+  title: Return a function value from a named function.
+  ```
+  return increment_local
+
+fn verify_zero() -> none:
+  ```
+  title: Return through a function value with no parameters or result.
+  ```
+  assert add(0, 0) == 0
+
+fn test_function_values() -> none:
+  ```
+  title: Invoke returned and inferred function values.
+  ```
+  increment: auto = choose_increment()
+  assert increment(4) == 5
+  operation: fn() -> none = verify_zero
+  operation()

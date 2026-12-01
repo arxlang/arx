@@ -90,5 +90,6 @@ def list_supports_owned_element(type_: astx.DataType | None) -> bool:
             astx.Boolean,
             astx.String,
             astx.UTF8String,
+            astx.FunctionType,
         ),
     )

@@ -66,6 +66,7 @@ from irx.analysis.types import (
     is_assignable,
     is_string_type,
     nullable_class_type,
+    supports_function_value_type,
     union_storage_type,
 )
 from irx.base.visitors.base import BaseVisitor
@@ -1551,6 +1552,46 @@ class SemanticAnalyzerCore(BaseVisitor):
             is_sequence_element,
         )
 
+        if isinstance(type_, astx.FunctionType):
+            result = type_.return_type
+            if any(
+                not supports_function_value_type(item)
+                for item in type_.parameter_types
+            ) or not (
+                isinstance(result, astx.NoneType)
+                or supports_function_value_type(result)
+            ):
+                self.context.diagnostics.add(
+                    "function values require concrete by-value parameters "
+                    "and a supported result type",
+                    node=node,
+                    source=get_node_source_location(type_),
+                    code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+                )
+                return FailedInferenceType()
+            for part in (*type_.parameter_types, result):
+                self._resolve_declared_type(
+                    part, node=node, unknown_message=unknown_message
+                )
+            if (
+                isinstance(
+                    node,
+                    astx.VariableDeclaration | astx.InlineVariableDeclaration,
+                )
+                and node.type_ is type_
+                and (
+                    node.value is None
+                    or isinstance(node.value, astx.Undefined)
+                )
+            ):
+                self.context.diagnostics.add(
+                    "function values require an explicit initializer",
+                    node=node,
+                    code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+                )
+            self._set_type(type_, type_)
+            return type_
+
         if (
             storage_required
             and isinstance(type_, astx.NoneType)
@@ -1635,6 +1676,13 @@ class SemanticAnalyzerCore(BaseVisitor):
             return type_
         if storage_required and isinstance(type_, astx.ListType):
             element_type = list_element_type(type_)
+            leaf = element_type
+            while isinstance(leaf, astx.ListType):
+                leaf = list_element_type(leaf)
+            if isinstance(leaf, astx.FunctionType):
+                self._resolve_declared_type(
+                    leaf, node=node, unknown_message=unknown_message
+                )
             if isinstance(
                 element_type,
                 astx.NoneType | astx.NullableType | astx.UnionType,

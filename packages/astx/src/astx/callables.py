@@ -212,6 +212,57 @@ def materialize_call_operands(
 
 @public
 @typechecked
+class FunctionType(DataType):
+    """
+    title: The positional signature of a function value.
+    attributes:
+      parameter_types: Parameter types in declaration order.
+      return_type: The result type.
+    """
+
+    parameter_types: tuple[DataType, ...]
+    return_type: DataType
+
+    def __init__(
+        self,
+        parameter_types: tuple[DataType, ...],
+        return_type: DataType,
+        loc: SourceLocation = NO_SOURCE_LOCATION,
+    ) -> None:
+        """
+        title: Construct a function type.
+        parameters:
+          parameter_types: Parameter types in declaration order.
+          return_type: The result type.
+          loc: Source coordinates associated with the type.
+        """
+        super().__init__(loc=loc)
+        self.kind = ASTKind.FunctionTypeKind
+        self.parameter_types = parameter_types
+        self.return_type = return_type
+
+    def get_struct(self, simplified: bool = False) -> ReprStruct:
+        """
+        title: Represent the ordered parameter types and result type.
+        parameters:
+          simplified: Whether to request the compact representation.
+        returns: Structured representation of the type.
+        """
+        return self._prepare_struct(
+            "FUNCTION-TYPE",
+            {
+                "parameters": [
+                    item.get_struct(simplified)
+                    for item in self.parameter_types
+                ],
+                "return_type": self.return_type.get_struct(simplified),
+            },
+            simplified,
+        )
+
+
+@public
+@typechecked
 class FunctionCall(DataType):
     """
     title: AST class for function call.

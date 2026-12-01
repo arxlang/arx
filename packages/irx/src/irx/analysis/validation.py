@@ -11,6 +11,8 @@ from typing import cast
 
 import astx
 
+from public import private
+
 from irx.analysis.borrows import (
     check_call_borrows,
     validate_call_operand_mode,
@@ -19,9 +21,12 @@ from irx.analysis.call_arguments import argument_slots, call_evaluations
 from irx.analysis.resolved_nodes import (
     CallableResolution,
     CallResolution,
+    CallingConvention,
     FailedInferenceType,
+    FunctionSignature,
     ImplicitConversion,
     ParameterPassingKind,
+    ParameterSpec,
     ResolvedCallArguments,
     ResolvedDefaultArgument,
     ResolvedSequenceAccess,
@@ -232,81 +237,14 @@ def validate_call(
                     node=value,
                     code=DiagnosticCodes.FFI_INVALID_SIGNATURE,
                 )
-    resolved_argument_types: list[astx.DataType | None] = []
-    implicit_conversions: list[ImplicitConversion | None] = []
-    sequence_arguments: list[ResolvedSequenceAccess | None] = []
-    for source_index, (slot, arg_type) in enumerate(
-        zip(slots or (), arg_types)
-    ):
-        if isinstance(arg_type, FailedInferenceType):
-            resolved_argument_types.append(None)
-            implicit_conversions.append(None)
-            sequence_arguments.append(None)
-            continue
-        argument = evaluations[source_index]
-        parameter = (
-            signature.parameters[slot]
-            if slot < len(signature.parameters)
-            else None
-        )
-        passing = (
-            parameter.passing_kind
-            if parameter is not None
-            else ParameterPassingKind.BY_VALUE
-        )
-        validate_call_operand_mode(
-            diagnostics,
-            argument,
-            passing,
-            label=f"argument {source_index + 1} of call to '{function.name}'",
-        )
-        if parameter is not None:
-            target: astx.DataType | None = parameter.type_
-            compatible = (
-                is_assignable(target, arg_type)
-                if passing is ParameterPassingKind.BY_VALUE
-                else same_type(target, arg_type)
-            )
-            if not compatible:
-                diagnostics.add(
-                    f"argument {source_index + 1} of call to "
-                    f"'{function.name}' expects "
-                    f"{display_type_name(target)} but got "
-                    f"{display_type_name(arg_type)}",
-                    node=evaluations[source_index],
-                    code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
-                    notes=_implicit_conversion_note(arg_type, target),
-                )
-        else:
-            target = _variadic_argument_type(arg_type)
-            if target is None:
-                diagnostics.add(
-                    f"variadic argument {source_index + 1} of call to "
-                    f"'{function.name}' uses unsupported type "
-                    f"{display_type_name(arg_type)}",
-                    node=evaluations[source_index],
-                    code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
-                )
-        resolved_argument_types.append(target)
-        adapter = (
-            resolve_sequence_access(arg_type, evaluations[source_index])
-            if isinstance(target, astx.SequenceType)
-            else None
-        )
-        sequence_arguments.append(adapter)
-        if isinstance(target, astx.SequenceType) and adapter is None:
-            diagnostics.add(
-                "sequence parameters require a matching numeric list, rank- "
-                "one tensor, or typed Series; nullable elements require a "
-                "nullable contract",
-                node=evaluations[source_index],
-                code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
-            )
-        implicit_conversions.append(
-            None
-            if same_type(target, arg_type) or target is None
-            else ImplicitConversion(arg_type, target)
-        )
+    types, conversions, sequence_arguments = validate_call_arguments(
+        diagnostics,
+        signature,
+        evaluations,
+        slots or (),
+        arg_types,
+        name=function.name,
+    )
     actual = binding_function or function
     visible = tuple(actual.prototype.args.nodes)
     hidden = len(actual.args) - len(visible)
@@ -337,11 +275,180 @@ def validate_call(
     return CallResolution(
         callee=_callable_resolution(function),
         signature=signature,
-        resolved_argument_types=tuple(resolved_argument_types),
+        resolved_argument_types=types,
         result_type=signature.return_type,
-        implicit_conversions=tuple(implicit_conversions),
+        implicit_conversions=conversions,
         arguments=plan,
-        sequence_arguments=tuple(sequence_arguments),
+        sequence_arguments=sequence_arguments,
+    )
+
+
+@private
+@typechecked
+def validate_call_arguments(
+    diagnostics: DiagnosticBag,
+    signature: FunctionSignature,
+    evaluations: tuple[astx.DataType, ...],
+    slots: tuple[int, ...],
+    arg_types: list[astx.DataType | None],
+    *,
+    name: str,
+) -> tuple[
+    tuple[astx.DataType | None, ...],
+    tuple[ImplicitConversion | None, ...],
+    tuple[ResolvedSequenceAccess | None, ...],
+]:
+    """
+    title: Check passing modes and record conversions for supplied arguments.
+    parameters:
+      diagnostics: Collected diagnostics.
+      signature: The callable's ABI.
+      evaluations: Argument expressions in source order.
+      slots: Bound parameter index for each expression.
+      arg_types: Resolved source argument types.
+      name: Source name used in call diagnostics.
+    returns: Target types, conversions, and any sequence adapters.
+    """
+    resolved_argument_types: list[astx.DataType | None] = []
+    implicit_conversions: list[ImplicitConversion | None] = []
+    sequence_arguments: list[ResolvedSequenceAccess | None] = []
+    for source_index, (slot, arg_type) in enumerate(zip(slots, arg_types)):
+        if isinstance(arg_type, FailedInferenceType):
+            resolved_argument_types.append(None)
+            implicit_conversions.append(None)
+            sequence_arguments.append(None)
+            continue
+        argument = evaluations[source_index]
+        parameter = (
+            signature.parameters[slot]
+            if slot < len(signature.parameters)
+            else None
+        )
+        passing = (
+            parameter.passing_kind
+            if parameter is not None
+            else ParameterPassingKind.BY_VALUE
+        )
+        validate_call_operand_mode(
+            diagnostics,
+            argument,
+            passing,
+            label=f"argument {source_index + 1} of call to '{name}'",
+        )
+        if parameter is not None:
+            target: astx.DataType | None = parameter.type_
+            compatible = (
+                is_assignable(target, arg_type)
+                if passing is ParameterPassingKind.BY_VALUE
+                else same_type(target, arg_type)
+            )
+            if not compatible:
+                diagnostics.add(
+                    f"argument {source_index + 1} of call to "
+                    f"'{name}' expects "
+                    f"{display_type_name(target)} but got "
+                    f"{display_type_name(arg_type)}",
+                    node=evaluations[source_index],
+                    code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+                    notes=_implicit_conversion_note(arg_type, target),
+                )
+        else:
+            target = _variadic_argument_type(arg_type)
+            if target is None:
+                diagnostics.add(
+                    f"variadic argument {source_index + 1} of call to "
+                    f"'{name}' uses unsupported type "
+                    f"{display_type_name(arg_type)}",
+                    node=evaluations[source_index],
+                    code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+                )
+        resolved_argument_types.append(target)
+        adapter = (
+            resolve_sequence_access(arg_type, evaluations[source_index])
+            if isinstance(target, astx.SequenceType)
+            else None
+        )
+        sequence_arguments.append(adapter)
+        if isinstance(target, astx.SequenceType) and adapter is None:
+            diagnostics.add(
+                "sequence parameters require a matching numeric list, rank- "
+                "one tensor, or typed Series; nullable elements require a "
+                "nullable contract",
+                node=evaluations[source_index],
+                code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+            )
+        implicit_conversions.append(
+            None
+            if same_type(target, arg_type) or target is None
+            else ImplicitConversion(arg_type, target)
+        )
+    return (
+        tuple(resolved_argument_types),
+        tuple(implicit_conversions),
+        tuple(sequence_arguments),
+    )
+
+
+@private
+@typechecked
+def validate_indirect_call(
+    diagnostics: DiagnosticBag,
+    node: astx.FunctionCall,
+    callee: astx.Identifier,
+    type_: astx.FunctionType,
+    arg_types: list[astx.DataType | None],
+) -> CallResolution | None:
+    """
+    title: Validate a positional call through a typed value.
+    parameters:
+      diagnostics: Collected diagnostics.
+      node: Source call.
+      callee: Resolved expression supplying the function value.
+      type_: Declared function type.
+      arg_types: Resolved source argument types.
+    returns: The indirect call plan when arity and call form are valid.
+    """
+    if node.keywords or astx.get_template_args(node):
+        diagnostics.add(
+            "function values accept only positional arguments",
+            node=node,
+            code=DiagnosticCodes.SEMANTIC_CALL_ARITY,
+        )
+        return None
+    evaluations = call_evaluations(node)
+    if len(evaluations) != len(type_.parameter_types):
+        diagnostics.add(
+            f"call to '{callee.name}' expects {len(type_.parameter_types)} "
+            f"arguments but got {len(evaluations)}",
+            node=node,
+            code=DiagnosticCodes.SEMANTIC_CALL_ARITY,
+        )
+        return None
+    signature = FunctionSignature(
+        name=callee.name,
+        parameters=tuple(
+            ParameterSpec(str(index + 1), param)
+            for index, param in enumerate(type_.parameter_types)
+        ),
+        return_type=type_.return_type,
+        calling_convention=CallingConvention.IRX_DEFAULT,
+    )
+    check_call_borrows(diagnostics, (callee, *evaluations))
+    slots = tuple(range(len(evaluations)))
+    types, conversions, sequence_arguments = validate_call_arguments(
+        diagnostics, signature, evaluations, slots, arg_types, name=callee.name
+    )
+    return CallResolution(
+        callee=None,
+        signature=signature,
+        resolved_argument_types=types,
+        result_type=signature.return_type,
+        implicit_conversions=conversions,
+        arguments=ResolvedCallArguments(
+            evaluations, slots, (), (), None, len(evaluations)
+        ),
+        sequence_arguments=sequence_arguments,
+        indirect_callee=callee,
     )
 
 
