@@ -189,6 +189,20 @@ fn main() -> i32:
   return math.square(4) + math.clamp(0 - 3, 0, 2)
 ```
 
+Use `stdlib.json` to read a JSON configuration and select typed values.
+
+```arx
+import json from stdlib
+
+fn read_port(source: str) -> i64:
+  return json.loads(source).get("server").get("port").as_i64()
+```
+
+`json.load` and `json.dump` work with open text files. For a parsed value,
+`json.dumps` preserves number spellings and the original text inside the
+value. `as_str` raises `ValueError` for a decoded NUL because Arx strings
+cannot store it. The encoded escape is preserved when writing the value back.
+
 ## Bundled `builtins`
 
 Some compiler-provided builtins live in bundled `.x` package resources,
