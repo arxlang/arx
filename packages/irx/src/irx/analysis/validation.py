@@ -20,8 +20,8 @@ from irx.analysis.borrows import (
 from irx.analysis.call_arguments import argument_slots, call_evaluations
 from irx.analysis.resolved_nodes import (
     CallableResolution,
-    CallResolution,
     CallingConvention,
+    CallResolution,
     FailedInferenceType,
     FunctionSignature,
     ImplicitConversion,
@@ -395,7 +395,7 @@ def validate_indirect_call(
     diagnostics: DiagnosticBag,
     node: astx.FunctionCall,
     callee: astx.Identifier,
-    type_: astx.FunctionType,
+    type_: astx.CallableType,
     arg_types: list[astx.DataType | None],
 ) -> CallResolution | None:
     """

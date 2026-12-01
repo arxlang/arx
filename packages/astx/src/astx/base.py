@@ -147,7 +147,7 @@ class ASTKind(Enum):
     ListComprehensionKind = -410
     SetComprehensionKind = -411
     YieldStmtKind = -412
-    FunctionTypeKind = -413
+    CallableTypeKind = -413
 
     # control flow
     IfStmtKind = -500

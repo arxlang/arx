@@ -206,9 +206,7 @@ def supports_function_value_type(type_: astx.DataType) -> bool:
         is_numeric_type(type_)
         or is_boolean_type(type_)
         or is_string_type(type_)
-        or isinstance(
-            type_, astx.Bytes | astx.ClassType | astx.FunctionType
-        )
+        or isinstance(type_, astx.Bytes | astx.ClassType | astx.CallableType)
     )
 
 
@@ -225,7 +223,7 @@ def contains_template_variables(type_: astx.DataType | None) -> bool:
     """
     if isinstance(type_, astx.TemplateTypeVar):
         return True
-    if isinstance(type_, astx.FunctionType):
+    if isinstance(type_, astx.CallableType):
         return any(
             contains_template_variables(item)
             for item in (*type_.parameter_types, type_.return_type)
@@ -433,9 +431,9 @@ def clone_type(type_: astx.DataType) -> astx.DataType:
             setattr(cloned, "alias_name", alias_name)
         return cloned
 
-    if isinstance(type_, astx.FunctionType):
+    if isinstance(type_, astx.CallableType):
         return with_alias(
-            astx.FunctionType(
+            astx.CallableType(
                 tuple(clone_type(item) for item in type_.parameter_types),
                 clone_type(type_.return_type),
                 loc=type_.loc,
@@ -625,9 +623,10 @@ def display_type_name(type_: astx.DataType | None) -> str:
     alias_name = getattr(type_, "alias_name", None)
     if isinstance(alias_name, str):
         return alias_name
-    if isinstance(type_, astx.FunctionType):
+    if isinstance(type_, astx.CallableType):
         parameters = ", ".join(map(display_type_name, type_.parameter_types))
-        return f"fn({parameters}) -> {display_type_name(type_.return_type)}"
+        result = display_type_name(type_.return_type)
+        return f"Callable[[{parameters}], {result}]"
     if isinstance(type_, astx.IterationConstraint):
         kind = "iterator" if type_.requires_iterator else "iterable"
         return f"{kind}[{display_type_name(type_.element_type)}]"
@@ -747,8 +746,8 @@ def same_type(lhs: astx.DataType | None, rhs: astx.DataType | None) -> bool:
     """
     if lhs is None or rhs is None:
         return False
-    if isinstance(lhs, astx.FunctionType) and isinstance(
-        rhs, astx.FunctionType
+    if isinstance(lhs, astx.CallableType) and isinstance(
+        rhs, astx.CallableType
     ):
         return (
             len(lhs.parameter_types) == len(rhs.parameter_types)
@@ -1601,7 +1600,7 @@ def contains_inferred_type(type_: astx.DataType | None) -> bool:
     """
     if isinstance(type_, astx.InferredType):
         return True
-    if isinstance(type_, astx.FunctionType):
+    if isinstance(type_, astx.CallableType):
         return any(
             contains_inferred_type(item)
             for item in (*type_.parameter_types, type_.return_type)

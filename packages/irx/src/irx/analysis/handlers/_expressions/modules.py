@@ -638,14 +638,14 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
             self._set_function(node, None)
             self._set_type(node, FailedInferenceType())
             return
-        type_ = astx.FunctionType(parameters, result, loc=node.loc)
+        type_ = astx.CallableType(parameters, result, loc=node.loc)
         self._resolve_declared_type(type_, node=node)
         self._set_function(node, function)
         self._set_type(node, type_)
 
     @private
     def resolve_indirect_call(
-        self, node: astx.FunctionCall, type_: astx.FunctionType
+        self, node: astx.FunctionCall, type_: astx.CallableType
     ) -> None:
         """
         title: Analyze a call through a local binding before its arguments.
@@ -851,7 +851,7 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
         info.resolved_method_call = None
         local_callee = self.context.scopes.resolve(node.fn)
         if local_callee is not None and isinstance(
-            local_callee.type_, astx.FunctionType
+            local_callee.type_, astx.CallableType
         ):
             info.resolved_function = None
             self.resolve_indirect_call(node, local_callee.type_)

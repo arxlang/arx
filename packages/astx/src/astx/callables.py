@@ -212,14 +212,16 @@ def materialize_call_operands(
 
 @public
 @typechecked
-class FunctionType(DataType):
+class CallableType(DataType):
     """
     title: The positional signature of a function value.
     attributes:
+      kind: Kind of value or operation.
       parameter_types: Parameter types in declaration order.
       return_type: The result type.
     """
 
+    kind: ASTKind
     parameter_types: tuple[DataType, ...]
     return_type: DataType
 
@@ -237,7 +239,7 @@ class FunctionType(DataType):
           loc: Source coordinates associated with the type.
         """
         super().__init__(loc=loc)
-        self.kind = ASTKind.FunctionTypeKind
+        self.kind = ASTKind.CallableTypeKind
         self.parameter_types = parameter_types
         self.return_type = return_type
 
@@ -249,7 +251,7 @@ class FunctionType(DataType):
         returns: Structured representation of the type.
         """
         return self._prepare_struct(
-            "FUNCTION-TYPE",
+            "CALLABLE-TYPE",
             {
                 "parameters": [
                     item.get_struct(simplified)

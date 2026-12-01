@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from arxpy import ArtifactKind, CompileError, Compiler
+from arxpy import ArtifactKind, CompileError, Compiler, ParseError
 from llvmlite import binding as llvm
 
 DOC = "```\ntitle: Typed function values\n```\n"
@@ -42,7 +42,7 @@ fn unavailable(request: Request) -> Response:
         + """import (Request, Response, health) from handlers
 import handlers
 
-type Handler = fn(Request) -> Response
+type Handler = Callable[[Request], Response]
 
 fn register(handler: Handler, routes: &&list[Handler]) -> none:
   routes.append(handler)
@@ -84,13 +84,16 @@ fn main() -> i32:
 @pytest.mark.parametrize(
     ("statement", "message"),
     [
-        ("handler: fn(i64) -> i32 = increment", "cannot assign"),
-        ("handler: fn(i32) -> i64 = increment", "cannot assign"),
-        ("handler: fn(i32) -> i32 = external", "cannot be used"),
-        ("handler: fn(none) -> i32 = increment", "by-value parameters"),
+        ("handler: Callable[[i64], i32] = increment", "cannot assign"),
+        ("handler: Callable[[i32], i64] = increment", "cannot assign"),
+        ("handler: Callable[[i32], i32] = external", "cannot be used"),
+        (
+            "handler: Callable[[none], i32] = increment",
+            "by-value parameters",
+        ),
         ("assert selected() == 1", "expects 1 arguments"),
         ("assert selected(value=1) == 1", "only positional"),
-        ("assert selected(false) == 1", "expects i32"),
+        ("assert selected(false) == 1", "expects Int32"),
     ],
 )
 def test_reject_invalid_function_values(statement: str, message: str) -> None:
@@ -109,7 +112,7 @@ fn increment(value: i32) -> i32:
   return value + 1
 
 fn main() -> i32:
-  selected: fn(i32) -> i32 = increment
+  selected: Callable[[i32], i32] = increment
   {statement}
   return 0
 """
@@ -117,3 +120,15 @@ fn main() -> i32:
     with pytest.raises(CompileError) as error:
         compiler.check(parsed)
     assert any(message in item.message for item in error.value.diagnostics)
+
+
+def test_callable_requires_parameter_list() -> None:
+    """
+    title: Require an explicit parameter list within a Callable annotation.
+    """
+    with pytest.raises(ParseError):
+        Compiler().parse_string(
+            DOC + """fn check(handler: Callable[i32, i32]) -> none:
+  assert false
+"""
+        )

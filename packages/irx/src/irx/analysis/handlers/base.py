@@ -1552,7 +1552,7 @@ class SemanticAnalyzerCore(BaseVisitor):
             is_sequence_element,
         )
 
-        if isinstance(type_, astx.FunctionType):
+        if isinstance(type_, astx.CallableType):
             result = type_.return_type
             if any(
                 not supports_function_value_type(item)
@@ -1679,7 +1679,7 @@ class SemanticAnalyzerCore(BaseVisitor):
             leaf = element_type
             while isinstance(leaf, astx.ListType):
                 leaf = list_element_type(leaf)
-            if isinstance(leaf, astx.FunctionType):
+            if isinstance(leaf, astx.CallableType):
                 self._resolve_declared_type(
                     leaf, node=node, unknown_message=unknown_message
                 )

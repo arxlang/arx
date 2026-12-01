@@ -98,7 +98,9 @@ groups:
 
       test-compiled:
         help: run compiled Arx language tests
-        run: arx test packages/arx/tests/arx
+        run: |
+          arx test packages/arx/tests/arx/test_functions.x --function-pattern test_function_values --traceback
+          arx test packages/arx/tests/arx
 
       test-smoke:
         help: run Arx CLI smoke tests against examples

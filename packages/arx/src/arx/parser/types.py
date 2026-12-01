@@ -90,6 +90,7 @@ _BUILTIN_TYPE_NAMES = (
     | frozenset(COLUMN_TYPE_NAMES)
     | frozenset(
         {
+            "Callable",
             "dataframe",
             "list",
             "sequence",
@@ -110,10 +111,10 @@ class TypeParserMixin(ParserMixinBase):
 
     def validate_type_declaration_name(self, target: str) -> None:
         """
-        title: Reject inference markers as names of declared types.
+        title: Reject contextual type names in declarations.
         summary: Auto remains a contextual value identifier, but cannot name
           a class, type alias, or template parameter because type positions
-          interpret it as an inference request.
+          interpret it as an inference request. Callable is a builtin type.
         parameters:
           target: Destination of the operation.
         """
@@ -123,6 +124,11 @@ class TypeParserMixin(ParserMixinBase):
                 f"a {target}; choose another name.",
                 self.tokens.cur_tok.location,
                 code="ARX-PARSE-TYPE-NAME-001",
+            )
+        if self.tokens.cur_tok.value == "Callable":
+            raise ParserException(
+                f"Callable cannot name a {target}; it is a builtin type.",
+                self.tokens.cur_tok.location,
             )
 
     def is_type_alias_decl_start(self) -> bool:
@@ -293,9 +299,9 @@ class TypeParserMixin(ParserMixinBase):
 
     @private
     @typechecked
-    def parse_function_type(
+    def parse_callable_type(
         self, *, allow_template_vars: bool
-    ) -> astx.FunctionType:
+    ) -> astx.CallableType:
         """
         title: Parse a positional function signature.
         parameters:
@@ -308,26 +314,30 @@ class TypeParserMixin(ParserMixinBase):
         self.tokens.ignore_indentation = True
         parameters: list[astx.DataType] = []
         try:
-            self._consume_operator("(")
-            while not self._is_operator(")"):
+            self._consume_operator("[")
+            self._consume_operator("[")
+            while not self._is_operator("]"):
                 parameters.append(
                     self.parse_type(
                         allow_template_vars=allow_template_vars,
                         type_context=TypeUseContext.NESTED,
                     )
                 )
-                if self._is_operator(")"):
+                if self._is_operator("]"):
                     break
+                self._consume_operator(",")
+            self._consume_operator("]")
+            self._consume_operator(",")
+            result = self.parse_type(
+                allow_template_vars=allow_template_vars,
+                type_context=TypeUseContext.NESTED,
+            )
+            if self._is_operator(","):
                 self._consume_operator(",")
         finally:
             self.tokens.ignore_indentation = previous_layout
-        self._consume_operator(")")
-        self._consume_operator("->")
-        result = self.parse_type(
-            allow_template_vars=allow_template_vars,
-            type_context=TypeUseContext.NESTED,
-        )
-        return astx.FunctionType(tuple(parameters), result, loc=location)
+        self._consume_operator("]")
+        return astx.CallableType(tuple(parameters), result, loc=location)
 
     def parse_type(
         self,
@@ -375,10 +385,6 @@ class TypeParserMixin(ParserMixinBase):
                 # The token after ')' may be a body's or sibling's indentation.
                 self.tokens.ignore_indentation = previous_layout
             self._consume_operator(")")
-        elif self.tokens.cur_tok.kind == TokenKind.kw_function:
-            type_ = self.parse_function_type(
-                allow_template_vars=allow_template_vars
-            )
         elif self.tokens.cur_tok.kind == TokenKind.none_literal:
             self.tokens.get_next_token()  # eat none
             type_ = astx.NoneType(loc=type_location)
@@ -407,7 +413,11 @@ class TypeParserMixin(ParserMixinBase):
             if allow_template_vars:
                 template_bound = self._lookup_template_bound(type_name)
 
-            if (
+            if type_name == "Callable":
+                type_ = self.parse_callable_type(
+                    allow_template_vars=allow_template_vars
+                )
+            elif (
                 type_name in self.weak_type_names
                 and type_name not in _BUILTIN_TYPE_NAMES
             ):

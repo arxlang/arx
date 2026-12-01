@@ -190,9 +190,9 @@ actual types; inference does not implicitly choose a nullable wrapper.
 
 ## Function Values
 
-Use a function name as a value and write its type as
-`fn(ParameterType) -> ResultType`. The type matches the parameter types in
-order and the result exactly.
+Use a function name as a value and annotate it with
+`Callable[[Param1, Param2], Result]`. The inner brackets give the parameter types
+in order. Use `Callable[[], Result]` for a function that takes no arguments.
 
 ````arx
 ```
@@ -201,21 +201,21 @@ title: Call a typed function value
 fn increment(value: i32) -> i32:
   return value + 1
 
-fn apply(operation: fn(i32) -> i32, value: i32) -> i32:
+fn apply(operation: Callable[[i32], i32], value: i32) -> i32:
   return operation(value)
 
 fn main() -> i32:
-  handler: fn(i32) -> i32 = increment
+  handler: Callable[[i32], i32] = increment
   assert apply(handler, 4) == 5
   return 0
 ````
 
-An ordinary Arx function with a concrete by-value signature can be passed,
-returned, or stored in a list. Function values support positional calls with
-all arguments supplied. Names and defaults belong to the declaration's direct
-call interface. The supported signature types are numeric scalars, Booleans,
-strings, bytes, classes, and function values. A function can also return
-`none`. The API accepts named Arx definitions with concrete signatures.
+A named Arx function with a concrete by-value signature can be passed, returned,
+or stored in a list. A call through a function value takes positional arguments.
+Parameter names and defaults belong to direct calls.
+
+Signatures can use numeric scalars, Booleans, strings, bytes, classes, and
+function values. A function can also return `none`.
 
 ## Function Body Rules
 

@@ -109,7 +109,7 @@ fn test_name_first_binding_and_inference() -> none:
     total += index
   assert total == 3
 
-fn choose_increment() -> fn(i32) -> i32:
+fn choose_increment() -> Callable[[i32], i32]:
   ```
   title: Return a function value from a named function.
   ```
@@ -127,5 +127,7 @@ fn test_function_values() -> none:
   ```
   increment: auto = choose_increment()
   assert increment(4) == 5
-  operation: fn() -> none = verify_zero
+  operation: Callable[[], none] = verify_zero
   operation()
+  combine: Callable[[i32, i32], i32] = add
+  assert combine(2, 3) == 5

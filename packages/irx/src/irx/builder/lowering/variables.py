@@ -367,6 +367,29 @@ class VariableVisitorMixin(ClassVisitorMixin):
             return self._copy_string_to_heap(node, value)
         return value
 
+    @private
+    def lower_function_reference(self, node: astx.AST) -> bool:
+        """
+        title: Emit the address of an analyzed function definition.
+        parameters:
+          node: Reference to the function.
+        returns: Whether the node produced a function value.
+        """
+        info = getattr(node, "semantic", None)
+        if not isinstance(info, SemanticInfo) or not isinstance(
+            info.resolved_type, astx.CallableType
+        ):
+            return False
+        if info.resolved_function is None:
+            return False
+        target = self._declare_semantic_function(info.resolved_function)
+        self.result_stack.append(
+            self._llvm.ir_builder.bitcast(
+                target, self._llvm.OPAQUE_POINTER_TYPE
+            )
+        )
+        return True
+
     @VisitorCore.visit.dispatch
     def visit(self, expr: astx.VariableAssignment) -> None:
         """
@@ -404,29 +427,6 @@ class VariableVisitorMixin(ClassVisitorMixin):
         self.result_stack.append(
             self.store_local_resource(expr, address, llvm_value)
         )
-
-    @private
-    def lower_function_reference(self, node: astx.AST) -> bool:
-        """
-        title: Emit the address of an analyzed function definition.
-        parameters:
-          node: Reference to the function.
-        returns: Whether the node produced a function value.
-        """
-        info = getattr(node, "semantic", None)
-        if not isinstance(info, SemanticInfo) or not isinstance(
-            info.resolved_type, astx.FunctionType
-        ):
-            return False
-        if info.resolved_function is None:
-            return False
-        target = self._declare_semantic_function(info.resolved_function)
-        self.result_stack.append(
-            self._llvm.ir_builder.bitcast(
-                target, self._llvm.OPAQUE_POINTER_TYPE
-            )
-        )
-        return True
 
     @VisitorCore.visit.dispatch
     def visit(self, node: astx.Identifier) -> None:
