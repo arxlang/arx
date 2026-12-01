@@ -73,6 +73,7 @@ REQUIRED_ARX_STDLIB_ASSETS = (
     "arx/stdlib/memory.x",
     "arx/stdlib/parquet.x",
     "arx/stdlib/socket.x",
+    "arx/stdlib/toml.x",
     "arx/stdlib/yaml.x",
 )
 

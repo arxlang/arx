@@ -174,16 +174,22 @@ jobs:
           ARX_RUNTIME_TYPECHECK: "1"
           ARX_JSON_TEST: ${{ github.workspace }}/packages/arx/tests/arx/test_json.x
           ARX_SOCKET_TEST: ${{ github.workspace }}/packages/arx/tests/arx/test_socket.x
+          ARX_TOML_TEST: ${{ github.workspace }}/packages/arx/tests/arx/test_toml.x
           ARX_YAML_TEST: ${{ github.workspace }}/packages/arx/tests/arx/test_yaml.x
-        run: python -m arx test "$ARX_SOCKET_TEST" "$ARX_JSON_TEST" "$ARX_YAML_TEST"
+        run: >-
+          python -m arx test "$ARX_SOCKET_TEST" "$ARX_JSON_TEST" "$ARX_TOML_TEST"
+          "$ARX_YAML_TEST"
 
       - name: Execute text file tests from the installed wheels
         if: runner.os != 'Windows'
         working-directory: ${{ runner.temp }}
         env:
           ARX_JSON_FILE_TEST: ${{ github.workspace }}/packages/arx/tests/arx/test_json_file.x
+          ARX_TOML_FILE_TEST: ${{ github.workspace }}/packages/arx/tests/arx/test_toml_file.x
           ARX_YAML_FILE_TEST: ${{ github.workspace }}/packages/arx/tests/arx/test_yaml_file.x
-        run: python -m arx test "$ARX_JSON_FILE_TEST" "$ARX_YAML_FILE_TEST"
+        run: >-
+          python -m arx test "$ARX_JSON_FILE_TEST" "$ARX_TOML_FILE_TEST"
+          "$ARX_YAML_FILE_TEST"
 
   wheel-smoke:
     strategy:
