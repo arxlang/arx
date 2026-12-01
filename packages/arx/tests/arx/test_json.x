@@ -8,7 +8,7 @@ import JsonValue from stdlib.json
 
 fn read_child() -> JsonValue:
   parsed: JsonValue = json.loads("{\"servers\":[{\"port\":8080,\"ready\":true}]}")
-  return parsed.get("servers").at(0)
+  return parsed.get<JsonValue>("servers").at(0)
 
 fn test_json_nested_values() -> none:
   ```
@@ -17,18 +17,18 @@ fn test_json_nested_values() -> none:
   child: JsonValue = read_child()
   assert child.kind() == "object"
   assert child.size() == 2
-  assert child.get("port").as_i64() == 8080
-  assert child.get("ready").as_bool()
+  assert child.get<i64>("port") == 8080
+  assert child.get<bool>("ready")
   assert not json.loads("false").as_bool()
   assert json.loads("null").kind() == "null"
   assert json.loads("[]").size() == 0
   assert json.loads("{}").size() == 0
   doc: JsonValue = json.loads("{\"x\":0,\"\\u0078\":1,\"name\":\"é\\ud83d\\ude00\"}")
   assert doc.size() == 3
-  assert doc.get("x").as_i64() == 1
+  assert doc.get<f64>("x") == 1.0
   assert doc.key_at(1).as_str() == "x"
   assert doc.at(0).as_i64() == 0
-  assert doc.get("name").as_str() == "é😀"
+  assert doc.get<str>("name") == "é😀"
 
 fn test_json_round_trip() -> none:
   ```
@@ -103,7 +103,20 @@ fn test_json_access_errors() -> none:
   except IndexError as error:
     assert error.message == "JSON position is out of range"
   try:
-    json.loads("{}").get("missing")
+    json.loads("{}").get<i64>("missing")
     assert false
   except KeyError as error:
     assert error.message == "JSON object key not found"
+  fields: JsonValue = json.loads(
+    "{\"port\":\"8080\",\"large\":9223372036854775808}"
+  )
+  try:
+    fields.get<i64>("port")
+    assert false, "numeric string converted implicitly"
+  except TypeError:
+    assert fields.get<str>("port") == "8080"
+  try:
+    fields.get<i64>("large")
+    assert false, "integer overflow accepted"
+  except OverflowError:
+    assert fields.get("large").kind() == "number"

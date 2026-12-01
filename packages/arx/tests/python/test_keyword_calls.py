@@ -139,6 +139,14 @@ def test_method_keywords_defaults_templates_and_overloads(
 class Derived(Base):
   fn read(self, renamed: i32 = 8, other: i32 = 9) -> i32:
     return renamed * 10 + other
+  fn select(self, key: i32) -> i32:
+    return key + 1
+  @<T: i64>
+  fn select(self, key: i32) -> T:
+    return cast(key, T)
+  @<T: f64>
+  fn select(self, key: i32) -> T:
+    return cast(key, T)
 class Math:
   fn combine(a: i32, b: i32 = 3) -> static :: i32:
     return a * 10 + b
@@ -157,6 +165,10 @@ fn main() -> i32:
   assert base.read(b=7) == 47
   normal: Base = Base()
   assert normal.read(b=9) == 49
+  derived: Derived = Derived()
+  assert derived.select(key=7) == 8
+  assert derived.select<i64>(key=7) == 7
+  assert derived.select<f64>(key=7) == 7.0
   assert Math.combine(b=5, a=2) == 25
   math: Math = Math()
   assert math.choose(whole=7) == 7
@@ -168,6 +180,49 @@ fn main() -> i32:
   assert first<f64>(b=3, a=1.0) == 1.0
   return 0
 """,
+    )
+
+
+@pytest.mark.parametrize(
+    "call, error_message",
+    [
+        ("reader.read<bool>(1)", "has no exact overload"),
+        ("reader.read<i32>(1)", "is ambiguous"),
+        ("reader.raw<i64>(1)", "has no exact overload"),
+    ],
+)
+def test_explicit_method_template_overload_errors(
+    call: str, error_message: str
+) -> None:
+    """
+    title: Reject unsupported or ambiguous explicit method specializations.
+    parameters:
+      call: Invocation to check.
+      error_message: Expected semantic diagnostic.
+    """
+    compiler = Compiler()
+    program = compiler.parse_string(
+        DOC
+        + f"""class Reader:
+  fn raw(self, key: i32) -> i32:
+    return key
+  @<T: i32 | i64>
+  fn read(self, key: i32) -> T:
+    return cast(key, T)
+  @<T: i32 | f64>
+  fn read(self, key: i32) -> T:
+    return cast(key, T)
+fn main() -> i32:
+  reader: Reader = Reader()
+  {call}
+  return 0
+"""
+    )
+    with pytest.raises(CompileError) as error:
+        compiler.check(program)
+    assert any(
+        error_message in diagnostic.message
+        for diagnostic in error.value.diagnostics
     )
 
 

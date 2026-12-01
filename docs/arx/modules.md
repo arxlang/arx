@@ -195,7 +195,7 @@ Use `stdlib.json` to read a JSON configuration and select typed values.
 import json from stdlib
 
 fn read_port(source: str) -> i64:
-  return json.loads(source).get("server").get("port").as_i64()
+  return json.loads(source).get("server").get<i64>("port")
 ```
 
 `json.load` and `json.dump` work with open text files on POSIX. For a parsed
@@ -204,6 +204,24 @@ value. `as_str` raises `ValueError` for a decoded NUL because Arx strings cannot
 store it. The encoded escape is preserved when writing the value back. Values
 own their encoded text. Indexed access and key lookup can scan the container's
 text, so repeated lookups on large containers incur that cost.
+
+Use `stdlib.yaml` for single-document YAML 1.2 configuration. For example, parse
+`server: {port: 8080}` with `yaml.loads(source)` and read the port with
+`value.get("server").get<i64>("port")`. `yaml.load` and `yaml.dump` use open
+text files on POSIX. `yaml.dumps` emits flow syntax and preserves the value
+types, numeric spellings, and mapping order. Comments and layout are discarded.
+
+The module supports block and flow collections with string keys, single-line
+plain and quoted scalars, and literal and folded block strings. It rejects
+duplicate keys, anchors, aliases, explicit tags and keys, directives, nonfinite
+numbers, and multiple documents. Syntax errors include a one-based line and
+column. Selected values own their text. Indexed access and key lookup scan the
+container, as in `stdlib.json`.
+
+In both modules, bare `get(key)` returns a value for further navigation.
+`get<T>(key)` accepts `bool`, `i64`, `f64`, `str`, or the module's value type
+(`JsonValue` or `YamlValue`). It uses the same checked conversion as the
+corresponding `as_*` method. Use `get<str>` for string values such as `"8080"`.
 
 ## Bundled `builtins`
 

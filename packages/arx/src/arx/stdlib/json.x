@@ -325,6 +325,41 @@ class JsonValue:
       raise TypeError("expected a JSON object")
     return self.select(0, key, true, false)
 
+  @<T: JsonValue>
+  fn get(self, key: str) -> JsonValue:
+    ```
+    title: Select a subtree and preserve its kind.
+    ```
+    return self.get(key)
+
+  @<T: bool>
+  fn get(self, key: str) -> T:
+    ```
+    title: Select a boolean member.
+    ```
+    return self.get(key).as_bool()
+
+  @<T: i64>
+  fn get(self, key: str) -> T:
+    ```
+    title: Select an integer member representable as i64.
+    ```
+    return self.get(key).as_i64()
+
+  @<T: f64>
+  fn get(self, key: str) -> T:
+    ```
+    title: Select a numeric member as f64.
+    ```
+    return self.get(key).as_f64()
+
+  @<T: str>
+  fn get(self, key: str) -> T:
+    ```
+    title: Select a string member.
+    ```
+    return self.get(key).as_str()
+
   fn select(self, position: i64, name: str, by_name: bool, want_key: bool) -> private :: JsonValue:
     source: str = self.raw
     points: list[i64] = codepoints(source)
