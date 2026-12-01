@@ -58,18 +58,19 @@ PACKAGES = (
 )
 
 REQUIRED_ARX_STDLIB_ASSETS = (
+    "arx/bindings/__init__.py",
+    "arx/bindings/stdlib/__init__.py",
+    "arx/bindings/stdlib/arrow.py",
+    "arx/bindings/stdlib/memory.py",
+    "arx/bindings/stdlib/socket.py",
     "arx/builtins/files.x",
-    "arx/stdlib/__init__.py",
+    "arx/native/arx_socket.c",
     "arx/stdlib/__init__.x",
-    "arx/stdlib/arrow.py",
     "arx/stdlib/arrow.x",
     "arx/stdlib/csv.x",
     "arx/stdlib/math.x",
-    "arx/stdlib/memory.py",
     "arx/stdlib/memory.x",
-    "arx/stdlib/native/arx_socket.c",
     "arx/stdlib/parquet.x",
-    "arx/stdlib/socket.py",
     "arx/stdlib/socket.x",
 )
 
@@ -667,6 +668,27 @@ def python_requirement(project_dir: Path) -> str:
     return requirement
 
 
+def audit_arx_stdlib_assets(wheel: Path, names: set[str]) -> None:
+    """
+    title: Validate where the standard library sources and bindings ship.
+    parameters:
+      wheel: Wheel path for diagnostics.
+      names: Paths packaged in the wheel.
+    """
+    missing = set(REQUIRED_ARX_STDLIB_ASSETS).difference(names)
+    if missing:
+        raise RuntimeError(f"{wheel} is missing stdlib: {missing}")
+    unexpected = sorted(
+        name
+        for name in names
+        if name.startswith("arx/stdlib/") and not name.endswith(".x")
+    )
+    if unexpected:
+        raise RuntimeError(
+            f"{wheel} has non-Arx files in stdlib: {unexpected}"
+        )
+
+
 def audit_artifacts(workspace: Path) -> tuple[Path, ...]:
     """
     title: Validate artifact completeness and return the wheel paths.
@@ -726,9 +748,7 @@ def audit_artifacts(workspace: Path) -> tuple[Path, ...]:
                 raise RuntimeError(f"{wheel} is missing {typed_marker}")
 
             if package.directory == "arx":
-                missing = set(REQUIRED_ARX_STDLIB_ASSETS).difference(names)
-                if missing:
-                    raise RuntimeError(f"{wheel} is missing stdlib: {missing}")
+                audit_arx_stdlib_assets(wheel, names)
 
             if package.directory == "irx":
                 native_missing = [
