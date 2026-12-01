@@ -1556,8 +1556,7 @@ class SemanticAnalyzerCore(BaseVisitor):
             parameters = type_.parameter_types or ()
             result = type_.return_type
             if any(
-                not supports_function_value_type(item)
-                for item in parameters
+                not supports_function_value_type(item) for item in parameters
             ) or not (
                 isinstance(result, astx.NoneType)
                 or supports_function_value_type(result)
