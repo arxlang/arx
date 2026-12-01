@@ -347,6 +347,9 @@ Arx-to-LLVM binding exists.
 
 ### Standard Library Implementation
 
+Use [arx-stdlib](.agents/skills/arx-stdlib/SKILL.md) when designing,
+implementing, changing, or reviewing a bundled module.
+
 - Write stdlib algorithms and format-specific logic in Arx. Start with existing
   Arx types, builtins, and modules. Text formats such as JSON should own
   parsing, validation, and serialization in their `.x` sources.
