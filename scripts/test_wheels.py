@@ -68,6 +68,7 @@ REQUIRED_ARX_STDLIB_ASSETS = (
     "arx/stdlib/__init__.x",
     "arx/stdlib/arrow.x",
     "arx/stdlib/csv.x",
+    "arx/stdlib/http.x",
     "arx/stdlib/json.x",
     "arx/stdlib/math.x",
     "arx/stdlib/memory.x",

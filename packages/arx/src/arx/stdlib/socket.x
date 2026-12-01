@@ -11,6 +11,7 @@ extern arx_socket_connect(handle: SocketHandle, host: str, port: i32, connect_ti
 extern arx_socket_listen(handle: SocketHandle, host: str, port: i32, backlog: i32, timeout_ms: i32) -> private :: i32
 extern arx_socket_local_port(handle: SocketHandle) -> private :: i32
 extern arx_socket_accept(listener: SocketHandle, stream: SocketHandle) -> private :: i32
+extern arx_socket_set_read_deadline(handle: SocketHandle, timeout_ms: i32) -> private :: i32
 extern arx_socket_read(handle: SocketHandle, max_size: i64) -> private :: bytes
 extern arx_socket_send_all(handle: SocketHandle, data: bytes) -> private :: i32
 extern arx_socket_shutdown_write(handle: SocketHandle) -> private :: i32
@@ -76,6 +77,15 @@ class TcpStream:
     title: Close the connection. Repeated calls are safe.
     ```
     check_status(arx_socket_close(self.handle), "close")
+
+  fn set_read_deadline(self, timeout_ms: i32) -> none:
+    ```
+    title: Set a deadline shared by subsequent reads on this stream.
+    summary: A positive timeout starts the deadline now. Zero clears it.
+      Each read still respects the ordinary socket timeout. Writes are
+      unaffected. Negative timeouts raise ValueError.
+    ```
+    check_status(arx_socket_set_read_deadline(self.handle, timeout_ms), "read deadline")
 
   fn read_bytes(self, max_bytes: i64) -> bytes:
     ```

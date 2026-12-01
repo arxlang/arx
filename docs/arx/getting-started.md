@@ -140,7 +140,7 @@ and accept timeouts raise `OSError`. A connection deadline covers the address
 attempts after hostname resolution. The socket shim ships with Arx and uses the
 platform's socket API.
 
-## Serve a typed HTTP route locally
+## Serve HTTP with a typed handler
 
 Run the synchronous item example, then use the loopback URL it prints. The
 program asks the OS for an available port.
@@ -155,8 +155,16 @@ matches `GET /items/{id}` and its `Callable[[Request], Response]` adapter
 converts the path segment to `i64` before calling the handler. Invalid IDs
 return `400` and unmatched paths return `404`.
 
-The example handles one body-free HTTP/1.1 request per connection. It uses an
-8 KiB header limit and per-operation socket timeouts. Press Ctrl-C to stop it.
+For another application, import `Request`, `Response`, and `serve` from
+`stdlib.http`. Pass an open `TcpListener` and a function of type
+`Callable[[Request], Response]` to `serve`. The handler reads the method,
+path, and query from the request and constructs a response whose text is sent
+as UTF-8.
+
+The server handles one body-free HTTP/1.1 request per connection. It limits
+headers to 8 KiB and applies one deadline across all header reads. Set
+`header_timeout_ms` to change the default of five seconds. Press Ctrl-C to
+stop the example.
 
 ## Next steps
 
