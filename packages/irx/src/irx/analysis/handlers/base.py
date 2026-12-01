@@ -18,7 +18,11 @@ from irx.analysis.context import SemanticContext
 from irx.analysis.extensions.calls import CallAnalysisVisitor
 from irx.analysis.extensions.invalidation import invalidate_facts
 from irx.analysis.factories import SemanticEntityFactory
-from irx.analysis.module_initialization import validate_startup
+from irx.analysis.module_initialization import (
+    CallableStartupSlot,
+    prepare_module_startup,
+    validate_startup,
+)
 from irx.analysis.module_interfaces import ModuleKey, ParsedModule
 from irx.analysis.numeric_literals import (
     contextualize_literal,
@@ -863,6 +867,10 @@ class SemanticAnalyzerCore(BaseVisitor):
         returns: 'Result of this operation: analyze one AST root.'
         """
         invalidate_facts(node)
+        if isinstance(node, astx.Module):
+            node = prepare_module_startup(
+                node, self.context.diagnostics, node.name
+            )
         if self.session is None:
             from irx.analysis.exception_types import (  # noqa: PLC0415
                 bind_direct_exception_names,
@@ -1581,6 +1589,7 @@ class SemanticAnalyzerCore(BaseVisitor):
                     node,
                     astx.VariableDeclaration | astx.InlineVariableDeclaration,
                 )
+                and not isinstance(node, CallableStartupSlot)
                 and node.type_ is type_
                 and (
                     node.value is None

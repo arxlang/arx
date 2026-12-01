@@ -864,7 +864,7 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
             )
             for parsed_module in ordered_modules
         }
-        self._set_entry_function_from_module(root.ast)
+        self._set_entry_function_from_module(session.root.ast)
         self._translate_modules(
             [parsed_module.ast for parsed_module in ordered_modules],
             session.lowering_declarations,
@@ -1086,6 +1086,8 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
                             ),
                         ],
                     )
+                elif isinstance(plan.symbol.type_, astx.CallableType):
+                    storage.initializer = ir.Constant(type_, None)
                 else:
                     initializer = require_semantic_metadata(
                         plan.initializer,

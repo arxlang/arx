@@ -101,14 +101,14 @@ def test_module_scalar_storage_plan(
         (
             astx.Int32(),
             astx.BinaryOp("+", astx.LiteralInt32(1), astx.LiteralInt32(2)),
-            True,
-            "runtime initialization is unsupported",
+            False,
+            "requires a literal initializer",
         ),
         (
             astx.NullableType(astx.Int32()),
             astx.FunctionCall("initial", []),
-            True,
-            "runtime initialization is unsupported",
+            False,
+            "requires a literal initializer",
         ),
     ],
 )
@@ -159,7 +159,7 @@ def test_module_storage_reanalysis_discards_old_plan() -> None:
     declaration.value = astx.BinaryOp(
         "+", astx.LiteralInt32(1), astx.LiteralInt32(2)
     )
-    with pytest.raises(SemanticError, match="runtime initialization"):
+    with pytest.raises(SemanticError, match="requires a literal initializer"):
         analyze(module)
     assert _semantic(declaration).module_storage is None
     declaration.value = astx.LiteralInt32(1)

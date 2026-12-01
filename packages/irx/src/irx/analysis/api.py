@@ -7,6 +7,7 @@ summary: Expose the stable semantic-analysis entry points that hosts and
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import cast
 
 import astx
@@ -15,7 +16,10 @@ from public import public
 
 from irx.analysis.analyzer import SemanticAnalyzer
 from irx.analysis.extensions.invalidation import invalidate_facts
-from irx.analysis.module_initialization import validate_startup
+from irx.analysis.module_initialization import (
+    prepare_module_startup,
+    validate_startup,
+)
 from irx.analysis.module_interfaces import (
     ImportResolver,
     ParsedModule,
@@ -99,10 +103,18 @@ def analyze_modules(
         analyzer.context.exception_declarations = builtin.exception_classes
         analyzer.analyze_parsed_module(builtin, predeclared=False)
 
-    ordered_modules = session.ordered_modules()
-    for parsed_module in ordered_modules:
+    for parsed_module in session.ordered_modules():
         invalidate_facts(parsed_module.ast)
         analyzer._reset_template_analysis_state(parsed_module.ast)
+        prepared = prepare_module_startup(
+            parsed_module.ast, session.diagnostics, parsed_module.key
+        )
+        if prepared is not parsed_module.ast:
+            session.modules[parsed_module.key] = replace(
+                parsed_module, ast=prepared
+            )
+    session.root = session.modules[root.key]
+    ordered_modules = session.ordered_modules()
 
     for parsed_module in ordered_modules:
         with analyzer.context.in_module(parsed_module.key):
@@ -128,7 +140,7 @@ def analyze_modules(
         analyzer.analyze_parsed_module(parsed_module, predeclared=True)
 
     validate_startup(
-        root.ast,
+        session.root.ast,
         tuple(item.ast for item in ordered_modules),
         session.diagnostics,
     )

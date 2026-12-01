@@ -13,6 +13,7 @@ from astx.base import (
     ASTKind,
     ASTNodes,
     DataType,
+    DictDataTypesStruct,
     Expr,
     ReprStruct,
     SourceLocation,
@@ -21,7 +22,7 @@ from astx.base import (
 )
 from astx.blocks import Block
 from astx.borrows import BorrowAccess
-from astx.data import Variable
+from astx.data import Identifier, Variable
 from astx.modifiers import MutabilityKind, ScopeKind, VisibilityKind
 from astx.tools.typing import typechecked
 from astx.types import AnyType, NoneType
@@ -476,6 +477,7 @@ class FunctionDef(StatementType):
       kind: Kind of value or operation.
       prototype: Prototype.
       body: Statements forming the body.
+      decorators: Named decorators in source order.
       name: Name identifying this declaration.
     """
 
@@ -483,6 +485,7 @@ class FunctionDef(StatementType):
 
     prototype: FunctionPrototype
     body: Block
+    decorators: tuple[Identifier, ...]
 
     def __init__(
         self,
@@ -490,18 +493,22 @@ class FunctionDef(StatementType):
         body: Block,
         loc: SourceLocation = NO_SOURCE_LOCATION,
         parent: Optional[ASTNodes] = None,
+        *,
+        decorators: tuple[Identifier, ...] = (),
     ) -> None:
         """
         title: Initialize the Function instance.
         parameters:
           prototype: Prototype.
           body: Statements forming the body.
+          decorators: Named decorators in source order.
           loc: Source coordinates associated with the node.
           parent: Parent node or enclosing scope.
         """
         super().__init__(loc=loc, parent=parent)
         self.prototype = prototype
         self.body = body
+        self.decorators = decorators
         self.kind = ASTKind.FunctionDefKind
 
     @property
@@ -546,10 +553,12 @@ class FunctionDef(StatementType):
         fn_body = self.body.get_struct(simplified)
 
         key = f"FUNCTION-DEF[{self.prototype.name}]"
-        args_struct = {"args": fn_args}
-        body_struct = {"body": fn_body}
-
-        value: ReprStruct = {**args_struct, **body_struct}
+        value: DictDataTypesStruct = {"args": fn_args, "body": fn_body}
+        if self.decorators:
+            value["decorators"] = [
+                decorator.get_struct(simplified)
+                for decorator in self.decorators
+            ]
         return self._prepare_struct(key, value, simplified)
 
 
@@ -563,6 +572,7 @@ class ModuleInitializer(FunctionDef):
       prototype: Private startup signature used by the backend.
       body: Statements forming the initializer body.
       name: Internal function name reserved for startup.
+      decorators: '...'
     """
 
     def __init__(
@@ -669,6 +679,7 @@ class FunctionAsyncDef(FunctionDef):
       prototype: Prototype.
       body: Statements forming the body.
       name: Name identifying this declaration.
+      decorators: '...'
     """
 
     kind: ASTKind

@@ -71,12 +71,14 @@ class ParsedDeclarationPrefixes:
     title: Parsed declaration prefixes attached to one declaration.
     attributes:
       modifiers: Modifiers.
+      decorators: Named function decorators in source order.
       template_params: Template parameters declared by the callable.
       loc: Source coordinates attached to this node.
       description: Description.
     """
 
     modifiers: ParsedAnnotation | None = None
+    decorators: tuple[astx.Identifier, ...] = ()
     template_params: tuple[astx.TemplateParam, ...] = ()
     loc: SourceLocation | None = None
     description: str = "declaration prefix"

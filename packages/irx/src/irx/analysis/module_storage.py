@@ -8,6 +8,7 @@ from public import private
 
 from irx.analysis.float_literals import rounded_float
 from irx.analysis.handlers.base import SemanticAnalyzerCore
+from irx.analysis.module_initialization import CallableStartupSlot
 from irx.analysis.numeric_literals import numeric_constant
 from irx.analysis.numeric_policy import FLOAT_PRECISIONS, integer_bounds
 from irx.analysis.resolved_nodes import ResolvedModuleStorage, SemanticSymbol
@@ -55,6 +56,9 @@ def resolve_module_storage(
             code=DiagnosticCodes.SEMANTIC_UNSUPPORTED_NODE,
         )
         return
+    if isinstance(node, CallableStartupSlot):
+        info.module_storage = ResolvedModuleStorage(symbol, None)
+        return
     nullable = isinstance(symbol.type_, astx.NullableType)
     scalar = (
         symbol.type_.value_type
@@ -100,9 +104,8 @@ def resolve_module_storage(
         return
     if not isinstance(value, astx.Literal):
         analyzer.context.diagnostics.add(
-            f"module variable '{node.name}' requires a numeric/Boolean "
-            "literal or nullable none initializer; runtime initialization "
-            "is unsupported",
+            f"module variable '{node.name}' requires a literal initializer "
+            "unless it is an explicitly typed mutable scalar",
             node=node,
             code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
             hint="perform runtime initialization inside a function",

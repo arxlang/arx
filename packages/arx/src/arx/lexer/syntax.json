@@ -30,7 +30,7 @@
       "while",
       "with"
     ],
-    "contextual": ["as", "auto", "from", "init", "type", "binary", "unary", "operator"]
+    "contextual": ["as", "auto", "from", "type", "binary", "unary", "operator"]
   },
 
   "literals": {
@@ -212,16 +212,17 @@
         "extern"
       ]
     },
-    "module_initializer": {
-      "form": "init: indented body",
-      "top_level_only": true
-    },
     "annotations": {
       "start": "@[",
       "separator": ",",
       "end": "]",
       "modifiers": ["public", "private", "protected", "abstract"],
       "targets": ["class"]
+    },
+    "function_decorator": {
+      "form": "@name",
+      "targets": ["top_level_function"],
+      "stackable": true
     },
     "template_parameter_block": {
       "start": "@<",

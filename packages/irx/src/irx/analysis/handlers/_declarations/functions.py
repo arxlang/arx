@@ -291,6 +291,13 @@ class DeclarationFunctionVisitorMixin(SemanticVisitorMixinBase):
         parameters:
           node: Syntax node to process.
         """
+        if node.decorators:
+            self.context.diagnostics.add(
+                "function decorators require a supported module declaration",
+                node=node.decorators[0],
+                code=DiagnosticCodes.SEMANTIC_UNSUPPORTED_NODE,
+            )
+            return
         initializer_module: astx.Module | None = None
         if isinstance(node, astx.ModuleInitializer):
             module = getattr(self, "_current_ast_module", None)

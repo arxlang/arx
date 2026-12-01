@@ -127,11 +127,12 @@ class ResolvedListStore:
 @dataclass(frozen=True, init=False)
 class ResolvedModuleStorage:
     """
-    title: Validated static storage for one module scalar binding.
+    title: Validated static storage for one module binding.
     summary: The symbol supplies identity, declared type and mutability.
-      Initializers are already converted scalar constants; None denotes an
-      invalid nullable payload, never an uninitialized ordinary scalar. No
-      runtime init or owned module lifecycle is authorized by this plan.
+      Static initializers are already converted scalar constants. None
+      denotes an empty nullable scalar or the initial state of a private
+      callable slot. Runtime expressions are analyzed separately in
+      the module startup body.
     attributes:
       symbol: Resolved symbol for the operation.
       initializer: Expression providing the initial value.

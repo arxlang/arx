@@ -220,6 +220,42 @@ value with positional arguments. Names and defaults belong to direct calls.
 Signatures can use numeric scalars, Booleans, strings, bytes, classes, and
 function values. A function can also return `none`.
 
+## Function Decorators
+
+Place `@name` above an ordinary top-level function to pass that function to a
+named decorator during [module initialization](modules.md#module-initialization).
+The decorator returns a function with the same `Callable` signature. The
+original name then calls the returned function and retains its parameter names
+and defaults. A decorator can return its argument after registering it.
+
+````arx
+```
+title: Replace a function at startup
+```
+
+type Operation = Callable[[i32], i32]
+
+fn double(value: i32) -> i32:
+  return value * 2
+
+fn use_double(original: Operation) -> Operation:
+  assert original(3) == 3
+  return double
+
+@use_double
+fn transform(value: i32) -> i32:
+  return value
+
+fn main() -> i32:
+  assert transform(3) == 6
+  return 0
+````
+
+When multiple decorators are stacked, the one nearest the definition runs
+first. A call before the decorated binding is ready raises an assertion error.
+The supported form uses top-level, non-template functions and a bare decorator
+name, including names brought into scope by an import.
+
 ## Function Body Rules
 
 - The block starts after `:`.

@@ -12,9 +12,6 @@ from typing import cast
 
 import astx
 
-from irx.typecheck import typechecked
-from public import private
-
 from arx.dataframe import DataFrameBinding
 from arx.docstrings import validate_docstring
 from arx.exceptions import ParserException
@@ -182,13 +179,24 @@ class ParserCore(ParserMixinBase):
                 allow_module_docstring = False
                 continue
 
-            if self.is_module_initializer():
-                tree.nodes.append(self.parse_module_initializer())
-                allow_module_docstring = False
-                continue
-
             if self._is_operator("@"):
                 prefixes = self.parse_declaration_prefixes()
+                if prefixes.decorators:
+                    if (
+                        self.tokens.cur_tok.kind != TokenKind.kw_function
+                        or prefixes.modifiers is not None
+                        or prefixes.template_params
+                    ):
+                        raise ParserException(
+                            "decorators require an ordinary "
+                            "top-level function",
+                            prefixes.loc,
+                        )
+                    function = self.parse_function()
+                    function.decorators = prefixes.decorators
+                    tree.nodes.append(function)
+                    allow_module_docstring = False
+                    continue
                 if self.tokens.cur_tok.kind == TokenKind.kw_class:
                     if prefixes.template_params:
                         raise ParserException(
@@ -275,41 +283,6 @@ class ParserCore(ParserMixinBase):
             allow_module_docstring = False
 
         return tree
-
-    @private
-    @typechecked
-    def is_module_initializer(self) -> bool:
-        """
-        title: Recognize the contextual init block at module scope.
-        returns: Whether init and the colon comprise the whole line.
-        """
-        if not self._is_identifier_value("init"):
-            return False
-        colon = self._peek_token()
-        if colon.kind != TokenKind.operator or colon.value != ":":
-            return False
-        body = self._peek_token(1)
-        return (
-            body.kind == TokenKind.eof
-            or body.location.line > colon.location.line
-        )
-
-    @private
-    @typechecked
-    def parse_module_initializer(self) -> astx.ModuleInitializer:
-        """
-        title: Parse a module startup block with ordinary statement scope.
-        returns: The parsed startup block.
-        """
-        location = self.tokens.cur_tok.location
-        self._consume_identifier_value("init")
-        self._consume_operator(":")
-        self._push_return_type_scope(astx.NoneType())
-        try:
-            body = self.parse_block()
-        finally:
-            self._pop_return_type_scope()
-        return astx.ModuleInitializer(body, loc=location)
 
     def match_clause(self, kind: TokenKind, indentation: int) -> bool:
         """
