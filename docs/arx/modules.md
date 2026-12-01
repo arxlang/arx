@@ -205,6 +205,19 @@ store it. The encoded escape is preserved when writing the value back. Values
 own their encoded text. Indexed access and key lookup can scan the container's
 text, so repeated lookups on large containers incur that cost.
 
+Use `stdlib.yaml` for single-document YAML 1.2 configuration. For example, parse
+`server: {port: 8080}` with `yaml.loads(source)` and read the port with
+`value.get("server").get("port").as_i64()`. `yaml.load` and `yaml.dump` use open
+text files on POSIX. `yaml.dumps` emits flow syntax and preserves the value
+types, numeric spellings, and mapping order. Comments and layout are discarded.
+
+The module supports block and flow collections with string keys, single-line
+plain and quoted scalars, and literal and folded block strings. It rejects
+duplicate keys, anchors, aliases, explicit tags and keys, directives, nonfinite
+numbers, and multiple documents. Syntax errors include a one-based line and
+column. Selected values own their text. Indexed access and key lookup scan the
+container, as in `stdlib.json`.
+
 ## Bundled `builtins`
 
 Some compiler-provided builtins live in bundled `.x` package resources,
