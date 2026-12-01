@@ -8,8 +8,7 @@ description:
 
 # Develop the Arx standard library
 
-Apply the standard-library policy in [AGENTS.md](../../../AGENTS.md). Use
-[api-design](../api-design/SKILL.md) for public API decisions and
+Use [api-design](../api-design/SKILL.md) for public API decisions and
 [testing-standards](../testing-standards/SKILL.md) to select focused coverage.
 
 ## Establish the contract
@@ -29,24 +28,32 @@ Apply the standard-library policy in [AGENTS.md](../../../AGENTS.md). Use
 
 ## Choose the implementation boundary
 
-Start with a `.x` implementation. Search nearby stdlib modules, builtin types,
+Implement stdlib logic in `.x`. Search nearby stdlib modules, builtin types,
 text operations, and existing semantic and compiled tests for reusable
 capabilities. Check linked execution of any language feature the design relies
-on. When a feature is missing, identify the smallest reusable operation with a
-clear contract of its own and exercise it independently.
+on. When a feature is missing, first try to build the smallest reusable
+operation in Arx and exercise it independently.
 
-| Need                                                                   | Where the work belongs                                                                                                                                                                |
-| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Portable parsing, escaping, validation, serialization, or an algorithm | Implement it in Arx using existing types, builtins, and modules where possible.                                                                                                       |
-| A reusable operation missing from Arx                                  | Define a typed operation that makes sense without the calling format or module. Prefer an Arx implementation. Use the existing checked runtime if the primitive requires native code. |
-| An OS interface or essential native interoperability                   | Reuse the registered capability where it fits. Keep any added boundary narrow and keep the portable behavior in Arx.                                                                  |
+Treat a new `extern` as a last resort. Use native code only for an unavoidable
+system or interoperability boundary, or an essential reusable primitive that Arx
+cannot provide within the required correctness or performance contract. Keep
+portable behavior, including grammar, escape rules, validation, and
+serialization, in Arx. A convenient C or C++ implementation is insufficient
+reason to move stdlib logic out of Arx.
 
-Before adding an `extern`, record the exact capability that needs native code,
-the existing entry points considered, and who owns the inputs and outputs.
-Follow [native-runtime-design](../native-runtime-design/SKILL.md) for feature
-registration, checked status, lifetime, cleanup, and linking. For a reusable
-compiler primitive, follow [implement-feature](../implement-feature/SKILL.md)
-for the affected compiler stages.
+Before adding an `extern` or native primitive:
+
+1. Identify the exact missing capability. Record which existing Arx operations
+   and pure Arx approach you tried, and show the limitation that prevents them
+   from meeting the contract. Use a focused baseline comparison when performance
+   is the deciding factor.
+2. Reuse an existing registered native capability when it fits. If a new
+   primitive is essential, define the narrowest typed contract that is useful
+   independently of the calling module. Keep format-specific policy in `.x`.
+3. Follow [native-runtime-design](../native-runtime-design/SKILL.md) for
+   registration, checked errors, ownership, cleanup, and linking. For a compiler
+   primitive, follow [implement-feature](../implement-feature/SKILL.md) and
+   verify the primitive independently and through its Arx caller.
 
 ## Wire the module and check cost
 

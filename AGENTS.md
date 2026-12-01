@@ -4,16 +4,28 @@ This file is the shared operating manual for AI contributors working in the Arx
 monorepo. It applies to compiler, library, runtime, documentation, test, CI, and
 release changes unless a more specific instruction file overrides it.
 
-## Reusable Agent Skills
+## Topic Index
 
-Task workflows and detailed coding/architecture guidance live in
-`.agents/skills/<skill-name>/SKILL.md`. Select relevant skills for Python/C++,
-Douki, compiler, Arrow/native work, testing, PR review and planning. In
-particular, apply `minimal-change` to implementation and
-`implementation-planning` to plans: keep diffs necessary and coherent, reuse
-existing tests/docs, add no unrequested benchmarks, and normally timebox plans
-to one working week. These skills supplement—not override—the repository
-contracts below.
+Find task-specific workflows in `.agents/skills/`. Apply the repository-wide
+contracts below and read the entries relevant to the change.
+
+- [Standard library](.agents/skills/arx-stdlib/SKILL.md)
+- [Architecture](.agents/skills/arx-architecture/SKILL.md),
+  [compiler design](.agents/skills/compiler-design/SKILL.md), and
+  [language design](.agents/skills/language-design/SKILL.md)
+- [Public APIs](.agents/skills/api-design/SKILL.md) and
+  [Douki docstrings](.agents/skills/douki-docstrings/SKILL.md)
+- [Python style](.agents/skills/python-code-style/SKILL.md) and
+  [C/C++ style](.agents/skills/cpp-code-style/SKILL.md)
+- [Native runtime](.agents/skills/native-runtime-design/SKILL.md) and
+  [Arrow](.agents/skills/arrow-first-design/SKILL.md)
+- [Planning](.agents/skills/implementation-planning/SKILL.md) and
+  [implementation](.agents/skills/implement-feature/SKILL.md). Apply
+  [minimal change](.agents/skills/minimal-change/SKILL.md) to implementation.
+- [Testing](.agents/skills/testing-standards/SKILL.md),
+  [CI failures](.agents/skills/ci-debug/SKILL.md), and
+  [PR review](.agents/skills/pr-review/SKILL.md)
+- [Agent instructions and skills](.agents/skills/agent-authoring/SKILL.md)
 
 ## Core Objectives
 
@@ -344,23 +356,6 @@ Arx-to-LLVM binding exists.
 - `packages/arx/src/arx/settings.py` and `package_index.py`: project settings,
   source roots, and installed-package discovery
 - `packages/arx/src/arx/codegen.py`: remaining Arx builder/link adapter
-
-### Standard Library Implementation
-
-Use [arx-stdlib](.agents/skills/arx-stdlib/SKILL.md) when designing,
-implementing, changing, or reviewing a bundled module.
-
-- Write stdlib algorithms and format-specific logic in Arx. Start with existing
-  Arx types, builtins, and modules. Text formats such as JSON should own
-  parsing, validation, and serialization in their `.x` sources.
-- Avoid adding `extern` declarations to fill gaps in Arx expressiveness. If a
-  missing primitive is needed, give it the smallest reusable, typed Arx API that
-  makes sense independently of the calling stdlib module. Keep all
-  format-specific policy at the call site in Arx.
-- Use registered native code for system interfaces or essential capabilities
-  that need native implementation. Keep the native boundary narrow and explain
-  why Arx cannot supply the capability directly. Keep parsing and other portable
-  logic on the Arx side of that boundary.
 
 ### Syntax Changes
 
