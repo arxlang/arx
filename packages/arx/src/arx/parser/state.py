@@ -12,12 +12,26 @@ from enum import Enum
 import astx
 
 from astx import SourceLocation
+from irx.typecheck import typechecked
+from public import private
+
+TYPE_PRELUDE_MODULE = "stdlib.typing"
 
 INDENT_SIZE = 2
 BORROW_OPERATORS = {
     "&": astx.BorrowAccess.read_only,
     "&&": astx.BorrowAccess.exclusive,
 }
+
+
+@private
+@typechecked
+class TypeConstructor(Enum):
+    """
+    title: Compiler implementations available to bundled type declarations.
+    """
+
+    FUNCTION_SIGNATURE = "function_signature"
 
 
 class TypeUseContext(Enum):

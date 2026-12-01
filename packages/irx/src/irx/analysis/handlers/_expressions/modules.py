@@ -358,6 +358,13 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
             member_name,
             module_key=module.module_key,
         )
+        if binding is not None and binding.kind == "type_constructor":
+            self.context.diagnostics.add(
+                f"Type constructor '{member_name}' is only valid in a type",
+                node=node,
+                code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+            )
+            return None
         if binding is not None and not self.bindings.allows_function_access(
             binding, self._current_module_key()
         ):

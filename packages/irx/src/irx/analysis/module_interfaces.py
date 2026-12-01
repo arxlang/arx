@@ -48,6 +48,7 @@ class ParsedModule:
       native_file_class: Native file class.
       native_features: Native features.
       native_bindings: Native bindings.
+      type_constructors: Source-declared compile-time type exports.
       weak_class_type: Whether the host exports the weak type constructor.
       native_record_batch_class: Native record batch class.
       lazy_declarations: Whether to use lazy declarations.
@@ -70,6 +71,7 @@ class ParsedModule:
     native_arrow_classes: tuple[astx.ClassDefStmt, ...] = ()
     exception_classes: tuple[astx.ClassDefStmt, ...] = ()
     weak_class_type: bool = False
+    type_constructors: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         """

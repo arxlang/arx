@@ -28,7 +28,7 @@ from arx.dataframe import (
 from arx.exceptions import ParserException
 from arx.lexer import TokenKind
 from arx.parser.base import ParserMixinBase
-from arx.parser.state import TypeUseContext
+from arx.parser.state import TypeConstructor, TypeUseContext
 from arx.tensor import (
     binding_from_type,
     default_value,
@@ -90,7 +90,6 @@ _BUILTIN_TYPE_NAMES = (
     | frozenset(COLUMN_TYPE_NAMES)
     | frozenset(
         {
-            "Callable",
             "dataframe",
             "list",
             "sequence",
@@ -114,7 +113,7 @@ class TypeParserMixin(ParserMixinBase):
         title: Reject contextual type names in declarations.
         summary: Auto remains a contextual value identifier, but cannot name
           a class, type alias, or template parameter because type positions
-          interpret it as an inference request. Callable is a builtin type.
+          interpret it as an inference request.
         parameters:
           target: Destination of the operation.
         """
@@ -125,9 +124,10 @@ class TypeParserMixin(ParserMixinBase):
                 self.tokens.cur_tok.location,
                 code="ARX-PARSE-TYPE-NAME-001",
             )
-        if self.tokens.cur_tok.value == "Callable":
+        name = cast(str, self.tokens.cur_tok.value)
+        if name in self.type_constructors:
             raise ParserException(
-                f"Callable cannot name a {target}; it is a builtin type.",
+                f"{name} cannot name a {target}; it is a type constructor.",
                 self.tokens.cur_tok.location,
             )
 
@@ -178,9 +178,34 @@ class TypeParserMixin(ParserMixinBase):
                 f"Parser: Type alias '{alias_name}' shadows a class."
             )
 
-    def parse_type_alias_decl(self) -> None:
+    @private
+    @typechecked
+    def parse_type_constructor_target(self) -> TypeConstructor:
+        """
+        title: Read a compiler primitive from a bundled type alias.
+        returns: The registered constructor for the primitive.
+        """
+        target = self.tokens.cur_tok
+        if target.kind != TokenKind.identifier:
+            raise ParserException("Expected a compiler type primitive.")
+        try:
+            constructor = TypeConstructor(target.value)
+        except ValueError:
+            raise ParserException(
+                f"Unknown compiler type primitive '{target.value}'.",
+                target.location,
+            ) from None
+        self.tokens.get_next_token()
+        return constructor
+
+    @typechecked
+    def parse_type_alias_decl(
+        self, *, declare_constructor: bool = False
+    ) -> None:
         """
         title: Parse one top-level type alias declaration.
+        parameters:
+          declare_constructor: Bind a compiler primitive in the type prelude.
         """
         self._consume_identifier_value(builtins.BUILTIN_TYPE)
         if self.tokens.cur_tok.kind != TokenKind.identifier:
@@ -191,6 +216,12 @@ class TypeParserMixin(ParserMixinBase):
         self._validate_type_alias_name(alias_name)
         self.tokens.get_next_token()  # eat alias name
         self._consume_operator("=")
+
+        if declare_constructor:
+            self.type_constructors[alias_name] = (
+                self.parse_type_constructor_target()
+            )
+            return
 
         alias_type = self.parse_type(
             allow_template_vars=False,
@@ -420,7 +451,11 @@ class TypeParserMixin(ParserMixinBase):
             if allow_template_vars:
                 template_bound = self._lookup_template_bound(type_name)
 
-            if type_name == "Callable":
+            if (
+                type_name not in _BUILTIN_TYPE_NAMES
+                and self.type_constructors.get(type_name)
+                is TypeConstructor.FUNCTION_SIGNATURE
+            ):
                 type_ = self.parse_callable_type(
                     allow_template_vars=allow_template_vars
                 )

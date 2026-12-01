@@ -17,6 +17,7 @@ from arx.docstrings import validate_docstring
 from arx.exceptions import ParserException
 from arx.lexer import Token, TokenKind, TokenList
 from arx.parser.base import ParserMixinBase
+from arx.parser.state import TYPE_PRELUDE_MODULE, TypeConstructor
 from arx.tensor import TensorBinding
 
 
@@ -30,6 +31,7 @@ class ParserCore(ParserMixinBase):
       known_class_names: Known class names.
       imported_type_names: Imported type names.
       weak_type_names: Local spellings of the memory type constructor.
+      type_constructors: Type constructors visible in this module.
       namespace_roots: Namespace roots.
       builtin_type_bindings: Builtin type bindings.
       tensor_scopes: Tensor scopes.
@@ -47,6 +49,7 @@ class ParserCore(ParserMixinBase):
     known_class_names: set[str]
     imported_type_names: set[str]
     weak_type_names: set[str]
+    type_constructors: dict[str, TypeConstructor]
     namespace_roots: set[str]
     builtin_type_bindings: dict[str, astx.DataType]
     tensor_scopes: list[dict[str, TensorBinding | None]]
@@ -91,6 +94,7 @@ class ParserCore(ParserMixinBase):
         self.known_class_names = set()
         self.imported_type_names = set()
         self.weak_type_names = set()
+        self.type_constructors = {}
         self.namespace_roots = set()
         self.builtin_type_bindings = {}
         self.tensor_scopes = [{}]
@@ -110,6 +114,7 @@ class ParserCore(ParserMixinBase):
         self.known_class_names = set()
         self.imported_type_names = set()
         self.weak_type_names = set()
+        self.type_constructors = {}
         self.namespace_roots = set()
         self.builtin_type_bindings = {}
         self.tensor_scopes = [{}]
@@ -126,6 +131,7 @@ class ParserCore(ParserMixinBase):
         module_name: str = "main",
         *,
         builtin_types: dict[str, astx.DataType] | None = None,
+        declare_type_constructors: bool = False,
     ) -> astx.Module:
         """
         title: Parse the input code.
@@ -133,9 +139,14 @@ class ParserCore(ParserMixinBase):
           tokens: Tokens in source order.
           module_name: Module name to resolve.
           builtin_types: Types of builtin.
+          declare_type_constructors: Parse the bundled type prelude.
         returns: Parsed the input code.
         """
+        from arx.parser import load_type_prelude  # noqa: PLC0415
+
         self.clean()
+        prelude = {} if declare_type_constructors else load_type_prelude()
+        self.type_constructors = dict(prelude)
         self.builtin_type_bindings = dict(builtin_types or {})
         if "WeakClass" in self.builtin_type_bindings:
             self.weak_type_names.add("weak")
@@ -172,6 +183,18 @@ class ParserCore(ParserMixinBase):
                     "Module docstrings are only allowed as the first "
                     "statement starting at line 1, column 1.",
                     code="ARX-PARSE-DOCSTRING-001",
+                )
+
+            if self.is_type_alias_decl_start():
+                self.parse_type_alias_decl(
+                    declare_constructor=declare_type_constructors
+                )
+                allow_module_docstring = False
+                continue
+
+            if declare_type_constructors:
+                raise ParserException(
+                    "Expected a type alias in the bundled type prelude."
                 )
 
             if self._is_operator(";"):
@@ -224,6 +247,15 @@ class ParserCore(ParserMixinBase):
                 tree.nodes.append(import_node)
                 for alias in import_node.names:
                     local = alias.asname or alias.name.split(".")[0]
+                    if (
+                        isinstance(import_node, astx.ImportFromStmt)
+                        and import_node.level == 0
+                        and import_node.module == TYPE_PRELUDE_MODULE
+                        and alias.name in prelude
+                    ):
+                        self.type_constructors[local] = prelude[alias.name]
+                    else:
+                        self.type_constructors.pop(local, None)
                     if isinstance(import_node, astx.ImportFromStmt):
                         self.imported_type_names.add(local)
                         if (
@@ -235,11 +267,6 @@ class ParserCore(ParserMixinBase):
                     self.namespace_roots.add(local)
                     if isinstance(import_node, astx.ImportStmt):
                         self.namespace_roots.add(alias.asname or alias.name)
-                allow_module_docstring = False
-                continue
-
-            if self.is_type_alias_decl_start():
-                self.parse_type_alias_decl()
                 allow_module_docstring = False
                 continue
 

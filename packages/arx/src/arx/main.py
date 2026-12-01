@@ -24,6 +24,7 @@ from arx.exceptions import ArxError
 from arx.io import ArxIO
 from arx.lexer import Lexer
 from arx.parser import Parser
+from arx.parser.state import TYPE_PRELUDE_MODULE
 
 BUILTIN_NAMESPACE = arx_builtins.BUILTIN_NAMESPACE
 STDLIB_NAMESPACE = "stdlib"
@@ -802,8 +803,13 @@ class FileImportResolver:
             builtin_types = memory.type_bindings()
         elif resolved_specifier == "stdlib.socket":
             builtin_types = socket.type_bindings()
-        module_ast = Parser().parse(
-            Lexer().lex(), resolved_specifier, builtin_types=builtin_types
+        parser = Parser()
+        is_type_prelude = resolved_specifier == TYPE_PRELUDE_MODULE
+        module_ast = parser.parse(
+            Lexer().lex(),
+            resolved_specifier,
+            builtin_types=builtin_types,
+            declare_type_constructors=is_type_prelude,
         )
         module_ast = inject_ambient_builtin_imports(module_ast)
         if resolved_specifier in arrow.MODULE_NAMES:
@@ -825,6 +831,9 @@ class FileImportResolver:
                 resolved_specifier,
                 str(module_file),
                 lazy_declarations=True,
+                type_constructors=(
+                    tuple(parser.type_constructors) if is_type_prelude else ()
+                ),
             )
         else:
             parsed_module = self.prepare_module(

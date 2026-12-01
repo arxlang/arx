@@ -9,15 +9,17 @@ from __future__ import annotations
 
 import copy
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from enum import Enum
 from typing import Any, cast
 
 from astx import SourceLocation
+from irx.typecheck import typechecked
 
 from arx.exceptions import ArxError
-from arx.io import ArxIO
+from arx.io import ArxBuffer, ArxIO
 from arx.lexer.syntax import load_syntax_manifest
 
 EOF = ""
@@ -356,6 +358,8 @@ class Lexer:
       _keyword_map: Keyword map.
       _line_comment_delims: Line comment delims.
       _multi_char_ops: Multi char ops.
+      buffer: An isolated input buffer, if provided.
+      read_char: Character reader selected for this lexer.
       _literal_keywords: Literal keywords.
       _keyword_token_map: Keyword token map.
     """
@@ -364,6 +368,8 @@ class Lexer:
     last_char: str = ""
     initialized: bool = False
     new_line: bool = True
+    buffer: ArxBuffer | None
+    read_char: Callable[[], str]
     _keyword_map: dict[str, TokenKind]
 
     # Manifest-driven shared tables.
@@ -399,10 +405,15 @@ class Lexer:
         "unary": TokenKind.unary_op,
     }
 
-    def __init__(self) -> None:
+    @typechecked
+    def __init__(self, *, buffer: ArxBuffer | None = None) -> None:
         """
         title: Initialize Lexer.
+        parameters:
+          buffer: Private input buffer, when lexing independent of ArxIO.
         """
+        self.buffer = buffer
+        self.read_char = ArxIO.get_char if buffer is None else buffer.read
         self.lex_loc = SourceLocation(1, 0)
         self.last_char = ""
         self.initialized = False
@@ -429,6 +440,7 @@ class Lexer:
         """
         buffer_was_replaced = (
             self.last_char == EOF
+            and self.buffer is None
             and ArxIO.buffer.position == 0
             and bool(ArxIO.buffer.buffer)
         )
@@ -737,7 +749,7 @@ class Lexer:
         title: Advance the token from the buffer.
         returns: TokenKind in integer form.
         """
-        last_char = ArxIO.get_char()
+        last_char = self.read_char()
         if last_char in ("\n", "\r"):
             self.lex_loc.line += 1
             self.lex_loc.col = 0

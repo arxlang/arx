@@ -191,6 +191,8 @@ actual types; inference does not implicitly choose a nullable wrapper.
 ## Function Values
 
 Write `Callable[[Param1, Param2], Result]` to annotate a function value.
+`Callable` is available by default. You can also import it explicitly, for
+example with `import Callable as Callback from stdlib.typing`.
 
 Use `Callable[[], Result]` for a function with no parameters. Use
 `Callable[..., Result]` to accept functions with an unspecified parameter list

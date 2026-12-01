@@ -2112,12 +2112,19 @@ class SemanticAnalyzerCore(BaseVisitor):
         source = (
             None if self.session is None else self.session.modules.get(key)
         )
-        if source is not None and source.weak_class_type:
-            self.bindings.bind(
-                "weak",
-                SemanticBinding("weak_class_type", key, f"{key}.weak"),
-                node=module,
-            )
+        if source is not None:
+            if source.weak_class_type:
+                self.bindings.bind(
+                    "weak",
+                    SemanticBinding("weak_class_type", key, f"{key}.weak"),
+                    node=module,
+                )
+            for name in source.type_constructors:
+                self.bindings.bind(
+                    name,
+                    SemanticBinding("type_constructor", key, f"{key}.{name}"),
+                    node=module,
+                )
         for node in module.nodes:
             if isinstance(node, astx.FunctionPrototype):
                 setattr(node, "irx_owner_module", module)

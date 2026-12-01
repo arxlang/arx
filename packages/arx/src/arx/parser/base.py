@@ -13,6 +13,7 @@ from arx.lexer import Token, TokenKind, TokenList
 from arx.parser.state import (
     ParsedAnnotation,
     ParsedDeclarationPrefixes,
+    TypeConstructor,
     TypeUseContext,
 )
 from arx.tensor import TensorBinding
@@ -28,6 +29,7 @@ class ParserMixinBase:
       known_class_names: Known class names.
       imported_type_names: Imported type names.
       weak_type_names: Local spellings of the memory type constructor.
+      type_constructors: Type constructors visible in this module.
       namespace_roots: Namespace roots.
       builtin_type_bindings: Builtin type bindings.
       tensor_scopes: Tensor scopes.
@@ -45,6 +47,7 @@ class ParserMixinBase:
     known_class_names: set[str]
     imported_type_names: set[str]
     weak_type_names: set[str]
+    type_constructors: dict[str, TypeConstructor]
     namespace_roots: set[str]
     builtin_type_bindings: dict[str, astx.DataType]
     tensor_scopes: list[dict[str, TensorBinding | None]]
@@ -500,10 +503,15 @@ class ParserMixinBase:
         """
         raise NotImplementedError
 
-    def parse_type_alias_decl(self) -> None:
+    def parse_type_alias_decl(
+        self, *, declare_constructor: bool = False
+    ) -> None:
         """
         title: Parse one top-level type alias declaration.
+        parameters:
+          declare_constructor: Bind a compiler primitive in the type prelude.
         """
+        del declare_constructor
         raise NotImplementedError
 
     def parse_function(

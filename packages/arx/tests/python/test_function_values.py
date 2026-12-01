@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from arx.parser import load_type_prelude
 from arxpy import ArtifactKind, CompileError, Compiler, ParseError
 from llvmlite import binding as llvm
 
@@ -39,10 +40,12 @@ fn unavailable(request: Request) -> Response:
     source = tmp_path / "main.x"
     source.write_text(
         DOC
-        + """import (Request, Response, health) from handlers
+        + """import Callable as Callback from stdlib.typing
+
+import (Request, Response, health) from handlers
 import handlers
 
-type Handler = Callable[[Request], Response]
+type Handler = Callback[[Request], Response]
 
 fn register(handler: Handler, routes: &&list[Handler]) -> none:
   routes.append(handler)
@@ -134,3 +137,64 @@ def test_callable_requires_parameter_list() -> None:
   assert false
 """
         )
+
+
+def test_ambient_type_constructor_name_comes_from_source(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    title: Load an ambient constructor under the name in the source prelude.
+    parameters:
+      tmp_path: Temporary resource root for the custom type prelude.
+      monkeypatch: Override the bundled resource root for this test.
+    """
+    stdlib = tmp_path / "stdlib"
+    stdlib.mkdir()
+    (stdlib / "typing.x").write_text(
+        DOC + "type Callback = function_signature\n"
+    )
+    monkeypatch.setattr("arx.parser.files", lambda _package: tmp_path)
+    load_type_prelude.cache_clear()
+    try:
+        compiler = Compiler()
+        parsed = compiler.parse_string(
+            DOC
+            + """fn answer() -> i32:
+  return 42
+
+fn main() -> i32:
+  callback: Callback[[], i32] = answer
+  return callback() - 42
+"""
+        )
+        artifact = compiler.compile(parsed, kind=ArtifactKind.LLVM_IR)
+        assert artifact.llvm_ir is not None
+        llvm.parse_assembly(artifact.llvm_ir).verify()
+    finally:
+        load_type_prelude.cache_clear()
+
+
+def test_type_constructor_is_not_a_runtime_value(tmp_path: Path) -> None:
+    """
+    title: Reject a type constructor when accessed as a module value.
+    parameters:
+      tmp_path: Temporary directory for the importing source module.
+    """
+    source = tmp_path / "main.x"
+    source.write_text(
+        DOC
+        + """import stdlib.typing as typing
+
+fn main() -> i32:
+  typing.Callable
+  return 0
+"""
+    )
+    compiler = Compiler()
+    parsed = compiler.parse_file(source)
+    with pytest.raises(CompileError) as error:
+        compiler.check(parsed)
+    assert any(
+        "only valid in a type" in item.message
+        for item in error.value.diagnostics
+    )

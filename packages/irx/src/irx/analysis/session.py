@@ -30,7 +30,7 @@ from irx.native import (
 from irx.typecheck import typechecked
 
 _IMPORTABLE_BINDING_KINDS = frozenset(
-    {"function", "struct", "class", "weak_class_type"}
+    {"function", "struct", "class", "weak_class_type", "type_constructor"}
 )
 
 
@@ -411,6 +411,7 @@ class CompilationSession:
             )
             if parsed_module.weak_class_type:
                 module_importable_names.add("weak")
+            module_importable_names.update(parsed_module.type_constructors)
             for node in parsed_module.ast.nodes:
                 if isinstance(node, astx.ImportStmt):
                     for alias in node.names:
