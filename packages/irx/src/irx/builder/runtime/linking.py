@@ -7,6 +7,7 @@ from __future__ import annotations
 import hashlib
 import shutil
 import subprocess
+import sys
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -179,8 +180,9 @@ def _compile_native_source(
         str(artifact.path),
         "-o",
         str(object_path),
-        "-fPIC",
     ]
+    if sys.platform != "win32":
+        command.append("-fPIC")
 
     for include_dir in artifact.include_dirs:
         command.extend(["-I", str(include_dir)])
