@@ -16,9 +16,11 @@ fn check_payload(stream: TcpStream) -> none:
     chunk: bytes = stream.read_bytes(2)
     assert len(chunk) > 0
     assert len(chunk) <= 2
-    for index in range(len(chunk)):
+    index: i64 = 0
+    while index < len(chunk):
       assert chunk[index] == expected[total]
       total = total + 1
+      index = index + 1
   assert total == len(expected)
   assert len(stream.read_bytes(16)) == 0
 
