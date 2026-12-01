@@ -528,7 +528,8 @@ class ArxTestRunner:
             )
             self._write_wrapper_artifact(module, artifact_dir)
 
-            output_file = artifact_dir / sanitized_name
+            suffix = ".exe" if sys.platform == "win32" else ""
+            output_file = artifact_dir / f"{sanitized_name}{suffix}"
             builder = ArxBuilder()
             root = ParsedModule(
                 key=module.name,

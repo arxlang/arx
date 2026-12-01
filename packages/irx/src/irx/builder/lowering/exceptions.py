@@ -110,6 +110,10 @@ class ExceptionVisitorMixin(VisitorMixinBase):
         """
         clear_text_query_caches(cast(VisitorCore, self))
         if not signature.exception_abi:
+            if signature.ffi is not None and signature.ffi.byte_buffers:
+                return self.emit_native_buffer_call(
+                    node, callee, signature, args
+                )
             if any(
                 is_checked_native_facade(
                     signature.symbol_name,
@@ -138,6 +142,63 @@ class ExceptionVisitorMixin(VisitorMixinBase):
         status = self._llvm.ir_builder.call(callee, operands, "call.status")
         self.propagate_status(node, status)
         return None if output is None else self._llvm.ir_builder.load(output)
+
+    def emit_native_buffer_call(
+        self,
+        node: astx.AST,
+        callee: ir.Value,
+        signature: FunctionSignature,
+        args: list[ir.Value],
+    ) -> ir.Value | None:
+        """
+        title: Borrow byte slices and publish an owned native byte result.
+        parameters:
+          node: Source location for a failed call.
+          callee: Native function.
+          signature: Semantically validated extern signature.
+          args: Lowered values in parameter order.
+        returns: The result of the native operation, if any.
+        """
+        builder = self._llvm.ir_builder
+        operands: list[ir.Value] = []
+        for argument, parameter in zip(
+            args, signature.parameters, strict=True
+        ):
+            if isinstance(parameter.type_, astx.Bytes):
+                operands.extend(
+                    (
+                        builder.extract_value(argument, 0),
+                        builder.extract_value(argument, 1),
+                    )
+                )
+            else:
+                operands.append(argument)
+        if not isinstance(signature.return_type, astx.Bytes):
+            result = builder.call(callee, operands)
+            return None if isinstance(result.type, ir.VoidType) else result
+
+        data = self.create_entry_block_alloca(
+            "native.bytes", self._llvm.INT8_TYPE.as_pointer()
+        )
+        count = self.create_entry_block_alloca(
+            "native.bytes.length", self._llvm.INT64_TYPE
+        )
+        visitor = cast(Any, self)
+        error = visitor.file_error_buffer()
+        status = builder.call(callee, [*operands, data, count, error])
+        visitor.file_check(
+            node,
+            status,
+            error,
+            code="ARX-RUNTIME-NATIVE-BYTES-001",
+            exception_type="OSError",
+        )
+        return cast(
+            ir.Value,
+            visitor.native_bytes_value(
+                node, builder.load(data), builder.load(count)
+            ),
+        )
 
     def propagate_status(self, node: astx.AST, status: ir.Value) -> None:
         """

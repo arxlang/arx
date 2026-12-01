@@ -148,6 +148,33 @@ jobs:
       - name: Run Arx syntax manifest checks
         run: makim arx.check-syntax
 
+  socket-wheel-smoke:
+    name: socket-wheel-smoke (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Build and install compiler wheels
+        run: |
+          python -m pip wheel --wheel-dir socket-wheelhouse ./packages/astx ./packages/irx ./packages/arx
+          python -m pip install --no-index --find-links socket-wheelhouse arxlang
+      - name: Execute compiled socket tests from the installed wheels
+        working-directory: ${{ runner.temp }}
+        env:
+          ARX_RUNTIME_TYPECHECK: "1"
+          ARX_SOCKET_TEST: ${{ github.workspace }}/packages/arx/tests/arx/test_socket.x
+        run: python -m arx test "$ARX_SOCKET_TEST"
+
   wheel-smoke:
     strategy:
       fail-fast: false

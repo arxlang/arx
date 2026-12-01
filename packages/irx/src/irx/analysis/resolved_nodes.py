@@ -423,6 +423,8 @@ class FFICallableInfo:
       return_type: Declared result type.
       required_runtime_features: Required runtime features.
       link_strategy: Link strategy.
+      byte_buffers: Whether the declaration uses the trusted byte buffer
+        ABI.
     """
 
     admissibility: FFIAdmissibility
@@ -430,6 +432,7 @@ class FFICallableInfo:
     return_type: FFITypeInfo
     required_runtime_features: tuple[str, ...] = ()
     link_strategy: FFILinkStrategy = FFILinkStrategy.SYSTEM_LINKER
+    byte_buffers: bool = False
 
 
 @public

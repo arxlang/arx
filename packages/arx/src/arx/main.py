@@ -15,7 +15,13 @@ import astx
 
 from irx.analysis.module_interfaces import ImportResolutionError, ParsedModule
 
-from arx import arrow_stdlib, memory_stdlib, native_packages, package_index
+from arx import (
+    arrow_stdlib,
+    memory_stdlib,
+    native_packages,
+    package_index,
+    socket_stdlib,
+)
 from arx import builtins as arx_builtins
 from arx import settings as arx_settings
 from arx.codegen import ArxBuilder
@@ -798,6 +804,8 @@ class FileImportResolver:
             builtin_types = arrow_stdlib.type_bindings(resolved_specifier)
         elif resolved_specifier == "stdlib.memory":
             builtin_types = memory_stdlib.type_bindings()
+        elif resolved_specifier == "stdlib.socket":
+            builtin_types = socket_stdlib.type_bindings()
         module_ast = Parser().parse(
             Lexer().lex(), resolved_specifier, builtin_types=builtin_types
         )
@@ -808,6 +816,10 @@ class FileImportResolver:
             )
         elif resolved_specifier == "stdlib.memory":
             parsed_module = memory_stdlib.prepare_memory_module(
+                module_ast, str(module_file)
+            )
+        elif resolved_specifier == "stdlib.socket":
+            parsed_module = socket_stdlib.prepare_socket_module(
                 module_ast, str(module_file)
             )
         else:
