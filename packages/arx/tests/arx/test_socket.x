@@ -63,7 +63,7 @@ fn test_tcp_timeout_and_close() -> none:
         except ValueError as error:
           assert error.message == "socket read size must be positive"
         peer.send_all(bytes([42]))
-        payload: bytes = client.read_bytes(1)
+        payload: bytes = client.read_bytes(9223372036854775807)
         alias: TcpStream = client
         alias.close()
         client.close()
@@ -75,20 +75,39 @@ fn test_tcp_timeout_and_close() -> none:
         except OSError as error:
           assert error.message == "socket is closed"
 
+
 fn test_tcp_socket_validation() -> none:
   ```
-  title: Validate native addresses, ports, and timeout options.
+  title: Validate endpoint options before requesting a native socket.
   ```
+  for port in [0, 65536]:
+    try:
+      socket.connect("127.0.0.1", port)
+      assert false, "clients require a port from 1 to 65535"
+    except ValueError as error:
+      assert error.message == "invalid socket options"
   try:
-    socket.connect("127.0.0.1", 0)
-    assert false, "clients require a nonzero port"
+    socket.connect("", 1)
+    assert false, "clients require a nonempty hostname"
   except ValueError as error:
     assert error.message == "invalid socket options"
+  try:
+    socket.connect("127.0.0.1", 1, io_timeout_ms=0)
+    assert false, "clients require a positive I/O timeout"
+  except ValueError as error:
+    assert error.message == "invalid socket options"
+  try:
+    socket.listen("127.0.0.1", 0, backlog=0)
+    assert false, "listeners require a positive backlog"
+  except ValueError as error:
+    assert error.message == "invalid socket options"
+
   try:
     socket.listen("127.0.0.1", 0, timeout_ms=0)
     assert false, "listeners require a positive timeout"
   except ValueError as error:
     assert error.message == "invalid socket options"
+
 
 fn test_tcp_ipv6() -> none:
   ```
