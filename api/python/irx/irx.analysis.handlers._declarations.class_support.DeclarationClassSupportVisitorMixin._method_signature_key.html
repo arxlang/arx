@@ -28,7 +28,7 @@
       <a class="site-brand" href="../../../index.html">
         <img class="brand-logo" src="../../../images/arx-logo-terracotta.png" alt="ArxLang">
         <span class="brand-name">ArxLang</span>
-        <span class="version badge rounded-pill">1.32.0</span>
+        <span class="version badge rounded-pill">1.33.0</span>
       </a>
       
       <nav class="site-navbar" aria-label="Primary">
@@ -1386,6 +1386,16 @@
             <summary><span class="nav-label">analysis.memory</span></summary>
             <ul class="api-members">
               <li class="api-overview"><a href="irx.analysis.memory.html" aria-label="analysis.memory module overview">Module overview</a></li>
+              
+            </ul>
+          </details>
+        
+          
+          
+          <details class="api-module" name="doukimd-api-sidebar-5">
+            <summary><span class="nav-label">analysis.module_initialization</span></summary>
+            <ul class="api-members">
+              <li class="api-overview"><a href="irx.analysis.module_initialization.html" aria-label="analysis.module_initialization module overview">Module overview</a></li>
               
             </ul>
           </details>
@@ -3908,7 +3918,7 @@
         
         
         <h1 id="_method-_signature-_key"><span class="api-kind api-kind--method">method</span> _method_signature_key</h1>
-<pre class="highlight"><code><span class="n">_method_signature_key</span><span class="p">(</span><span class="n">method_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">signature</span><span class="p">:</span> <span class="n">FunctionSignature</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">is_static</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span>
+<pre class="highlight"><code><span class="n">_method_signature_key</span><span class="p">(</span><span class="n">method_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">signature</span><span class="p">:</span> <span class="n">FunctionSignature</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">call_key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span>
 </code></pre>
 <p>Source: packages/irx/src/irx/analysis/handlers/_declarations/class_support.py:179</p>
 <p>Return one canonical visible method signature key.</p>
@@ -3921,7 +3931,7 @@
 <p><strong>signature</strong> — Resolved callable signature.; <strong>Type:</strong> FunctionSignature</p>
 </li>
 <li>
-<p><strong>is_static</strong> — Whether the member belongs to the class rather than an instance.; <strong>Type:</strong> bool</p>
+<p><strong>call_key</strong> — Overload key for the argument list and template bounds.; <strong>Type:</strong> str</p>
 </li>
 </ul>
 <h3 id="returns">Returns</h3>

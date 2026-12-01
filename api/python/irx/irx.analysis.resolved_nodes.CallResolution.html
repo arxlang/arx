@@ -28,7 +28,7 @@
       <a class="site-brand" href="../../../index.html">
         <img class="brand-logo" src="../../../images/arx-logo-terracotta.png" alt="ArxLang">
         <span class="brand-name">ArxLang</span>
-        <span class="version badge rounded-pill">1.32.0</span>
+        <span class="version badge rounded-pill">1.33.0</span>
       </a>
       
       <nav class="site-navbar" aria-label="Primary">
@@ -1386,6 +1386,16 @@
             <summary><span class="nav-label">analysis.memory</span></summary>
             <ul class="api-members">
               <li class="api-overview"><a href="irx.analysis.memory.html" aria-label="analysis.memory module overview">Module overview</a></li>
+              
+            </ul>
+          </details>
+        
+          
+          
+          <details class="api-module" name="doukimd-api-sidebar-5">
+            <summary><span class="nav-label">analysis.module_initialization</span></summary>
+            <ul class="api-members">
+              <li class="api-overview"><a href="irx.analysis.module_initialization.html" aria-label="analysis.module_initialization module overview">Module overview</a></li>
               
             </ul>
           </details>
@@ -3908,15 +3918,15 @@
         
         
         <h1 id="callresolution"><span class="api-kind api-kind--class">class</span> CallResolution</h1>
-<pre class="highlight"><code><span class="n">CallResolution</span><span class="p">(</span><span class="n">callee</span><span class="p">:</span> <span class="n">CallableResolution</span><span class="p">,</span> <span class="n">signature</span><span class="p">:</span> <span class="n">FunctionSignature</span><span class="p">,</span> <span class="n">resolved_argument_types</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">astx</span><span class="o">.</span><span class="n">DataType</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span> <span class="n">result_type</span><span class="p">:</span> <span class="n">astx</span><span class="o">.</span><span class="n">DataType</span><span class="p">,</span> <span class="n">implicit_conversions</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">ImplicitConversion</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span> <span class="n">arguments</span><span class="p">:</span> <span class="n">ResolvedCallArguments</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">sequence_arguments</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">ResolvedSequenceAccess</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">())</span>
+<pre class="highlight"><code><span class="n">CallResolution</span><span class="p">(</span><span class="n">callee</span><span class="p">:</span> <span class="n">CallableResolution</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">signature</span><span class="p">:</span> <span class="n">FunctionSignature</span><span class="p">,</span> <span class="n">resolved_argument_types</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">astx</span><span class="o">.</span><span class="n">DataType</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span> <span class="n">result_type</span><span class="p">:</span> <span class="n">astx</span><span class="o">.</span><span class="n">DataType</span><span class="p">,</span> <span class="n">implicit_conversions</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">ImplicitConversion</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span> <span class="n">arguments</span><span class="p">:</span> <span class="n">ResolvedCallArguments</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">sequence_arguments</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">ResolvedSequenceAccess</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span> <span class="n">indirect_callee</span><span class="p">:</span> <span class="n">astx</span><span class="o">.</span><span class="n">Identifier</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">indirect_signature</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">object</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span>
 </code></pre>
-<p>Source: packages/irx/src/irx/analysis/resolved_nodes.py:1198</p>
+<p>Source: packages/irx/src/irx/analysis/resolved_nodes.py:1202</p>
 <p>Resolved function-call semantics.</p>
 <p>Capture the canonical callee, validated argument conversions, and result type for one call site.</p>
 <h3 id="attributes">Attributes</h3>
 <ul>
 <li>
-<p><strong>callee</strong> — Callee.; <strong>Type:</strong> CallableResolution</p>
+<p><strong>callee</strong> — Callee.; <strong>Type:</strong> CallableResolution | None</p>
 </li>
 <li>
 <p><strong>signature</strong> — Resolved callable signature.; <strong>Type:</strong> FunctionSignature</p>
@@ -3936,6 +3946,12 @@
 <li>
 <p><strong>sequence_arguments</strong> — Sequence arguments.; <strong>Type:</strong> tuple[ResolvedSequenceAccess | None, ...]</p>
 </li>
+<li>
+<p><strong>indirect_callee</strong> — The value to evaluate for an indirect call.; <strong>Type:</strong> astx.Identifier | None</p>
+</li>
+<li>
+<p><strong>indirect_signature</strong> — Signature to check for an ellipsis-typed call.; <strong>Type:</strong> tuple[object, ...] | None</p>
+</li>
 </ul>
 <h2 id="methods">Methods</h2>
 <ul>
@@ -3951,6 +3967,12 @@
 </li>
 <li>
 <p><a href="irx.analysis.resolved_nodes.CallResolution.implicit_conversions.html">implicit_conversions</a> —</p>
+</li>
+<li>
+<p><a href="irx.analysis.resolved_nodes.CallResolution.indirect_callee.html">indirect_callee</a> —</p>
+</li>
+<li>
+<p><a href="irx.analysis.resolved_nodes.CallResolution.indirect_signature.html">indirect_signature</a> —</p>
 </li>
 <li>
 <p><a href="irx.analysis.resolved_nodes.CallResolution.resolved_argument_types.html">resolved_argument_types</a> —</p>

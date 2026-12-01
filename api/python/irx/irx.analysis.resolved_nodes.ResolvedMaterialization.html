@@ -28,7 +28,7 @@
       <a class="site-brand" href="../../../index.html">
         <img class="brand-logo" src="../../../images/arx-logo-terracotta.png" alt="ArxLang">
         <span class="brand-name">ArxLang</span>
-        <span class="version badge rounded-pill">1.32.0</span>
+        <span class="version badge rounded-pill">1.33.0</span>
       </a>
       
       <nav class="site-navbar" aria-label="Primary">
@@ -1386,6 +1386,16 @@
             <summary><span class="nav-label">analysis.memory</span></summary>
             <ul class="api-members">
               <li class="api-overview"><a href="irx.analysis.memory.html" aria-label="analysis.memory module overview">Module overview</a></li>
+              
+            </ul>
+          </details>
+        
+          
+          
+          <details class="api-module" name="doukimd-api-sidebar-5">
+            <summary><span class="nav-label">analysis.module_initialization</span></summary>
+            <ul class="api-members">
+              <li class="api-overview"><a href="irx.analysis.module_initialization.html" aria-label="analysis.module_initialization module overview">Module overview</a></li>
               
             </ul>
           </details>
@@ -3910,7 +3920,7 @@
         <h1 id="resolvedmaterialization"><span class="api-kind api-kind--class">class</span> ResolvedMaterialization</h1>
 <pre class="highlight"><code><span class="n">ResolvedMaterialization</span><span class="p">(</span><span class="n">iteration</span><span class="p">:</span> <span class="n">ResolvedIteration</span><span class="p">,</span> <span class="n">max_items</span><span class="p">:</span> <span class="n">astx</span><span class="o">.</span><span class="n">AST</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">checked_bytes</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span>
 </code></pre>
-<p>Source: packages/irx/src/irx/analysis/resolved_nodes.py:1975</p>
+<p>Source: packages/irx/src/irx/analysis/resolved_nodes.py:1983</p>
 <p>Single-pass numeric materialization with an optional sized bound.</p>
 <p>Unsized inputs require max_items. On excess, at most max_items + 1 items have been consumed, and no partial list is published. Consumed input is not rolled back. Fresh iterator frames transfer to this call; named iterator frames are borrowed from their lexical owner. checked_bytes selects immutable UInt8 output with per-item 0..255 validation before narrowing, not the source element width. No invalid prefix is published.</p>
 <h3 id="attributes">Attributes</h3>

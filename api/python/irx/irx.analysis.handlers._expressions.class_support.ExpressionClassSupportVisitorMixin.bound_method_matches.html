@@ -28,7 +28,7 @@
       <a class="site-brand" href="../../../index.html">
         <img class="brand-logo" src="../../../images/arx-logo-terracotta.png" alt="ArxLang">
         <span class="brand-name">ArxLang</span>
-        <span class="version badge rounded-pill">1.32.0</span>
+        <span class="version badge rounded-pill">1.33.0</span>
       </a>
       
       <nav class="site-navbar" aria-label="Primary">
@@ -1386,6 +1386,16 @@
             <summary><span class="nav-label">analysis.memory</span></summary>
             <ul class="api-members">
               <li class="api-overview"><a href="irx.analysis.memory.html" aria-label="analysis.memory module overview">Module overview</a></li>
+              
+            </ul>
+          </details>
+        
+          
+          
+          <details class="api-module" name="doukimd-api-sidebar-5">
+            <summary><span class="nav-label">analysis.module_initialization</span></summary>
+            <ul class="api-members">
+              <li class="api-overview"><a href="irx.analysis.module_initialization.html" aria-label="analysis.module_initialization module overview">Module overview</a></li>
               
             </ul>
           </details>
@@ -3908,17 +3918,14 @@
         
         
         <h1 id="bound-_method-_matches"><span class="api-kind api-kind--method">method</span> bound_method_matches</h1>
-<pre class="highlight"><code><span class="n">bound_method_matches</span><span class="p">(</span><span class="n">class_</span><span class="p">:</span> <span class="n">SemanticClass</span><span class="p">,</span> <span class="n">member</span><span class="p">:</span> <span class="n">SemanticClassMember</span><span class="p">,</span> <span class="n">arg_types</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">astx</span><span class="o">.</span><span class="n">DataType</span> <span class="o">|</span> <span class="kc">None</span><span class="p">],</span> <span class="n">node</span><span class="p">:</span> <span class="n">astx</span><span class="o">.</span><span class="n">AST</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">exact</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span>
+<pre class="highlight"><code><span class="n">bound_method_matches</span><span class="p">(</span><span class="n">function</span><span class="p">:</span> <span class="n">SemanticFunction</span><span class="p">,</span> <span class="n">arg_types</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">astx</span><span class="o">.</span><span class="n">DataType</span> <span class="o">|</span> <span class="kc">None</span><span class="p">],</span> <span class="n">node</span><span class="p">:</span> <span class="n">astx</span><span class="o">.</span><span class="n">AST</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">exact</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span>
 </code></pre>
-<p>Source: packages/irx/src/irx/analysis/handlers/_expressions/class_support.py:405</p>
+<p>Source: packages/irx/src/irx/analysis/handlers/_expressions/class_support.py:415</p>
 <p>Match a candidate's own keyword names without speculative visits.</p>
 <h3 id="parameters">Parameters</h3>
 <ul>
 <li>
-<p><strong>class_</strong> — Class being processed.; <strong>Type:</strong> SemanticClass</p>
-</li>
-<li>
-<p><strong>member</strong> — Member.; <strong>Type:</strong> SemanticClassMember</p>
+<p><strong>function</strong> — Callable signature of the candidate.; <strong>Type:</strong> SemanticFunction</p>
 </li>
 <li>
 <p><strong>arg_types</strong> — Types of arg.; <strong>Type:</strong> list[astx.DataType | None]</p>

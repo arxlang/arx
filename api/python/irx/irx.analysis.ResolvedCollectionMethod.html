@@ -28,7 +28,7 @@
       <a class="site-brand" href="../../../index.html">
         <img class="brand-logo" src="../../../images/arx-logo-terracotta.png" alt="ArxLang">
         <span class="brand-name">ArxLang</span>
-        <span class="version badge rounded-pill">1.32.0</span>
+        <span class="version badge rounded-pill">1.33.0</span>
       </a>
       
       <nav class="site-navbar" aria-label="Primary">
@@ -1386,6 +1386,16 @@
             <summary><span class="nav-label">analysis.memory</span></summary>
             <ul class="api-members">
               <li class="api-overview"><a href="irx.analysis.memory.html" aria-label="analysis.memory module overview">Module overview</a></li>
+              
+            </ul>
+          </details>
+        
+          
+          
+          <details class="api-module" name="doukimd-api-sidebar-5">
+            <summary><span class="nav-label">analysis.module_initialization</span></summary>
+            <ul class="api-members">
+              <li class="api-overview"><a href="irx.analysis.module_initialization.html" aria-label="analysis.module_initialization module overview">Module overview</a></li>
               
             </ul>
           </details>
@@ -3910,7 +3920,7 @@
         <h1 id="resolvedcollectionmethod"><span class="api-kind api-kind--class">class</span> ResolvedCollectionMethod</h1>
 <pre class="highlight"><code><span class="n">ResolvedCollectionMethod</span><span class="p">(</span><span class="n">receiver_node</span><span class="p">:</span> <span class="n">astx</span><span class="o">.</span><span class="n">AST</span><span class="p">,</span> <span class="n">receiver_type</span><span class="p">:</span> <span class="n">astx</span><span class="o">.</span><span class="n">DataType</span><span class="p">,</span> <span class="n">method</span><span class="p">:</span> <span class="n">CollectionMethodKind</span><span class="p">,</span> <span class="n">return_type</span><span class="p">:</span> <span class="n">astx</span><span class="o">.</span><span class="n">DataType</span><span class="p">,</span> <span class="n">argument_types</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">astx</span><span class="o">.</span><span class="n">DataType</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span> <span class="n">comparison_plans</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">ResolvedOperator</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span> <span class="n">matching_types</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">astx</span><span class="o">.</span><span class="n">DataType</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span> <span class="n">mutates</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span> <span class="n">extras</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">())</span>
 </code></pre>
-<p>Source: packages/irx/src/irx/analysis/resolved_nodes.py:2000</p>
+<p>Source: packages/irx/src/irx/analysis/resolved_nodes.py:2008</p>
 <p>Declared as: python:irx:irx.analysis.resolved_nodes.ResolvedCollectionMethod</p>
 <p>Resolved collection method capability.</p>
 <p>Attach the semantic collection operation that lowering should consume without re-resolving receiver kind or result type.</p>

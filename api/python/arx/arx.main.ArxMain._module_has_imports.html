@@ -28,7 +28,7 @@
       <a class="site-brand" href="../../../index.html">
         <img class="brand-logo" src="../../../images/arx-logo-terracotta.png" alt="ArxLang">
         <span class="brand-name">ArxLang</span>
-        <span class="version badge rounded-pill">1.32.0</span>
+        <span class="version badge rounded-pill">1.33.0</span>
       </a>
       
       <nav class="site-navbar" aria-label="Primary">
@@ -240,6 +240,13 @@
           
           <li>
             
+            <a href="../../../arx/code-style.html"><span class="nav-label">Code Style</span></a>
+            
+          </li>
+          
+          
+          <li>
+            
             <a href="../../../arx/modules.html"><span class="nav-label">Modules</span></a>
             
           </li>
@@ -362,19 +369,59 @@
           
           
           <details class="api-module" name="doukimd-api-sidebar-5">
-            <summary><span class="nav-label">arrow_stdlib</span></summary>
+            <summary><span class="nav-label">bindings</span></summary>
             <ul class="api-members">
-              <li class="api-overview"><a href="arx.arrow_stdlib.html" aria-label="arrow_stdlib module overview">Module overview</a></li>
+              <li class="api-overview"><a href="arx.bindings.html" aria-label="bindings module overview">Module overview</a></li>
               
-              <li><a href="arx.arrow_stdlib.COMPUTE_FUNCTIONS.html"><span class="nav-label">COMPUTE_FUNCTIONS</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+            </ul>
+          </details>
+        
+          
+          
+          <details class="api-module" name="doukimd-api-sidebar-5">
+            <summary><span class="nav-label">bindings.stdlib</span></summary>
+            <ul class="api-members">
+              <li class="api-overview"><a href="arx.bindings.stdlib.html" aria-label="bindings.stdlib module overview">Module overview</a></li>
               
-              <li><a href="arx.arrow_stdlib.IO_FUNCTIONS.html"><span class="nav-label">IO_FUNCTIONS</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+            </ul>
+          </details>
+        
+          
+          
+          <details class="api-module" name="doukimd-api-sidebar-5">
+            <summary><span class="nav-label">bindings.stdlib.arrow</span></summary>
+            <ul class="api-members">
+              <li class="api-overview"><a href="arx.bindings.stdlib.arrow.html" aria-label="bindings.stdlib.arrow module overview">Module overview</a></li>
               
-              <li><a href="arx.arrow_stdlib.MODULE_NAMES.html"><span class="nav-label">MODULE_NAMES</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              <li><a href="arx.bindings.stdlib.arrow.COMPUTE_FUNCTIONS.html"><span class="nav-label">COMPUTE_FUNCTIONS</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
               
-              <li><a href="arx.arrow_stdlib.prepare_module.html"><span class="nav-label">prepare_module</span><span class="api-kind api-kind--function">function</span></a></li>
+              <li><a href="arx.bindings.stdlib.arrow.IO_FUNCTIONS.html"><span class="nav-label">IO_FUNCTIONS</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
               
-              <li><a href="arx.arrow_stdlib.type_bindings.html"><span class="nav-label">type_bindings</span><span class="api-kind api-kind--function">function</span></a></li>
+              <li><a href="arx.bindings.stdlib.arrow.MODULE_NAMES.html"><span class="nav-label">MODULE_NAMES</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              
+              <li><a href="arx.bindings.stdlib.arrow.prepare_module.html"><span class="nav-label">prepare_module</span><span class="api-kind api-kind--function">function</span></a></li>
+              
+              <li><a href="arx.bindings.stdlib.arrow.type_bindings.html"><span class="nav-label">type_bindings</span><span class="api-kind api-kind--function">function</span></a></li>
+              
+            </ul>
+          </details>
+        
+          
+          
+          <details class="api-module" name="doukimd-api-sidebar-5">
+            <summary><span class="nav-label">bindings.stdlib.memory</span></summary>
+            <ul class="api-members">
+              <li class="api-overview"><a href="arx.bindings.stdlib.memory.html" aria-label="bindings.stdlib.memory module overview">Module overview</a></li>
+              
+            </ul>
+          </details>
+        
+          
+          
+          <details class="api-module" name="doukimd-api-sidebar-5">
+            <summary><span class="nav-label">bindings.stdlib.socket</span></summary>
+            <ul class="api-members">
+              <li class="api-overview"><a href="arx.bindings.stdlib.socket.html" aria-label="bindings.stdlib.socket module overview">Module overview</a></li>
               
             </ul>
           </details>
@@ -721,16 +768,6 @@
               <li><a href="arx.main.get_module_name_from_file_path.html"><span class="nav-label">get_module_name_from_file_path</span><span class="api-kind api-kind--function">function</span></a></li>
               
               <li><a href="arx.main.inject_ambient_builtin_imports.html"><span class="nav-label">inject_ambient_builtin_imports</span><span class="api-kind api-kind--function">function</span></a></li>
-              
-            </ul>
-          </details>
-        
-          
-          
-          <details class="api-module" name="doukimd-api-sidebar-5">
-            <summary><span class="nav-label">memory_stdlib</span></summary>
-            <ul class="api-members">
-              <li class="api-overview"><a href="arx.memory_stdlib.html" aria-label="memory_stdlib module overview">Module overview</a></li>
               
             </ul>
           </details>
@@ -1225,7 +1262,7 @@
         <h1 id="_module-_has-_imports"><span class="api-kind api-kind--method">method</span> _module_has_imports</h1>
 <pre class="highlight"><code><span class="n">_module_has_imports</span><span class="p">(</span><span class="n">module</span><span class="p">:</span> <span class="n">astx</span><span class="o">.</span><span class="n">Module</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span>
 </code></pre>
-<p>Source: packages/arx/src/arx/main.py:971</p>
+<p>Source: packages/arx/src/arx/main.py:987</p>
 <p>Return whether one module contains import statements.</p>
 <h3 id="parameters">Parameters</h3>
 <ul>

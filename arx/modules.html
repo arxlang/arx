@@ -28,7 +28,7 @@
       <a class="site-brand" href="../index.html">
         <img class="brand-logo" src="../images/arx-logo-terracotta.png" alt="ArxLang">
         <span class="brand-name">ArxLang</span>
-        <span class="version badge rounded-pill">1.32.0</span>
+        <span class="version badge rounded-pill">1.33.0</span>
       </a>
       
       <nav class="site-navbar" aria-label="Primary">
@@ -238,6 +238,13 @@
           </li>
           
           
+          <li>
+            
+            <a href="code-style.html"><span class="nav-label">Code Style</span></a>
+            
+          </li>
+          
+          
           <li class="nav-active">
             
             <a href="modules.html" aria-current="page"><span class="nav-label">Modules</span></a>
@@ -362,19 +369,59 @@
           
           
           <details class="api-module" name="doukimd-api-sidebar-5">
-            <summary><span class="nav-label">arrow_stdlib</span></summary>
+            <summary><span class="nav-label">bindings</span></summary>
             <ul class="api-members">
-              <li class="api-overview"><a href="../api/python/arx/arx.arrow_stdlib.html" aria-label="arrow_stdlib module overview">Module overview</a></li>
+              <li class="api-overview"><a href="../api/python/arx/arx.bindings.html" aria-label="bindings module overview">Module overview</a></li>
               
-              <li><a href="../api/python/arx/arx.arrow_stdlib.COMPUTE_FUNCTIONS.html"><span class="nav-label">COMPUTE_FUNCTIONS</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+            </ul>
+          </details>
+        
+          
+          
+          <details class="api-module" name="doukimd-api-sidebar-5">
+            <summary><span class="nav-label">bindings.stdlib</span></summary>
+            <ul class="api-members">
+              <li class="api-overview"><a href="../api/python/arx/arx.bindings.stdlib.html" aria-label="bindings.stdlib module overview">Module overview</a></li>
               
-              <li><a href="../api/python/arx/arx.arrow_stdlib.IO_FUNCTIONS.html"><span class="nav-label">IO_FUNCTIONS</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+            </ul>
+          </details>
+        
+          
+          
+          <details class="api-module" name="doukimd-api-sidebar-5">
+            <summary><span class="nav-label">bindings.stdlib.arrow</span></summary>
+            <ul class="api-members">
+              <li class="api-overview"><a href="../api/python/arx/arx.bindings.stdlib.arrow.html" aria-label="bindings.stdlib.arrow module overview">Module overview</a></li>
               
-              <li><a href="../api/python/arx/arx.arrow_stdlib.MODULE_NAMES.html"><span class="nav-label">MODULE_NAMES</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              <li><a href="../api/python/arx/arx.bindings.stdlib.arrow.COMPUTE_FUNCTIONS.html"><span class="nav-label">COMPUTE_FUNCTIONS</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
               
-              <li><a href="../api/python/arx/arx.arrow_stdlib.prepare_module.html"><span class="nav-label">prepare_module</span><span class="api-kind api-kind--function">function</span></a></li>
+              <li><a href="../api/python/arx/arx.bindings.stdlib.arrow.IO_FUNCTIONS.html"><span class="nav-label">IO_FUNCTIONS</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
               
-              <li><a href="../api/python/arx/arx.arrow_stdlib.type_bindings.html"><span class="nav-label">type_bindings</span><span class="api-kind api-kind--function">function</span></a></li>
+              <li><a href="../api/python/arx/arx.bindings.stdlib.arrow.MODULE_NAMES.html"><span class="nav-label">MODULE_NAMES</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              
+              <li><a href="../api/python/arx/arx.bindings.stdlib.arrow.prepare_module.html"><span class="nav-label">prepare_module</span><span class="api-kind api-kind--function">function</span></a></li>
+              
+              <li><a href="../api/python/arx/arx.bindings.stdlib.arrow.type_bindings.html"><span class="nav-label">type_bindings</span><span class="api-kind api-kind--function">function</span></a></li>
+              
+            </ul>
+          </details>
+        
+          
+          
+          <details class="api-module" name="doukimd-api-sidebar-5">
+            <summary><span class="nav-label">bindings.stdlib.memory</span></summary>
+            <ul class="api-members">
+              <li class="api-overview"><a href="../api/python/arx/arx.bindings.stdlib.memory.html" aria-label="bindings.stdlib.memory module overview">Module overview</a></li>
+              
+            </ul>
+          </details>
+        
+          
+          
+          <details class="api-module" name="doukimd-api-sidebar-5">
+            <summary><span class="nav-label">bindings.stdlib.socket</span></summary>
+            <ul class="api-members">
+              <li class="api-overview"><a href="../api/python/arx/arx.bindings.stdlib.socket.html" aria-label="bindings.stdlib.socket module overview">Module overview</a></li>
               
             </ul>
           </details>
@@ -721,16 +768,6 @@
               <li><a href="../api/python/arx/arx.main.get_module_name_from_file_path.html"><span class="nav-label">get_module_name_from_file_path</span><span class="api-kind api-kind--function">function</span></a></li>
               
               <li><a href="../api/python/arx/arx.main.inject_ambient_builtin_imports.html"><span class="nav-label">inject_ambient_builtin_imports</span><span class="api-kind api-kind--function">function</span></a></li>
-              
-            </ul>
-          </details>
-        
-          
-          
-          <details class="api-module" name="doukimd-api-sidebar-5">
-            <summary><span class="nav-label">memory_stdlib</span></summary>
-            <ul class="api-members">
-              <li class="api-overview"><a href="../api/python/arx/arx.memory_stdlib.html" aria-label="memory_stdlib module overview">Module overview</a></li>
               
             </ul>
           </details>
@@ -1240,19 +1277,38 @@ fn average(x: f32, y: f32) -&gt; f32:
 <h2 id="module-scalar-state">Module Scalar State</h2>
 <p>Module variables support numeric and Boolean scalars, including their supported
 <code>nullable</code> forms. Literal initializers are checked and converted during
-analysis; runtime initializer expressions are rejected, even for unused
-variables. A mutable scalar without an initializer starts at zero (<code>false</code> for
+analysis. A mutable scalar without an initializer starts at zero (<code>false</code> for
 Boolean), or <code>none</code> for nullable storage. Constants require a literal
 initializer.</p>
 <p>Storage exists before function bodies run, and a function can refer to a module
 variable declared later in the file. Function calls share that module's state. A
-local declaration shadows it without changing the module binding; unlike Python,
-assignment to a resolved module variable needs no <code>global</code> statement. Same-named
-variables in different modules have independent storage. Variables are not
-importable exports; expose access through functions instead.</p>
-<p>Other module storage, including strings, containers, and resource-owning values,
-is rejected rather than silently omitted. Put those declarations inside a
-function; module initialization and owned-resource teardown are not implemented.</p>
+local declaration shadows it without changing the module binding. Assignment to
+a resolved module variable needs no <code>global</code> statement. Same-named variables in
+different modules have independent storage. Variables are accessed across modules
+through functions.</p>
+<h2 id="module-initialization">Module initialization</h2>
+<p>A mutable module scalar with an explicit type may be initialized by an
+expression, including a function call. These expressions and named function
+decorators execute once at program startup. A dependency initializes before its
+importers. Within a module, runtime initialization follows declaration order.</p>
+<pre class="highlight"><code>```
+title: Initialize module state
+```
+
+port: i32 = default_port()
+
+fn default_port() -&gt; i32:
+  return 8080
+
+fn main() -&gt; i32:
+  assert port == 8080
+  return 0
+</code></pre>
+<p>Literal-initialized values are available throughout startup. A runtime-initialized
+scalar holds its default value until its expression completes. An uncaught
+exception stops the remaining startup actions and prevents <code>main</code> from running.
+A linked root with <code>main</code> provides the startup entry point for its imports.</p>
+<p>Declare strings, containers, and other resource-owning values inside functions.</p>
 <h2 id="package-layout">Package Layout</h2>
 <p>When a project uses the default <code>src/</code> source root, or declares
 <code>[build].src_dir</code>, Arx treats files under that source root as package modules
@@ -1371,6 +1427,44 @@ user project directory</li>
 fn main() -&gt; i32:
   return math.square(4) + math.clamp(0 - 3, 0, 2)
 </code></pre>
+<p>Use <code>stdlib.json</code> to read a JSON configuration and select typed values.</p>
+<pre class="highlight"><code>import json from stdlib
+
+fn read_port(source: str) -&gt; i64:
+  return json.loads(source).get("server").get&lt;i64&gt;("port")
+</code></pre>
+<p><code>json.load</code> and <code>json.dump</code> work with open text files on POSIX. For a parsed
+value, <code>json.dumps</code> preserves number spellings and the original text inside the
+value. <code>as_str</code> raises <code>ValueError</code> for a decoded NUL because Arx strings cannot
+store it. The encoded escape is preserved when writing the value back. Values
+own their encoded text. Indexed access and key lookup can scan the container's
+text, so repeated lookups on large containers incur that cost.</p>
+<p>Use <code>stdlib.yaml</code> for single-document YAML 1.2 configuration. For example, parse
+<code>server: {port: 8080}</code> with <code>yaml.loads(source)</code> and read the port with
+<code>value.get(&quot;server&quot;).get&lt;i64&gt;(&quot;port&quot;)</code>. <code>yaml.load</code> and <code>yaml.dump</code> use open
+text files on POSIX. <code>yaml.dumps</code> emits flow syntax and preserves the value
+types, numeric spellings, and mapping order. Comments and layout are discarded.</p>
+<p>The module supports block and flow collections with string keys, single-line
+plain and quoted scalars, and literal and folded block strings. It rejects
+duplicate keys, anchors, aliases, explicit tags and keys, directives, nonfinite
+numbers, and multiple documents. Syntax errors include a one-based line and
+column. Selected values own their text. Indexed access and key lookup scan the
+container, as in <code>stdlib.json</code>.</p>
+<p>Use <code>stdlib.toml</code> to read TOML 1.0 tables, dotted keys, arrays, arrays of
+tables, and scalars. For example,
+<code>toml.loads(source).get(&quot;server&quot;).get&lt;i64&gt;(&quot;port&quot;)</code> reads the port from a
+<code>[server]</code> section. Use <code>as_datetime_text()</code> to read date and time values with
+their fractional precision and offsets. Leap seconds are unsupported.</p>
+<p><code>toml.dumps</code> writes a table as a TOML document with inline nested tables. It
+preserves values and key order. Comments and source formatting are discarded. As
+with JSON, escaped NUL survives serialization and raises <code>ValueError</code> when
+decoded to <code>str</code>. <code>toml.load</code> and <code>toml.dump</code> use open POSIX text files. The
+file API normalizes newlines before parsing.</p>
+<p>In all three modules, bare <code>get(key)</code> returns a value for further navigation.
+<code>get&lt;T&gt;(key)</code> accepts <code>bool</code>, <code>i64</code>, <code>f64</code>, <code>str</code>, or the module's value type
+(<code>JsonValue</code>, <code>YamlValue</code>, or <code>TomlValue</code>). It uses the same checked conversion
+as the corresponding <code>as_*</code> method. Use <code>get&lt;str&gt;</code> for string values such as
+<code>&quot;8080&quot;</code>.</p>
 <h2 id="bundled-builtins">Bundled <code>builtins</code></h2>
 <p>Some compiler-provided builtins live in bundled <code>.x</code> package resources,
 separately from the importable <code>stdlib</code>. They are not copied into user projects,
@@ -1473,6 +1567,8 @@ CSV/shared Arrow do not activate the optional Parquet feature.</p>
             <li class="toc-h2"><a href="#module-layout">Module Layout</a></li>
             
             <li class="toc-h2"><a href="#module-scalar-state">Module Scalar State</a></li>
+            
+            <li class="toc-h2"><a href="#module-initialization">Module initialization</a></li>
             
             <li class="toc-h2"><a href="#package-layout">Package Layout</a></li>
             

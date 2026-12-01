@@ -28,7 +28,7 @@
       <a class="site-brand" href="../index.html">
         <img class="brand-logo" src="../images/arx-logo-terracotta.png" alt="ArxLang">
         <span class="brand-name">ArxLang</span>
-        <span class="version badge rounded-pill">1.32.0</span>
+        <span class="version badge rounded-pill">1.33.0</span>
       </a>
       
       <nav class="site-navbar" aria-label="Primary">
@@ -240,6 +240,13 @@
           
           <li>
             
+            <a href="code-style.html"><span class="nav-label">Code Style</span></a>
+            
+          </li>
+          
+          
+          <li>
+            
             <a href="modules.html"><span class="nav-label">Modules</span></a>
             
           </li>
@@ -362,19 +369,59 @@
           
           
           <details class="api-module" name="doukimd-api-sidebar-5">
-            <summary><span class="nav-label">arrow_stdlib</span></summary>
+            <summary><span class="nav-label">bindings</span></summary>
             <ul class="api-members">
-              <li class="api-overview"><a href="../api/python/arx/arx.arrow_stdlib.html" aria-label="arrow_stdlib module overview">Module overview</a></li>
+              <li class="api-overview"><a href="../api/python/arx/arx.bindings.html" aria-label="bindings module overview">Module overview</a></li>
               
-              <li><a href="../api/python/arx/arx.arrow_stdlib.COMPUTE_FUNCTIONS.html"><span class="nav-label">COMPUTE_FUNCTIONS</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+            </ul>
+          </details>
+        
+          
+          
+          <details class="api-module" name="doukimd-api-sidebar-5">
+            <summary><span class="nav-label">bindings.stdlib</span></summary>
+            <ul class="api-members">
+              <li class="api-overview"><a href="../api/python/arx/arx.bindings.stdlib.html" aria-label="bindings.stdlib module overview">Module overview</a></li>
               
-              <li><a href="../api/python/arx/arx.arrow_stdlib.IO_FUNCTIONS.html"><span class="nav-label">IO_FUNCTIONS</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+            </ul>
+          </details>
+        
+          
+          
+          <details class="api-module" name="doukimd-api-sidebar-5">
+            <summary><span class="nav-label">bindings.stdlib.arrow</span></summary>
+            <ul class="api-members">
+              <li class="api-overview"><a href="../api/python/arx/arx.bindings.stdlib.arrow.html" aria-label="bindings.stdlib.arrow module overview">Module overview</a></li>
               
-              <li><a href="../api/python/arx/arx.arrow_stdlib.MODULE_NAMES.html"><span class="nav-label">MODULE_NAMES</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              <li><a href="../api/python/arx/arx.bindings.stdlib.arrow.COMPUTE_FUNCTIONS.html"><span class="nav-label">COMPUTE_FUNCTIONS</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
               
-              <li><a href="../api/python/arx/arx.arrow_stdlib.prepare_module.html"><span class="nav-label">prepare_module</span><span class="api-kind api-kind--function">function</span></a></li>
+              <li><a href="../api/python/arx/arx.bindings.stdlib.arrow.IO_FUNCTIONS.html"><span class="nav-label">IO_FUNCTIONS</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
               
-              <li><a href="../api/python/arx/arx.arrow_stdlib.type_bindings.html"><span class="nav-label">type_bindings</span><span class="api-kind api-kind--function">function</span></a></li>
+              <li><a href="../api/python/arx/arx.bindings.stdlib.arrow.MODULE_NAMES.html"><span class="nav-label">MODULE_NAMES</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              
+              <li><a href="../api/python/arx/arx.bindings.stdlib.arrow.prepare_module.html"><span class="nav-label">prepare_module</span><span class="api-kind api-kind--function">function</span></a></li>
+              
+              <li><a href="../api/python/arx/arx.bindings.stdlib.arrow.type_bindings.html"><span class="nav-label">type_bindings</span><span class="api-kind api-kind--function">function</span></a></li>
+              
+            </ul>
+          </details>
+        
+          
+          
+          <details class="api-module" name="doukimd-api-sidebar-5">
+            <summary><span class="nav-label">bindings.stdlib.memory</span></summary>
+            <ul class="api-members">
+              <li class="api-overview"><a href="../api/python/arx/arx.bindings.stdlib.memory.html" aria-label="bindings.stdlib.memory module overview">Module overview</a></li>
+              
+            </ul>
+          </details>
+        
+          
+          
+          <details class="api-module" name="doukimd-api-sidebar-5">
+            <summary><span class="nav-label">bindings.stdlib.socket</span></summary>
+            <ul class="api-members">
+              <li class="api-overview"><a href="../api/python/arx/arx.bindings.stdlib.socket.html" aria-label="bindings.stdlib.socket module overview">Module overview</a></li>
               
             </ul>
           </details>
@@ -721,16 +768,6 @@
               <li><a href="../api/python/arx/arx.main.get_module_name_from_file_path.html"><span class="nav-label">get_module_name_from_file_path</span><span class="api-kind api-kind--function">function</span></a></li>
               
               <li><a href="../api/python/arx/arx.main.inject_ambient_builtin_imports.html"><span class="nav-label">inject_ambient_builtin_imports</span><span class="api-kind api-kind--function">function</span></a></li>
-              
-            </ul>
-          </details>
-        
-          
-          
-          <details class="api-module" name="doukimd-api-sidebar-5">
-            <summary><span class="nav-label">memory_stdlib</span></summary>
-            <ul class="api-members">
-              <li class="api-overview"><a href="../api/python/arx/arx.memory_stdlib.html" aria-label="memory_stdlib module overview">Module overview</a></li>
               
             </ul>
           </details>
@@ -1384,6 +1421,62 @@ concrete sibling context first. Otherwise, inference keeps a source default
 admitted by the bound or uses its unique compatible non-nullable numeric member.
 Ambiguous choices require explicit specialization. Typed values retain their
 actual types; inference does not implicitly choose a nullable wrapper.</p>
+<h2 id="function-values">Function Values</h2>
+<p>Write <code>Callable[[Param1, Param2], Result]</code> to annotate a function value.</p>
+<p>Use <code>Callable[[], Result]</code> for a function with no parameters. Use
+<code>Callable[..., Result]</code> to accept functions with an unspecified parameter list
+and the given result type. When you invoke an ellipsis-typed value, the supplied
+positional argument types must match its stored signature. A mismatch raises
+<code>TypeError</code>.</p>
+<pre class="highlight"><code>```
+title: Call a typed function value
+```
+fn increment(value: i32) -&gt; i32:
+  return value + 1
+
+fn apply(operation: Callable[[i32], i32], value: i32) -&gt; i32:
+  return operation(value)
+
+fn main() -&gt; i32:
+  handler: Callable[[i32], i32] = increment
+  assert apply(handler, 4) == 5
+  return 0
+</code></pre>
+<p>Function values can be passed, returned, and stored in lists. Call through a
+value with positional arguments. Names and defaults belong to direct calls.</p>
+<p>Signatures can use numeric scalars, Booleans, strings, bytes, classes, and
+function values. A function can also return <code>none</code>.</p>
+<h2 id="function-decorators">Function Decorators</h2>
+<p>Place <code>@name</code> above an ordinary top-level function to pass that function to a
+named decorator during <a href="modules.html#module-initialization">module initialization</a>.
+The decorator returns a function with the same <code>Callable</code> signature. The
+original name then calls the returned function and retains its parameter names
+and defaults. A decorator can return its argument after registering it.</p>
+<pre class="highlight"><code>```
+title: Replace a function at startup
+```
+
+type Operation = Callable[[i32], i32]
+
+fn double(value: i32) -&gt; i32:
+  return value * 2
+
+fn use_double(original: Operation) -&gt; Operation:
+  assert original(3) == 3
+  return double
+
+@use_double
+fn transform(value: i32) -&gt; i32:
+  return value
+
+fn main() -&gt; i32:
+  assert transform(3) == 6
+  return 0
+</code></pre>
+<p>When multiple decorators are stacked, the one nearest the definition runs
+first. A call before the decorated binding is ready raises an assertion error.
+The supported form uses top-level, non-template functions and a bare decorator
+name, including names brought into scope by an import.</p>
 <h2 id="function-body-rules">Function Body Rules</h2>
 <ul>
 <li>The block starts after <code>:</code>.</li>
@@ -1437,6 +1530,10 @@ keyword forwarding. <a href="classes.html">Class constructors</a> bind keywords 
             <li class="toc-h2"><a href="#default-parameter-values">Default Parameter Values</a></li>
             
             <li class="toc-h2"><a href="#template-functions">Template Functions</a></li>
+            
+            <li class="toc-h2"><a href="#function-values">Function Values</a></li>
+            
+            <li class="toc-h2"><a href="#function-decorators">Function Decorators</a></li>
             
             <li class="toc-h2"><a href="#function-body-rules">Function Body Rules</a></li>
             

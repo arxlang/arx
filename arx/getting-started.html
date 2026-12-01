@@ -28,7 +28,7 @@
       <a class="site-brand" href="../index.html">
         <img class="brand-logo" src="../images/arx-logo-terracotta.png" alt="ArxLang">
         <span class="brand-name">ArxLang</span>
-        <span class="version badge rounded-pill">1.32.0</span>
+        <span class="version badge rounded-pill">1.33.0</span>
       </a>
       
       <nav class="site-navbar" aria-label="Primary">
@@ -240,6 +240,13 @@
           
           <li>
             
+            <a href="code-style.html"><span class="nav-label">Code Style</span></a>
+            
+          </li>
+          
+          
+          <li>
+            
             <a href="modules.html"><span class="nav-label">Modules</span></a>
             
           </li>
@@ -362,19 +369,59 @@
           
           
           <details class="api-module" name="doukimd-api-sidebar-5">
-            <summary><span class="nav-label">arrow_stdlib</span></summary>
+            <summary><span class="nav-label">bindings</span></summary>
             <ul class="api-members">
-              <li class="api-overview"><a href="../api/python/arx/arx.arrow_stdlib.html" aria-label="arrow_stdlib module overview">Module overview</a></li>
+              <li class="api-overview"><a href="../api/python/arx/arx.bindings.html" aria-label="bindings module overview">Module overview</a></li>
               
-              <li><a href="../api/python/arx/arx.arrow_stdlib.COMPUTE_FUNCTIONS.html"><span class="nav-label">COMPUTE_FUNCTIONS</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+            </ul>
+          </details>
+        
+          
+          
+          <details class="api-module" name="doukimd-api-sidebar-5">
+            <summary><span class="nav-label">bindings.stdlib</span></summary>
+            <ul class="api-members">
+              <li class="api-overview"><a href="../api/python/arx/arx.bindings.stdlib.html" aria-label="bindings.stdlib module overview">Module overview</a></li>
               
-              <li><a href="../api/python/arx/arx.arrow_stdlib.IO_FUNCTIONS.html"><span class="nav-label">IO_FUNCTIONS</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+            </ul>
+          </details>
+        
+          
+          
+          <details class="api-module" name="doukimd-api-sidebar-5">
+            <summary><span class="nav-label">bindings.stdlib.arrow</span></summary>
+            <ul class="api-members">
+              <li class="api-overview"><a href="../api/python/arx/arx.bindings.stdlib.arrow.html" aria-label="bindings.stdlib.arrow module overview">Module overview</a></li>
               
-              <li><a href="../api/python/arx/arx.arrow_stdlib.MODULE_NAMES.html"><span class="nav-label">MODULE_NAMES</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              <li><a href="../api/python/arx/arx.bindings.stdlib.arrow.COMPUTE_FUNCTIONS.html"><span class="nav-label">COMPUTE_FUNCTIONS</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
               
-              <li><a href="../api/python/arx/arx.arrow_stdlib.prepare_module.html"><span class="nav-label">prepare_module</span><span class="api-kind api-kind--function">function</span></a></li>
+              <li><a href="../api/python/arx/arx.bindings.stdlib.arrow.IO_FUNCTIONS.html"><span class="nav-label">IO_FUNCTIONS</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
               
-              <li><a href="../api/python/arx/arx.arrow_stdlib.type_bindings.html"><span class="nav-label">type_bindings</span><span class="api-kind api-kind--function">function</span></a></li>
+              <li><a href="../api/python/arx/arx.bindings.stdlib.arrow.MODULE_NAMES.html"><span class="nav-label">MODULE_NAMES</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              
+              <li><a href="../api/python/arx/arx.bindings.stdlib.arrow.prepare_module.html"><span class="nav-label">prepare_module</span><span class="api-kind api-kind--function">function</span></a></li>
+              
+              <li><a href="../api/python/arx/arx.bindings.stdlib.arrow.type_bindings.html"><span class="nav-label">type_bindings</span><span class="api-kind api-kind--function">function</span></a></li>
+              
+            </ul>
+          </details>
+        
+          
+          
+          <details class="api-module" name="doukimd-api-sidebar-5">
+            <summary><span class="nav-label">bindings.stdlib.memory</span></summary>
+            <ul class="api-members">
+              <li class="api-overview"><a href="../api/python/arx/arx.bindings.stdlib.memory.html" aria-label="bindings.stdlib.memory module overview">Module overview</a></li>
+              
+            </ul>
+          </details>
+        
+          
+          
+          <details class="api-module" name="doukimd-api-sidebar-5">
+            <summary><span class="nav-label">bindings.stdlib.socket</span></summary>
+            <ul class="api-members">
+              <li class="api-overview"><a href="../api/python/arx/arx.bindings.stdlib.socket.html" aria-label="bindings.stdlib.socket module overview">Module overview</a></li>
               
             </ul>
           </details>
@@ -721,16 +768,6 @@
               <li><a href="../api/python/arx/arx.main.get_module_name_from_file_path.html"><span class="nav-label">get_module_name_from_file_path</span><span class="api-kind api-kind--function">function</span></a></li>
               
               <li><a href="../api/python/arx/arx.main.inject_ambient_builtin_imports.html"><span class="nav-label">inject_ambient_builtin_imports</span><span class="api-kind api-kind--function">function</span></a></li>
-              
-            </ul>
-          </details>
-        
-          
-          
-          <details class="api-module" name="doukimd-api-sidebar-5">
-            <summary><span class="nav-label">memory_stdlib</span></summary>
-            <ul class="api-members">
-              <li class="api-overview"><a href="../api/python/arx/arx.memory_stdlib.html" aria-label="memory_stdlib module overview">Module overview</a></li>
               
             </ul>
           </details>
@@ -1320,6 +1357,34 @@ at build/link time. From a checkout, run all compiled interoperability examples:
 </code></pre>
 <p>See the <a href="../apache-arrow.html">Arrow interoperability guide</a> for schema types,
 nullable values, C Data/C Stream ownership and network limitations.</p>
+<h2 id="connect-over-tcp">Connect over TCP</h2>
+<p>Import <code>socket</code> from <code>stdlib</code> to connect to a TCP service or listen on an
+explicit local address. Use <code>with</code> to release streams and listeners. A listener
+bound with port <code>0</code> reports its assigned port through <code>local_port()</code>.</p>
+<p><code>read_bytes</code> may return fewer bytes than requested and returns empty bytes at
+EOF. <code>send_all</code> can send part of the data before raising an error. Read, send,
+and accept timeouts raise <code>OSError</code>. A connection deadline covers the address
+attempts after hostname resolution. The socket shim ships with Arx and uses the
+platform's socket API.</p>
+<h2 id="serve-http-with-a-typed-handler">Serve HTTP with a typed handler</h2>
+<p>Run the synchronous item example, then use the loopback URL it prints. The
+program asks the OS for an available port.</p>
+<pre class="highlight"><code>arx<span class="w"> </span>run<span class="w"> </span>examples/http-items.x
+curl<span class="w"> </span>http://127.0.0.1:PORT/items/42
+</code></pre>
+<p>Replace <code>PORT</code> with the printed port. The response is <code>{&quot;id&quot;:42}</code>. The router
+matches <code>GET /items/{id}</code> and its <code>Callable[[Request], Response]</code> adapter
+converts the path segment to <code>i64</code> before calling the handler. Invalid IDs
+return <code>400</code> and unmatched paths return <code>404</code>.</p>
+<p>For another application, import <code>Request</code>, <code>Response</code>, and <code>serve</code> from
+<code>stdlib.http</code>. Pass an open <code>TcpListener</code> and a function of type
+<code>Callable[[Request], Response]</code> to <code>serve</code>. The handler reads the method,
+path, and query from the request and constructs a response whose text is sent
+as UTF-8.</p>
+<p>The server handles one body-free HTTP/1.1 request per connection. It limits
+headers to 8 KiB and applies one deadline across all header reads. Set
+<code>header_timeout_ms</code> to change the default of five seconds. Press Ctrl-C to
+stop the example.</p>
 <h2 id="next-steps">Next steps</h2>
 <ul>
 <li><a href="compiler-cli.html">Compiler CLI</a></li>
@@ -1362,6 +1427,10 @@ validity, checked arithmetic, and mutation ownership.</li>
             <li class="toc-h2"><a href="#compile-an-arrow-backed-value">Compile an Arrow-backed value</a></li>
             
             <li class="toc-h2"><a href="#exchange-arrow-data-with-python">Exchange Arrow data with Python</a></li>
+            
+            <li class="toc-h2"><a href="#connect-over-tcp">Connect over TCP</a></li>
+            
+            <li class="toc-h2"><a href="#serve-http-with-a-typed-handler">Serve HTTP with a typed handler</a></li>
             
             <li class="toc-h2"><a href="#next-steps">Next steps</a></li>
             

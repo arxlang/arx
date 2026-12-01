@@ -28,7 +28,7 @@
       <a class="site-brand" href="../../../index.html">
         <img class="brand-logo" src="../../../images/arx-logo-terracotta.png" alt="ArxLang">
         <span class="brand-name">ArxLang</span>
-        <span class="version badge rounded-pill">1.32.0</span>
+        <span class="version badge rounded-pill">1.33.0</span>
       </a>
       
       <nav class="site-navbar" aria-label="Primary">
@@ -1386,6 +1386,16 @@
             <summary><span class="nav-label">analysis.memory</span></summary>
             <ul class="api-members">
               <li class="api-overview"><a href="irx.analysis.memory.html" aria-label="analysis.memory module overview">Module overview</a></li>
+              
+            </ul>
+          </details>
+        
+          
+          
+          <details class="api-module" name="doukimd-api-sidebar-5">
+            <summary><span class="nav-label">analysis.module_initialization</span></summary>
+            <ul class="api-members">
+              <li class="api-overview"><a href="irx.analysis.module_initialization.html" aria-label="analysis.module_initialization module overview">Module overview</a></li>
               
             </ul>
           </details>
@@ -3911,8 +3921,8 @@
 <pre class="highlight"><code><span class="n">ResolvedModuleStorage</span><span class="p">(</span><span class="n">symbol</span><span class="p">:</span> <span class="n">SemanticSymbol</span><span class="p">,</span> <span class="n">initializer</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="nb">float</span> <span class="o">|</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span>
 </code></pre>
 <p>Source: packages/irx/src/irx/analysis/resolved_nodes.py:125</p>
-<p>Validated static storage for one module scalar binding.</p>
-<p>The symbol supplies identity, declared type and mutability. Initializers are already converted scalar constants; None denotes an invalid nullable payload, never an uninitialized ordinary scalar. No runtime init or owned module lifecycle is authorized by this plan.</p>
+<p>Validated static storage for one module binding.</p>
+<p>The symbol supplies identity, declared type and mutability. Static initializers are already converted scalar constants. None denotes an empty nullable scalar or the initial state of a private callable slot. Runtime expressions are analyzed separately in the module startup body.</p>
 <h3 id="attributes">Attributes</h3>
 <ul>
 <li>

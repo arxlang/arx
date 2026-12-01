@@ -28,7 +28,7 @@
       <a class="site-brand" href="../../../index.html">
         <img class="brand-logo" src="../../../images/arx-logo-terracotta.png" alt="ArxLang">
         <span class="brand-name">ArxLang</span>
-        <span class="version badge rounded-pill">1.32.0</span>
+        <span class="version badge rounded-pill">1.33.0</span>
       </a>
       
       <nav class="site-navbar" aria-label="Primary">
@@ -1386,6 +1386,16 @@
             <summary><span class="nav-label">analysis.memory</span></summary>
             <ul class="api-members">
               <li class="api-overview"><a href="irx.analysis.memory.html" aria-label="analysis.memory module overview">Module overview</a></li>
+              
+            </ul>
+          </details>
+        
+          
+          
+          <details class="api-module" name="doukimd-api-sidebar-5">
+            <summary><span class="nav-label">analysis.module_initialization</span></summary>
+            <ul class="api-members">
+              <li class="api-overview"><a href="irx.analysis.module_initialization.html" aria-label="analysis.module_initialization module overview">Module overview</a></li>
               
             </ul>
           </details>
@@ -3910,7 +3920,7 @@
         <h1 id="semanticclassmember"><span class="api-kind api-kind--class">class</span> SemanticClassMember</h1>
 <pre class="highlight"><code><span class="n">SemanticClassMember</span><span class="p">(</span><span class="n">symbol_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">qualified_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">owner_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">owner_qualified_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">kind</span><span class="p">:</span> <span class="n">ClassMemberKind</span><span class="p">,</span> <span class="n">visibility</span><span class="p">:</span> <span class="n">astx</span><span class="o">.</span><span class="n">VisibilityKind</span><span class="p">,</span> <span class="n">is_static</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span> <span class="n">is_abstract</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span> <span class="n">is_constant</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span> <span class="n">is_mutable</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span> <span class="n">declaration</span><span class="p">:</span> <span class="n">astx</span><span class="o">.</span><span class="n">AST</span><span class="p">,</span> <span class="n">type_</span><span class="p">:</span> <span class="n">astx</span><span class="o">.</span><span class="n">DataType</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">signature</span><span class="p">:</span> <span class="n">FunctionSignature</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">signature_key</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">overrides</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">dispatch_slot</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">lowered_function</span><span class="p">:</span> <span class="s1">'SemanticFunction'</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span>
 </code></pre>
-<p>Source: packages/irx/src/irx/analysis/resolved_nodes.py:523</p>
+<p>Source: packages/irx/src/irx/analysis/resolved_nodes.py:527</p>
 <p>Declared as: python:irx:irx.analysis.resolved_nodes.SemanticClassMember</p>
 <p>Canonical semantic class-member record.</p>
 <p>Normalize one declared class member so later phases can reason about visibility, storage, mutability, and overrides without re-reading raw AST modifier fields.</p>

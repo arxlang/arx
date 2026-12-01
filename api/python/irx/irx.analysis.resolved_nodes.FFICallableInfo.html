@@ -28,7 +28,7 @@
       <a class="site-brand" href="../../../index.html">
         <img class="brand-logo" src="../../../images/arx-logo-terracotta.png" alt="ArxLang">
         <span class="brand-name">ArxLang</span>
-        <span class="version badge rounded-pill">1.32.0</span>
+        <span class="version badge rounded-pill">1.33.0</span>
       </a>
       
       <nav class="site-navbar" aria-label="Primary">
@@ -1386,6 +1386,16 @@
             <summary><span class="nav-label">analysis.memory</span></summary>
             <ul class="api-members">
               <li class="api-overview"><a href="irx.analysis.memory.html" aria-label="analysis.memory module overview">Module overview</a></li>
+              
+            </ul>
+          </details>
+        
+          
+          
+          <details class="api-module" name="doukimd-api-sidebar-5">
+            <summary><span class="nav-label">analysis.module_initialization</span></summary>
+            <ul class="api-members">
+              <li class="api-overview"><a href="irx.analysis.module_initialization.html" aria-label="analysis.module_initialization module overview">Module overview</a></li>
               
             </ul>
           </details>
@@ -3908,9 +3918,9 @@
         
         
         <h1 id="fficallableinfo"><span class="api-kind api-kind--class">class</span> FFICallableInfo</h1>
-<pre class="highlight"><code><span class="n">FFICallableInfo</span><span class="p">(</span><span class="n">admissibility</span><span class="p">:</span> <span class="n">FFIAdmissibility</span><span class="p">,</span> <span class="n">parameters</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">FFITypeInfo</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span> <span class="n">return_type</span><span class="p">:</span> <span class="n">FFITypeInfo</span><span class="p">,</span> <span class="n">required_runtime_features</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span> <span class="n">link_strategy</span><span class="p">:</span> <span class="n">FFILinkStrategy</span> <span class="o">=</span> <span class="n">FFILinkStrategy</span><span class="o">.</span><span class="n">SYSTEM_LINKER</span><span class="p">)</span>
+<pre class="highlight"><code><span class="n">FFICallableInfo</span><span class="p">(</span><span class="n">admissibility</span><span class="p">:</span> <span class="n">FFIAdmissibility</span><span class="p">,</span> <span class="n">parameters</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">FFITypeInfo</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span> <span class="n">return_type</span><span class="p">:</span> <span class="n">FFITypeInfo</span><span class="p">,</span> <span class="n">required_runtime_features</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span> <span class="n">link_strategy</span><span class="p">:</span> <span class="n">FFILinkStrategy</span> <span class="o">=</span> <span class="n">FFILinkStrategy</span><span class="o">.</span><span class="n">SYSTEM_LINKER</span><span class="p">,</span> <span class="n">byte_buffers</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span>
 </code></pre>
-<p>Source: packages/irx/src/irx/analysis/resolved_nodes.py:411</p>
+<p>Source: packages/irx/src/irx/analysis/resolved_nodes.py:412</p>
 <p>Canonical public FFI callable metadata.</p>
 <p>Record the validated FFI classification, type categories, symbol resolution strategy, and runtime-feature dependencies for one extern callable.</p>
 <h3 id="attributes">Attributes</h3>
@@ -3930,6 +3940,9 @@
 <li>
 <p><strong>link_strategy</strong> — Link strategy.; <strong>Type:</strong> FFILinkStrategy</p>
 </li>
+<li>
+<p><strong>byte_buffers</strong> — Whether the declaration uses the trusted byte buffer ABI.; <strong>Type:</strong> bool</p>
+</li>
 </ul>
 <h2 id="methods">Methods</h2>
 <ul>
@@ -3939,6 +3952,9 @@
 <ul>
 <li>
 <p><a href="irx.analysis.resolved_nodes.FFICallableInfo.admissibility.html">admissibility</a> —</p>
+</li>
+<li>
+<p><a href="irx.analysis.resolved_nodes.FFICallableInfo.byte_buffers.html">byte_buffers</a> —</p>
 </li>
 <li>
 <p><a href="irx.analysis.resolved_nodes.FFICallableInfo.link_strategy.html">link_strategy</a> —</p>
