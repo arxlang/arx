@@ -1,6 +1,20 @@
 # Release Notes
 ---
 
+# [1.33.0](https://github.com/arxlang/arx/compare/1.32.0...1.33.0) (2026-12-01)
+
+
+### Features
+
+* **arx:** add a pure Arx TOML standard library ([#273](https://github.com/arxlang/arx/issues/273)) ([fcdba77](https://github.com/arxlang/arx/commit/fcdba77555044c9ca08fef1a4d9a2fbd94e9ed20))
+* **arx:** add a pure Arx YAML standard library ([#272](https://github.com/arxlang/arx/issues/272)) ([5ed0bee](https://github.com/arxlang/arx/commit/5ed0bee3da459f81c3e49c19f6158c05e1fc8520))
+* **arx:** add a synchronous HTTP server to the standard library ([#276](https://github.com/arxlang/arx/issues/276)) ([7f366d2](https://github.com/arxlang/arx/commit/7f366d2a1b2b777616354111c59fbc7d37503f66))
+* **arx:** add blocking TCP sockets to the standard library ([#267](https://github.com/arxlang/arx/issues/267)) ([2db4369](https://github.com/arxlang/arx/commit/2db43691d74c1bb3c916f1459c2e7f6757eb389f))
+* **arx:** add JSON standard library ([#269](https://github.com/arxlang/arx/issues/269)) ([3db8db4](https://github.com/arxlang/arx/commit/3db8db4afa1093527e25c0fba1d0412e17062b0d))
+* **arx:** add runtime module initializers and function decorators ([#277](https://github.com/arxlang/arx/issues/277)) ([cfa947e](https://github.com/arxlang/arx/commit/cfa947ec36f9f401d04e000d0c05d10ffef51abc))
+* **arx:** add typed Callable values ([#274](https://github.com/arxlang/arx/issues/274)) ([0ff709e](https://github.com/arxlang/arx/commit/0ff709e29573ae26030ba1c4bf99d4a8b2fcac91))
+* **irx:** add a streaming libcurl backend ([#266](https://github.com/arxlang/arx/issues/266)) ([989305f](https://github.com/arxlang/arx/commit/989305f97bde30d6f59500b7d30d1f9ca92ebeaf))
+
 # [1.32.0](https://github.com/arxlang/arx/compare/1.31.0...1.32.0) (2026-11-30)
 
 
