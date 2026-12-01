@@ -934,6 +934,41 @@ class YamlValue:
       raise TypeError("expected a YAML mapping")
     return self.select(0, quote(key), true, false)
 
+  @<T: YamlValue>
+  fn get(self, key: str) -> YamlValue:
+    ```
+    title: Select a subtree and preserve its kind.
+    ```
+    return self.get(key)
+
+  @<T: bool>
+  fn get(self, key: str) -> T:
+    ```
+    title: Select a boolean member.
+    ```
+    return self.get(key).as_bool()
+
+  @<T: i64>
+  fn get(self, key: str) -> T:
+    ```
+    title: Select an integer member representable as i64.
+    ```
+    return self.get(key).as_i64()
+
+  @<T: f64>
+  fn get(self, key: str) -> T:
+    ```
+    title: Select a numeric member as f64.
+    ```
+    return self.get(key).as_f64()
+
+  @<T: str>
+  fn get(self, key: str) -> T:
+    ```
+    title: Select a string member.
+    ```
+    return self.get(key).as_str()
+
   fn select(
     self,
     index: i64,

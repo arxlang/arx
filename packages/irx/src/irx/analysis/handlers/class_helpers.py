@@ -79,7 +79,19 @@ class ClassMemberFormattingVisitorMixin(SemanticVisitorMixinBase):
             for parameter in member.signature.parameters
         )
         suffix = " static" if member.is_static else ""
+        params = (
+            member.lowered_function.template_params
+            if member.lowered_function is not None
+            else ()
+        )
+        template = (
+            "<"
+            + ", ".join(display_type_name(param.bound) for param in params)
+            + ">"
+            if params
+            else ""
+        )
         return (
-            f"{member.name}({parameters}) -> "
+            f"{member.name}{template}({parameters}) -> "
             f"{display_type_name(member.signature.return_type)}{suffix}"
         )

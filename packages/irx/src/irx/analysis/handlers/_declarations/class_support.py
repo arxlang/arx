@@ -181,24 +181,16 @@ class DeclarationClassSupportVisitorMixin(ClassMemberFormattingVisitorMixin):
         method_name: str,
         signature: FunctionSignature,
         *,
-        is_static: bool,
+        call_key: str,
     ) -> str:
         """
         title: Return one canonical visible method signature key.
         parameters:
           method_name: Name of method.
           signature: Resolved callable signature.
-          is_static: Whether the member belongs to the class rather than
-            an instance.
+          call_key: Overload key for the argument list and template bounds.
         returns: One canonical visible method signature key.
         """
-        dispatch_kind = "static" if is_static else "instance"
-        parameters = ",".join(
-            parameter.passing_kind.borrow_prefix
-            + display_type_name(parameter.type_)
-            for parameter in signature.parameters
-        )
-        variadic = "variadic" if signature.is_variadic else "fixed"
         # Validated copy hooks return the declaring class. An override can
         # therefore share the slot using the existing class pointer ABI.
         result = (
@@ -206,11 +198,7 @@ class DeclarationClassSupportVisitorMixin(ClassMemberFormattingVisitorMixin):
             if method_name == COPY_HOOK.name
             else display_type_name(signature.return_type)
         )
-        return (
-            f"{dispatch_kind}|{method_name}|"
-            f"{signature.calling_convention.value}|{variadic}|"
-            f"({parameters})->{result}"
-        )
+        return f"{call_key}->{result}"
 
     def _method_call_key_from_signature(
         self,
@@ -218,6 +206,7 @@ class DeclarationClassSupportVisitorMixin(ClassMemberFormattingVisitorMixin):
         signature: FunctionSignature,
         *,
         is_static: bool,
+        template_params: tuple[astx.TemplateParam, ...],
     ) -> str:
         """
         title: Return one overload-selection key without the return type.
@@ -226,6 +215,7 @@ class DeclarationClassSupportVisitorMixin(ClassMemberFormattingVisitorMixin):
           signature: Resolved callable signature.
           is_static: Whether the member belongs to the class rather than
             an instance.
+          template_params: Declared template parameters.
         returns: One overload-selection key without the return type.
         """
         dispatch_kind = "static" if is_static else "instance"
@@ -235,10 +225,24 @@ class DeclarationClassSupportVisitorMixin(ClassMemberFormattingVisitorMixin):
             for parameter in signature.parameters
         )
         variadic = "variadic" if signature.is_variadic else "fixed"
+        template_domains: list[str] = []
+        for parameter in template_params:
+            bound = parameter.bound
+            members = (
+                bound.members
+                if isinstance(bound, astx.UnionType)
+                else (bound,)
+            )
+            template_domains.append(
+                "|".join(sorted({display_type_name(item) for item in members}))
+            )
+        template = (
+            "<" + ";".join(template_domains) + ">" if template_domains else ""
+        )
         return (
             f"{dispatch_kind}|{method_name}|"
             f"{signature.calling_convention.value}|{variadic}|"
-            f"({parameters})"
+            f"{template}({parameters})"
         )
 
     def _member_call_key(self, member: SemanticClassMember) -> str:
@@ -254,6 +258,11 @@ class DeclarationClassSupportVisitorMixin(ClassMemberFormattingVisitorMixin):
             member.name,
             member.signature,
             is_static=member.is_static,
+            template_params=(
+                member.lowered_function.template_params
+                if member.lowered_function is not None
+                else ()
+            ),
         )
 
     def _declared_member_tables(

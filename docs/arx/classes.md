@@ -381,3 +381,9 @@ typed DataFrame, without converting its data. An exact static-schema overload
 wins if present. This permits `CSVStream.write(frame)` and
 `ParquetStream.write(frame)` for both kinds of frame; it does not permit
 implicit narrowing or general numeric conversion-ranked overloads.
+
+Method overloads can share value parameters when their template bounds differ. A
+call with explicit type arguments considers only template overloads whose bounds
+accept those types. Calls without type arguments infer template types from the
+value arguments and prefer an ordinary method when equally good matches exist.
+Multiple eligible overloads of the same rank are ambiguous.

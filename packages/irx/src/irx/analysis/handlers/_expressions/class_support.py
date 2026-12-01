@@ -16,6 +16,9 @@ from irx.analysis.call_arguments import (
     call_evaluations,
     is_numeric_literal_argument,
 )
+from irx.analysis.handlers._templates.resolution import (
+    TemplateResolutionVisitorMixin,
+)
 from irx.analysis.handlers.class_helpers import (
     ClassMemberFormattingVisitorMixin,
 )
@@ -374,6 +377,7 @@ class ExpressionClassSupportVisitorMixin(ClassMemberFormattingVisitorMixin):
             definition=declaration,
             module_key=class_.module_key,
             qualified_name=member.qualified_name,
+            template_params=astx.get_template_params(declaration.prototype),
         )
 
     def _format_requested_method_signature(
@@ -400,12 +404,17 @@ class ExpressionClassSupportVisitorMixin(ClassMemberFormattingVisitorMixin):
             for argument, type_ in zip(call_evaluations(node), arg_types)
         )
         suffix = " static" if is_static else ""
-        return f"{method_name}({parameters}){suffix}"
+        explicit = astx.get_template_args(node)
+        template = (
+            "<" + ", ".join(display_type_name(arg) for arg in explicit) + ">"
+            if explicit is not None
+            else ""
+        )
+        return f"{method_name}{template}({parameters}){suffix}"
 
     def bound_method_matches(
         self,
-        class_: SemanticClass,
-        member: SemanticClassMember,
+        function: SemanticFunction,
         arg_types: list[astx.DataType | None],
         node: astx.AST,
         *,
@@ -415,15 +424,13 @@ class ExpressionClassSupportVisitorMixin(ClassMemberFormattingVisitorMixin):
         title: Match a candidate's own keyword names without speculative
           visits.
         parameters:
-          class_: Class being processed.
-          member: Member.
+          function: Callable signature of the candidate.
           arg_types: Types of arg.
           node: Syntax node to process.
           exact: Whether to use exact.
         returns: 'Result of this operation: match a candidate''s own keyword
           names without speculative visits.'
         """
-        function = self._visible_method_function(class_, member)
         slots = argument_slots(function, node)
         if slots is None:
             return False
@@ -549,8 +556,37 @@ class ExpressionClassSupportVisitorMixin(ClassMemberFormattingVisitorMixin):
             )
             return None
 
-        if len(accessible_candidates) == 1:
+        explicit = astx.get_template_args(node)
+        if explicit is None and len(accessible_candidates) == 1:
             return accessible_candidates[0], accessible_candidates
+
+        candidates = tuple(
+            (candidate, self._visible_method_function(class_, candidate))
+            for candidate in accessible_candidates
+        )
+        templates = cast(TemplateResolutionVisitorMixin, self)
+        if explicit is not None:
+            for argument in explicit:
+                self._resolve_declared_type(
+                    argument, node=node, storage_required=False
+                )
+            candidates = tuple(
+                (candidate, function)
+                for candidate, function in candidates
+                if function.template_params
+            )
+            if len(candidates) == 1:
+                return candidates[0][0], accessible_candidates
+            candidates = tuple(
+                (candidate, function)
+                for candidate, function in candidates
+                if templates._resolve_template_arguments(
+                    function, arg_types, node, diagnose=False
+                )
+                is not None
+            )
+            if len(candidates) == 1:
+                return candidates[0][0], accessible_candidates
 
         # Overload sets need ordinary computed types before exact matching.
         # Keep single-candidate calls deferred so their context can still reach
@@ -562,40 +598,40 @@ class ExpressionClassSupportVisitorMixin(ClassMemberFormattingVisitorMixin):
                 self.visit(argument)
                 arg_types[index] = self._expr_type(argument)
 
-        exact_matches = tuple(
-            candidate
-            for candidate in accessible_candidates
-            if self.bound_method_matches(
-                class_, candidate, arg_types, node, exact=True
-            )
-        )
-        if len(exact_matches) == 1:
-            return exact_matches[0], accessible_candidates
-        if len(exact_matches) > 1:
-            available = ", ".join(
-                self._format_method_signature(candidate)
-                for candidate in accessible_candidates
-            )
-            self.context.diagnostics.add(
-                (
-                    f"call to '{class_.name}.{method_name}' is ambiguous; "
-                    f"available overloads: {available}"
-                ),
-                node=node,
-                code=DiagnosticCodes.SEMANTIC_INVALID_FIELD_ACCESS,
-            )
-            return None
+        matched_signatures: list[
+            tuple[SemanticClassMember, SemanticFunction]
+        ] = []
+        for candidate, declared_function in candidates:
+            function = declared_function
+            if function.template_params:
+                concrete_args = templates._resolve_template_arguments(
+                    function, arg_types, node, diagnose=False
+                )
+                if concrete_args is None:
+                    continue
+                function = templates._specialize_signature(
+                    function,
+                    templates._template_bindings_map(function, concrete_args),
+                )
+            matched_signatures.append((candidate, function))
 
-        compatible_matches = tuple(
-            candidate
-            for candidate in accessible_candidates
-            if self.bound_method_matches(
-                class_, candidate, arg_types, node, exact=False
+        for exact in (True, False):
+            matches = tuple(
+                (candidate, function)
+                for candidate, function in matched_signatures
+                if self.bound_method_matches(
+                    function, arg_types, node, exact=exact
+                )
             )
-        )
-        if len(compatible_matches) == 1:
-            return compatible_matches[0], accessible_candidates
-        if len(compatible_matches) > 1:
+            if not matches:
+                continue
+            if explicit is None:
+                ordinary = tuple(
+                    match for match in matches if not match[1].template_params
+                )
+                matches = ordinary or matches
+            if len(matches) == 1:
+                return matches[0][0], accessible_candidates
             available = ", ".join(
                 self._format_method_signature(candidate)
                 for candidate in accessible_candidates

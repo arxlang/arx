@@ -303,6 +303,11 @@ class DeclarationClassMemberVisitorMixin(DeclarationClassMethodVisitorMixin):
                     code=DiagnosticCodes.SEMANTIC_DUPLICATE_DECLARATION,
                 )
                 continue
+            template_params = astx.get_template_params(method.prototype)
+            for parameter in template_params:
+                self._resolve_declared_type(
+                    parameter.bound, node=method, storage_required=False
+                )
             for argument in method.prototype.args.nodes:
                 self._resolve_declared_type(argument.type_, node=argument)
             self._resolve_declared_type(
@@ -321,15 +326,14 @@ class DeclarationClassMemberVisitorMixin(DeclarationClassMethodVisitorMixin):
                     method, signature, is_static=is_static
                 ):
                     continue
-            signature_key = self._method_signature_key(
-                method.name,
-                signature,
-                is_static=is_static,
-            )
             call_key = self._method_call_key_from_signature(
                 method.name,
                 signature,
                 is_static=is_static,
+                template_params=template_params,
+            )
+            signature_key = self._method_signature_key(
+                method.name, signature, call_key=call_key
             )
             if not is_static and any(
                 argument.name == IMPLICIT_METHOD_RECEIVER_NAME

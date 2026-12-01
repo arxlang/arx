@@ -10,10 +10,11 @@ fn test_yaml_configuration() -> none:
   source: str = (
     "---\r\nserver:\r\n  port: 8080\r\n  ready: true\r\n  mode: on\r\n"
   )
-  assert yaml.loads(source).get("server").get("port").as_i64() == 8080
-  server: YamlValue = yaml.loads(source).get("server")
-  assert server.get("ready").as_bool()
-  assert server.get("mode").as_str() == "on"
+  assert yaml.loads(source).get("server").get<i64>("port") == 8080
+  server: YamlValue = yaml.loads(source).get<YamlValue>("server")
+  assert server.get<bool>("ready")
+  assert server.get<str>("mode") == "on"
+  assert server.get<f64>("port") == 8080.0
 
 
 fn test_yaml_collections_and_round_trip() -> none:
@@ -121,7 +122,18 @@ fn test_yaml_access_errors() -> none:
   except IndexError:
     assert true
   try:
-    yaml.loads("{}").get("missing")
+    yaml.loads("{}").get<i64>("missing")
     assert false, "missing key accepted"
   except KeyError:
     assert true
+  fields: YamlValue = yaml.loads("port: '8080'\nlarge: 9223372036854775808")
+  try:
+    fields.get<i64>("port")
+    assert false, "numeric string converted implicitly"
+  except TypeError:
+    assert fields.get<str>("port") == "8080"
+  try:
+    fields.get<i64>("large")
+    assert false, "integer overflow accepted"
+  except OverflowError:
+    assert fields.get("large").kind() == "integer"
