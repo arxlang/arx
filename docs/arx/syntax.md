@@ -66,8 +66,9 @@ case-sensitive.
 ## Reserved forms
 
 Lexical reservation does not promise parsing or lowering. For example, `then` is
-reserved. The contextual spelling `operator` can be used as an ordinary
-identifier.
+reserved. The contextual spellings `operator` and `init` can be used as
+ordinary identifiers. A top-level `init:` line followed by an indented block
+starts a [module initializer](modules.md#module-initialization).
 
 ## Numeric literals
 

@@ -24,7 +24,7 @@ from astx.borrows import BorrowAccess
 from astx.data import Variable
 from astx.modifiers import MutabilityKind, ScopeKind, VisibilityKind
 from astx.tools.typing import typechecked
-from astx.types import AnyType
+from astx.types import AnyType, NoneType
 
 UNDEFINED = Undefined()
 
@@ -551,6 +551,53 @@ class FunctionDef(StatementType):
 
         value: ReprStruct = {**args_struct, **body_struct}
         return self._prepare_struct(key, value, simplified)
+
+
+@public
+@typechecked
+class ModuleInitializer(FunctionDef):
+    """
+    title: A module startup block lowered as a private zero-argument function.
+    attributes:
+      kind: The underlying function definition kind.
+      prototype: Private startup signature used by the backend.
+      body: Statements forming the initializer body.
+      name: Internal function name reserved for startup.
+    """
+
+    def __init__(
+        self, body: Block, loc: SourceLocation = NO_SOURCE_LOCATION
+    ) -> None:
+        """
+        title: Construct a module initializer.
+        parameters:
+          body: Statements executed at startup.
+          loc: Location of the initializer declaration.
+        """
+        super().__init__(
+            FunctionPrototype(
+                "$module_init",
+                Arguments(),
+                NoneType(),
+                visibility=VisibilityKind.private,
+                loc=loc,
+            ),
+            body,
+            loc=loc,
+        )
+
+    def get_struct(self, simplified: bool = False) -> ReprStruct:
+        """
+        title: Return a startup block in the module structure.
+        parameters:
+          simplified: Whether to request the compact representation.
+        returns: The structured initializer body.
+        """
+        return self._prepare_struct(
+            "MODULE-INITIALIZER",
+            self.body.get_struct(simplified),
+            simplified,
+        )
 
 
 @public

@@ -34,9 +34,36 @@ assignment to a resolved module variable needs no `global` statement. Same-named
 variables in different modules have independent storage. Variables are not
 importable exports; expose access through functions instead.
 
-Other module storage, including strings, containers, and resource-owning values,
-is rejected rather than silently omitted. Put those declarations inside a
-function; module initialization and owned-resource teardown are not implemented.
+Other module storage, including strings, containers, and resource-owning
+values, is restricted to local scopes. An initializer can assign to existing
+module variables and use resource-owning values as locals.
+
+## Module initialization
+
+Use a top-level `init:` block for code that runs once at executable startup.
+An imported module initializes before the modules that import it. Independent
+dependencies initialize in import order. The root module initializes last,
+before `main`.
+
+````arx
+```
+title: Initialize module state
+```
+
+ready: bool = false
+
+init:
+  ready = true
+
+fn main() -> i32:
+  assert ready
+  return 0
+````
+
+A module may declare one initializer. Its body has local scope and may call
+ordinary functions. An uncaught exception stops startup and is reported through
+the executable's normal error path. The linked program needs a root `main`
+when it imports modules with initializers.
 
 ## Package Layout
 

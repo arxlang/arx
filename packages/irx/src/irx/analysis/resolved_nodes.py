@@ -2210,6 +2210,7 @@ class SemanticInfo:
       resolved_exception_handler: Resolved exception handler.
       resolved_try: Resolved try.
       flow_outcomes: Flow outcomes.
+      module_initializer: Resolved startup function for a module.
       runtime_exception_types: Types of runtime exception.
       resolved_return: Resolved return.
       resolved_generator_function: Resolved generator function.
@@ -2287,6 +2288,7 @@ class SemanticInfo:
     resolved_exception_handler: ResolvedExceptionHandler | None = None
     resolved_try: ResolvedTry | None = None
     flow_outcomes: frozenset[FlowOutcome] = frozenset()
+    module_initializer: SemanticFunction | None = None
     runtime_exception_types: dict[str, ResolvedExceptionType] = field(
         default_factory=dict
     )

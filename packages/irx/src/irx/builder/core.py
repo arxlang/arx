@@ -45,6 +45,7 @@ from irx.analysis.resolved_nodes import (
     ResourceKind,
     SemanticClassLayout,
     SemanticClassLayoutField,
+    SemanticFunction,
     SemanticInfo,
 )
 from irx.analysis.types import (
@@ -1018,12 +1019,15 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
             )
             for module in modules
         ]
+        initializers: list[SemanticFunction] = []
         for module in modules:
             metadata = getattr(module, "semantic", None)
             if metadata is not None:
                 self.runtime_exception_types.update(
                     metadata.runtime_exception_types
                 )
+                if metadata.module_initializer is not None:
+                    initializers.append(metadata.module_initializer)
         present = {id(node) for _, nodes in module_nodes for node in nodes}
         if module_nodes:
             for exception in self.runtime_exception_types.values():
@@ -1156,7 +1160,7 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
                         continue
                     self.visit(node)
 
-        cast(Any, self).emit_entry_wrapper()
+        cast(Any, self).emit_entry_wrapper(tuple(initializers))
         self._current_module_display_name = None
 
     def activate_runtime_feature(self, feature_name: str) -> None:

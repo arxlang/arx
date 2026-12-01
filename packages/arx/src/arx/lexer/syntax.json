@@ -1,5 +1,5 @@
 {
-  "syntax_pack_version": "0.19.0",
+  "syntax_pack_version": "0.20.0",
   "language": "arx",
   "status": "draft",
   "source_of_truth": "Canonical lexical source for editor tooling and lexer tables.",
@@ -30,7 +30,7 @@
       "while",
       "with"
     ],
-    "contextual": ["as", "auto", "from", "type", "binary", "unary", "operator"]
+    "contextual": ["as", "auto", "from", "init", "type", "binary", "unary", "operator"]
   },
 
   "literals": {
@@ -211,6 +211,10 @@
         "abstract",
         "extern"
       ]
+    },
+    "module_initializer": {
+      "form": "init: indented body",
+      "top_level_only": true
     },
     "annotations": {
       "start": "@[",

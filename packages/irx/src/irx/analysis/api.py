@@ -15,6 +15,7 @@ from public import public
 
 from irx.analysis.analyzer import SemanticAnalyzer
 from irx.analysis.extensions.invalidation import invalidate_facts
+from irx.analysis.module_initialization import validate_startup
 from irx.analysis.module_interfaces import (
     ImportResolver,
     ParsedModule,
@@ -98,15 +99,16 @@ def analyze_modules(
         analyzer.context.exception_declarations = builtin.exception_classes
         analyzer.analyze_parsed_module(builtin, predeclared=False)
 
-    for parsed_module in session.ordered_modules():
+    ordered_modules = session.ordered_modules()
+    for parsed_module in ordered_modules:
         invalidate_facts(parsed_module.ast)
         analyzer._reset_template_analysis_state(parsed_module.ast)
 
-    for parsed_module in session.ordered_modules():
+    for parsed_module in ordered_modules:
         with analyzer.context.in_module(parsed_module.key):
             analyzer._predeclare_module_members(parsed_module.ast)
 
-    for parsed_module in session.ordered_modules():
+    for parsed_module in ordered_modules:
         with analyzer.context.in_module(parsed_module.key):
             with analyzer.context.scope("module"):
                 for node in parsed_module.ast.nodes:
@@ -116,15 +118,20 @@ def analyze_modules(
                     ):
                         analyzer.visit(node)
 
-    for parsed_module in session.ordered_modules():
+    for parsed_module in ordered_modules:
         with analyzer.context.in_module(parsed_module.key):
             analyzer._prepare_template_specialization_skeletons(
                 parsed_module.ast
             )
 
-    for parsed_module in session.ordered_modules():
+    for parsed_module in ordered_modules:
         analyzer.analyze_parsed_module(parsed_module, predeclared=True)
 
+    validate_startup(
+        root.ast,
+        tuple(item.ast for item in ordered_modules),
+        session.diagnostics,
+    )
     session.diagnostics.raise_if_errors()
     session.lowering_declarations = plan_declarations(session)
     return session

@@ -18,6 +18,7 @@ from irx.analysis.context import SemanticContext
 from irx.analysis.extensions.calls import CallAnalysisVisitor
 from irx.analysis.extensions.invalidation import invalidate_facts
 from irx.analysis.factories import SemanticEntityFactory
+from irx.analysis.module_initialization import validate_startup
 from irx.analysis.module_interfaces import ModuleKey, ParsedModule
 from irx.analysis.numeric_literals import (
     contextualize_literal,
@@ -882,6 +883,8 @@ class SemanticAnalyzerCore(BaseVisitor):
         self._semantic(node).runtime_exception_types = dict(
             self.context.runtime_exception_types
         )
+        if isinstance(node, astx.Module):
+            validate_startup(node, (node,), self.context.diagnostics)
         self.context.diagnostics.raise_if_errors()
         return node
 
@@ -2118,7 +2121,17 @@ class SemanticAnalyzerCore(BaseVisitor):
                 SemanticBinding("weak_class_type", key, f"{key}.weak"),
                 node=module,
             )
+        initializer: astx.ModuleInitializer | None = None
         for node in module.nodes:
+            if isinstance(node, astx.ModuleInitializer):
+                if initializer is not None:
+                    self.context.diagnostics.add(
+                        "a module can declare only one init block",
+                        node=node,
+                        code=DiagnosticCodes.SEMANTIC_DUPLICATE_DECLARATION,
+                    )
+                    continue
+                initializer = node
             if isinstance(node, astx.FunctionPrototype):
                 setattr(node, "irx_owner_module", module)
                 function = self.registry.register_function(
@@ -2135,11 +2148,12 @@ class SemanticAnalyzerCore(BaseVisitor):
                     definition=node,
                     validate_ffi=False,
                 )
-                self.bindings.bind_function(
-                    node.prototype.name,
-                    function,
-                    node=node,
-                )
+                if not isinstance(node, astx.ModuleInitializer):
+                    self.bindings.bind_function(
+                        node.prototype.name,
+                        function,
+                        node=node,
+                    )
                 self._set_function(node.prototype, function)
                 self._set_function(node, function)
             elif isinstance(node, astx.StructDefStmt):
@@ -2164,6 +2178,7 @@ class SemanticAnalyzerCore(BaseVisitor):
           predeclared: Whether to use predeclared.
         """
         self._set_type(module, None)
+        self._semantic(module).module_initializer = None
         previous_module = getattr(self, "_current_ast_module", None)
         setattr(self, "_current_ast_module", module)
         try:
