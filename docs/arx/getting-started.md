@@ -140,6 +140,24 @@ and accept timeouts raise `OSError`. A connection deadline covers the address
 attempts after hostname resolution. The socket shim ships with Arx and uses the
 platform's socket API.
 
+## Serve a typed HTTP route locally
+
+Run the synchronous item example, then use the loopback URL it prints. The
+program asks the OS for an available port.
+
+```bash
+arx run examples/http-items.x
+curl http://127.0.0.1:PORT/items/42
+```
+
+Replace `PORT` with the printed port. The response is `{"id":42}`. The router
+matches `GET /items/{id}` and its `Callable[[Request], Response]` adapter
+converts the path segment to `i64` before calling the handler. Invalid IDs
+return `400` and unmatched paths return `404`.
+
+The example handles one body-free HTTP/1.1 request per connection. It uses an
+8 KiB header limit and per-operation socket timeouts. Press Ctrl-C to stop it.
+
 ## Next steps
 
 - [Compiler CLI](compiler-cli.md)
