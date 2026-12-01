@@ -96,6 +96,27 @@ def test_analyze_attaches_ffi_metadata_for_feature_backed_extern() -> None:
     )
 
 
+@pytest.mark.parametrize("is_return", [False, True])
+def test_unbound_extern_cannot_opt_into_native_bytes(is_return: bool) -> None:
+    """
+    title: Require a host binding by declaration identity for byte buffers.
+    parameters:
+      is_return: Whether the byte value is the result instead of a parameter.
+    """
+    prototype = _extern_prototype(
+        "unbound_bytes",
+        astx.Argument("data", astx.Int32() if is_return else astx.Bytes()),
+        return_type=astx.Bytes() if is_return else astx.Int32(),
+        runtime_feature="libc",
+    )
+    setattr(prototype, "ffi_byte_buffers", True)
+    module = astx.Module()
+    module.block.append(prototype)
+
+    with pytest.raises(SemanticError, match="unsupported FFI type 'Bytes'"):
+        analyze(module)
+
+
 def test_runtime_feature_validation_ignores_builder_registry_mutations(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
