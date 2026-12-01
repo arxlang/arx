@@ -64,7 +64,7 @@ REQUIRED_ARX_STDLIB_ASSETS = (
     "arx/bindings/stdlib/memory.py",
     "arx/bindings/stdlib/socket.py",
     "arx/builtins/files.x",
-    "arx/native/arx_socket.c",
+    "arx/native/socket.c",
     "arx/stdlib/__init__.x",
     "arx/stdlib/arrow.x",
     "arx/stdlib/csv.x",

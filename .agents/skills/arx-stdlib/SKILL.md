@@ -62,8 +62,10 @@ Before adding an `extern` or native primitive:
   resolves through the bundled source loader in `packages/arx/src/arx/main.py`.
 - Put any required Python stdlib bindings under
   `packages/arx/src/arx/bindings/stdlib/`. Use the runtime owner's existing
-  source location for native artifacts. For changes to packaged assets, check
-  the manifests and the asset audit in `scripts/test_wheels.py`.
+  source location for native artifacts and follow the
+  [native naming conventions](../cpp-code-style/SKILL.md#style-and-safety). For
+  changes to packaged assets, check the manifests and the asset audit in
+  `scripts/test_wheels.py`.
 - Check which runtime features the normal entry point activates. A text-only
   operation can share a module with a file wrapper. Test that using the text
   entry point links independently of platform-specific file code.
