@@ -32,7 +32,7 @@ groups:
         help: run all lint and pre-commit checks
         run: |
           pre-commit install
-          pre-commit run --all-files --show-diff-on-failure
+          pre-commit run --all-files
 
       typecheck:
         help: run type checks for every package
@@ -98,10 +98,7 @@ groups:
 
       test-compiled:
         help: run compiled Arx language tests
-        run: |
-          arx test packages/arx/tests/arx/test_functions.x --function-pattern test_function_values --traceback
-          pytest -q packages/arx/tests/python/test_function_values.py
-          arx test packages/arx/tests/arx
+        run: arx test packages/arx/tests/arx
 
       test-smoke:
         help: run Arx CLI smoke tests against examples
