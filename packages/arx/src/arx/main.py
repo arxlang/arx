@@ -18,12 +18,12 @@ from irx.analysis.module_interfaces import ImportResolutionError, ParsedModule
 from arx import builtins as arx_builtins
 from arx import native_packages, package_index
 from arx import settings as arx_settings
+from arx.bindings.stdlib import arrow, memory, socket
 from arx.codegen import ArxBuilder
 from arx.exceptions import ArxError
 from arx.io import ArxIO
 from arx.lexer import Lexer
 from arx.parser import Parser
-from arx.stdlib import arrow, memory, socket
 
 BUILTIN_NAMESPACE = arx_builtins.BUILTIN_NAMESPACE
 STDLIB_NAMESPACE = "stdlib"
