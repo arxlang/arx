@@ -15,6 +15,8 @@ from typing import cast
 import astx
 
 from irx.builtins.collections.column_types import column_arrow_type
+from irx.typecheck import typechecked
+from public import private
 
 from arx import builtins
 from arx.dataframe import (
