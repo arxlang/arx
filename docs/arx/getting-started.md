@@ -128,6 +128,18 @@ python examples/arrow/run.py --directory .tmp/arrow-demo
 See the [Arrow interoperability guide](../apache-arrow.md) for schema types,
 nullable values, C Data/C Stream ownership and network limitations.
 
+## Connect over TCP
+
+Import `socket` from `stdlib` to connect to a TCP service or listen on an
+explicit local address. Use `with` to release streams and listeners. A listener
+bound with port `0` reports its assigned port through `local_port()`.
+
+`read_bytes` may return fewer bytes than requested and returns empty bytes at
+EOF. `send_all` can send part of the data before raising an error. Read, send,
+and accept timeouts raise `OSError`. A connection deadline covers the address
+attempts after hostname resolution. The socket shim ships with Arx and uses the
+platform's socket API.
+
 ## Next steps
 
 - [Compiler CLI](compiler-cli.md)
