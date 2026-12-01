@@ -1,23 +1,21 @@
 """
 title: Verify the libcurl C ABI against a local TLS server.
-summary: Run with Python 3.14 and development copies of libcurl and OpenSSL.
+summary: Pass the native test executable built against the runtime under
+  test. Test certificates are generated with the PyPI package trustme.
 """
 
 from __future__ import annotations
 
+import argparse
 import http.server
-import os
-import shlex
 import ssl
 import subprocess
-import tempfile
 import threading
 
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-NATIVE = ROOT / "packages/irx/src/irx/builder/runtime/http/native"
-DRIVER = ROOT / "packages/irx/tests/native/http_runtime.c"
+import trustme
+
 PAYLOAD = bytes(range(256)) * 512
 
 
@@ -100,86 +98,42 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 def main() -> None:
     """
-    title: Build the C harness and run it against a temporary TLS server.
+    title: Run the native test executable against a temporary TLS server.
     """
-    flags = shlex.split(
-        subprocess.check_output(
-            ["pkg-config", "--cflags", "--libs", "libcurl"], text=True
-        )
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "driver", type=Path, help="native HTTP test executable"
     )
-    with tempfile.TemporaryDirectory() as directory:
-        work = Path(directory)
-        driver = work / "http-runtime-test"
-        subprocess.run(
-            [
-                os.environ.get("CC", "cc"),
-                "-std=c11",
-                "-Wall",
-                "-Wextra",
-                "-Werror",
-                "-Wconversion",
-                "-Wpedantic",
-                *shlex.split(os.environ.get("CFLAGS", "")),
-                "-I",
-                str(NATIVE),
-                str(DRIVER),
-                str(NATIVE / "irx_http_runtime.c"),
-                *flags,
-                "-o",
-                str(driver),
-            ],
-            check=True,
-        )
-        certificate, key = work / "cert.pem", work / "key.pem"
-        subprocess.run(
-            [
-                "openssl",
-                "req",
-                "-x509",
-                "-newkey",
-                "rsa:2048",
-                "-nodes",
-                "-days",
-                "1",
-                "-keyout",
-                str(key),
-                "-out",
-                str(certificate),
-                "-subj",
-                "/CN=localhost",
-                "-addext",
-                "subjectAltName=DNS:localhost",
-            ],
-            check=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-        )
-        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        context.load_cert_chain(certificate, key)
-        with http.server.ThreadingHTTPServer(
-            ("127.0.0.1", 0), Handler
-        ) as server:
-            server.socket = context.wrap_socket(
-                server.socket, server_side=True
+    driver = parser.parse_args().driver.resolve(strict=True)
+    ca = trustme.CA()
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ca.issue_cert("localhost", key_type=trustme.KeyType.RSA).configure_cert(
+        context
+    )
+
+    with (
+        ca.cert_pem.tempfile() as certificate,
+        http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server,
+    ):
+        server.socket = context.wrap_socket(server.socket, server_side=True)
+        port = server.server_port
+        thread = threading.Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            subprocess.run(
+                [
+                    str(driver),
+                    f"https://localhost:{port}",
+                    certificate,
+                    f"https://user:password@localhost:{port}",
+                    f"https://127.0.0.1:{port}",
+                ],
+                check=True,
+                timeout=20,
             )
-            port = server.server_port
-            thread = threading.Thread(target=server.serve_forever)
-            thread.start()
-            try:
-                subprocess.run(
-                    [
-                        str(driver),
-                        f"https://localhost:{port}",
-                        str(certificate),
-                        f"https://user:password@localhost:{port}",
-                        f"https://127.0.0.1:{port}",
-                    ],
-                    check=True,
-                    timeout=20,
-                )
-            finally:
-                server.shutdown()
-                thread.join()
+        finally:
+            server.shutdown()
+            thread.join()
 
 
 if __name__ == "__main__":
