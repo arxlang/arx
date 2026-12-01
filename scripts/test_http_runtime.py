@@ -95,6 +95,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
           format: Log format.
           args: Log arguments.
         """
+        _ = format, args
 
 
 def main() -> None:
