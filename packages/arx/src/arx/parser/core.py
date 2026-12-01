@@ -181,6 +181,22 @@ class ParserCore(ParserMixinBase):
 
             if self._is_operator("@"):
                 prefixes = self.parse_declaration_prefixes()
+                if prefixes.decorators:
+                    if (
+                        self.tokens.cur_tok.kind != TokenKind.kw_function
+                        or prefixes.modifiers is not None
+                        or prefixes.template_params
+                    ):
+                        raise ParserException(
+                            "decorators require an ordinary "
+                            "top-level function",
+                            prefixes.loc,
+                        )
+                    function = self.parse_function()
+                    function.decorators = prefixes.decorators
+                    tree.nodes.append(function)
+                    allow_module_docstring = False
+                    continue
                 if self.tokens.cur_tok.kind == TokenKind.kw_class:
                     if prefixes.template_params:
                         raise ParserException(

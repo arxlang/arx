@@ -1,5 +1,5 @@
 {
-  "syntax_pack_version": "0.19.0",
+  "syntax_pack_version": "0.20.0",
   "language": "arx",
   "status": "draft",
   "source_of_truth": "Canonical lexical source for editor tooling and lexer tables.",
@@ -218,6 +218,11 @@
       "end": "]",
       "modifiers": ["public", "private", "protected", "abstract"],
       "targets": ["class"]
+    },
+    "function_decorator": {
+      "form": "@name",
+      "targets": ["top_level_function"],
+      "stackable": true
     },
     "template_parameter_block": {
       "start": "@<",

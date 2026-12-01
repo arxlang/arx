@@ -127,11 +127,12 @@ class ResolvedListStore:
 @dataclass(frozen=True, init=False)
 class ResolvedModuleStorage:
     """
-    title: Validated static storage for one module scalar binding.
+    title: Validated static storage for one module binding.
     summary: The symbol supplies identity, declared type and mutability.
-      Initializers are already converted scalar constants; None denotes an
-      invalid nullable payload, never an uninitialized ordinary scalar. No
-      runtime init or owned module lifecycle is authorized by this plan.
+      Static initializers are already converted scalar constants. None
+      denotes an empty nullable scalar or the initial state of a private
+      callable slot. Runtime expressions are analyzed separately in
+      the module startup body.
     attributes:
       symbol: Resolved symbol for the operation.
       initializer: Expression providing the initial value.
@@ -2210,6 +2211,7 @@ class SemanticInfo:
       resolved_exception_handler: Resolved exception handler.
       resolved_try: Resolved try.
       flow_outcomes: Flow outcomes.
+      module_initializer: Resolved startup function for a module.
       runtime_exception_types: Types of runtime exception.
       resolved_return: Resolved return.
       resolved_generator_function: Resolved generator function.
@@ -2287,6 +2289,7 @@ class SemanticInfo:
     resolved_exception_handler: ResolvedExceptionHandler | None = None
     resolved_try: ResolvedTry | None = None
     flow_outcomes: frozenset[FlowOutcome] = frozenset()
+    module_initializer: SemanticFunction | None = None
     runtime_exception_types: dict[str, ResolvedExceptionType] = field(
         default_factory=dict
     )

@@ -291,6 +291,32 @@ class DeclarationFunctionVisitorMixin(SemanticVisitorMixinBase):
         parameters:
           node: Syntax node to process.
         """
+        if node.decorators:
+            self.context.diagnostics.add(
+                "function decorators require a supported module declaration",
+                node=node.decorators[0],
+                code=DiagnosticCodes.SEMANTIC_UNSUPPORTED_NODE,
+            )
+            return
+        initializer_module: astx.Module | None = None
+        if isinstance(node, astx.ModuleInitializer):
+            module = getattr(self, "_current_ast_module", None)
+            if (
+                not isinstance(module, astx.Module)
+                or self.context.current_function is not None
+                or self.context.current_class is not None
+                or not any(item is node for item in module.nodes)
+            ):
+                self.context.diagnostics.add(
+                    "init blocks must be declared at module scope",
+                    node=node,
+                    code=DiagnosticCodes.SEMANTIC_UNSUPPORTED_NODE,
+                )
+                return
+            if self._semantic(module).module_initializer is not None:
+                return
+            initializer_module = module
+
         for template_param in astx.get_template_params(node.prototype):
             self._resolve_declared_type(
                 template_param.bound, node=node, storage_required=False
@@ -309,7 +335,10 @@ class DeclarationFunctionVisitorMixin(SemanticVisitorMixinBase):
             node.prototype,
             definition=node,
         )
-        self.bindings.bind_function(node.name, function, node=node)
+        if initializer_module is not None:
+            self._semantic(initializer_module).module_initializer = function
+        else:
+            self.bindings.bind_function(node.name, function, node=node)
         self._set_function(node.prototype, function)
         self._set_function(node, function)
         generator = self._resolve_generator_function(function, node)

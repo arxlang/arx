@@ -59,6 +59,8 @@ def _declared_importable_names(module: astx.Module) -> set[str]:
     """
     names: set[str] = set()
     for node in module.nodes:
+        if isinstance(node, astx.ModuleInitializer):
+            continue
         if isinstance(node, astx.FunctionPrototype):
             names.add(node.name)
             continue

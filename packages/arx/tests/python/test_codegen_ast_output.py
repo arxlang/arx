@@ -800,7 +800,7 @@ def test_scalar_module_global_execution(
 
 @pytest.mark.parametrize(
     "declaration",
-    ['value: str = "literal"', "value: i64 = initial()"],
+    ['value: str = "literal"', "value: const :: i64 = initial()"],
 )
 def test_unsupported_module_storage_fails_before_lowering(
     declaration: str,
@@ -3419,7 +3419,7 @@ def test_constant_parameter_writes_fail_before_lowering(
         ("fn main() -> i32:\n  x: auto = []\n  return 0", "element type"),
         (
             "fn initial() -> i32:\n  return 1\nx: const :: auto = initial()",
-            "runtime initialization is unsupported",
+            "requires a literal initializer",
         ),
         (
             "class Recursive:\n  child: auto = Recursive()",

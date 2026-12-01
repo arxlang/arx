@@ -15,6 +15,7 @@ from irx.analysis.resolved_nodes import (
     ExceptionCauseMode,
     FunctionSignature,
     ResolvedExceptionType,
+    SemanticFunction,
     SemanticInfo,
 )
 from irx.builder.core import VisitorCore
@@ -340,9 +341,13 @@ class ExceptionVisitorMixin(VisitorMixinBase):
             self._llvm.ir_builder.store(value, self.exception_result_slot)
         self._llvm.ir_builder.ret(ir.Constant(ir.IntType(32), 0))
 
-    def emit_entry_wrapper(self) -> None:
+    def emit_entry_wrapper(
+        self, initializers: tuple[SemanticFunction, ...] = ()
+    ) -> None:
         """
-        title: Keep the platform main ABI outside the generated status ABI.
+        title: Run module startup and main through the generated status ABI.
+        parameters:
+          initializers: Resolved startup functions in dependency order.
         """
         if self.entry_function_symbol_id is None:
             return
@@ -386,14 +391,31 @@ class ExceptionVisitorMixin(VisitorMixinBase):
         self._llvm.ir_builder.unreachable()
         self._llvm.ir_builder.position_at_end(ready)
         context = self._llvm.ir_builder.load(context_out)
+        success = wrapper.append_basic_block("success")
+        failure = wrapper.append_basic_block("failure")
+        for initializer in initializers:
+            initializer_fn = require_semantic_metadata(
+                self.llvm_functions_by_symbol_id.get(initializer.symbol_id),
+                node=initializer.definition or initializer.prototype,
+                metadata="lowered startup function",
+                context="module initialization",
+            )
+            status = self._llvm.ir_builder.call(initializer_fn, [context])
+            initialized = wrapper.append_basic_block("initialized")
+            self._llvm.ir_builder.cbranch(
+                self._llvm.ir_builder.icmp_signed(
+                    "==", status, ir.Constant(integer, 0)
+                ),
+                initialized,
+                failure,
+            )
+            self._llvm.ir_builder.position_at_end(initialized)
         args = [context]
         result = None
         if len(entry.args) > 1:
             result = self._llvm.ir_builder.alloca(entry.args[-1].type.pointee)
             args.append(result)
         status = self._llvm.ir_builder.call(entry, args)
-        success = wrapper.append_basic_block("success")
-        failure = wrapper.append_basic_block("failure")
         self._llvm.ir_builder.cbranch(
             self._llvm.ir_builder.icmp_signed(
                 "==", status, ir.Constant(integer, 0)

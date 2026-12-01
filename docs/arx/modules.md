@@ -22,21 +22,45 @@ fn average(x: f32, y: f32) -> f32:
 
 Module variables support numeric and Boolean scalars, including their supported
 `nullable` forms. Literal initializers are checked and converted during
-analysis; runtime initializer expressions are rejected, even for unused
-variables. A mutable scalar without an initializer starts at zero (`false` for
+analysis. A mutable scalar without an initializer starts at zero (`false` for
 Boolean), or `none` for nullable storage. Constants require a literal
 initializer.
 
 Storage exists before function bodies run, and a function can refer to a module
 variable declared later in the file. Function calls share that module's state. A
-local declaration shadows it without changing the module binding; unlike Python,
-assignment to a resolved module variable needs no `global` statement. Same-named
-variables in different modules have independent storage. Variables are not
-importable exports; expose access through functions instead.
+local declaration shadows it without changing the module binding. Assignment to
+a resolved module variable needs no `global` statement. Same-named variables in
+different modules have independent storage. Variables are accessed across modules
+through functions.
 
-Other module storage, including strings, containers, and resource-owning values,
-is rejected rather than silently omitted. Put those declarations inside a
-function; module initialization and owned-resource teardown are not implemented.
+## Module initialization
+
+A mutable module scalar with an explicit type may be initialized by an
+expression, including a function call. These expressions and named function
+decorators execute once at program startup. A dependency initializes before its
+importers. Within a module, runtime initialization follows declaration order.
+
+````arx
+```
+title: Initialize module state
+```
+
+port: i32 = default_port()
+
+fn default_port() -> i32:
+  return 8080
+
+fn main() -> i32:
+  assert port == 8080
+  return 0
+````
+
+Literal-initialized values are available throughout startup. A runtime-initialized
+scalar holds its default value until its expression completes. An uncaught
+exception stops the remaining startup actions and prevents `main` from running.
+A linked root with `main` provides the startup entry point for its imports.
+
+Declare strings, containers, and other resource-owning values inside functions.
 
 ## Package Layout
 

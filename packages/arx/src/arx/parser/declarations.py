@@ -456,6 +456,10 @@ class DeclarationParserMixin(ParserMixinBase):
                     body_indent=cur_indent
                 )
 
+            if prefixes.decorators:
+                raise ParserException(
+                    "decorators require a top-level function", prefixes.loc
+                )
             if self.tokens.cur_tok.kind == TokenKind.kw_function:
                 if prefixes.modifiers is not None:
                     raise ParserException(
@@ -689,6 +693,9 @@ class DeclarationParserMixin(ParserMixinBase):
                     raise ParserException("duplicate template parameter block")
                 prefixes.template_params = prefix.template_params
 
+            if prefix.decorators:
+                prefixes.decorators += prefix.decorators
+
             prefixes.loc = prefix.loc
             prefixes.description = prefix.description
 
@@ -742,7 +749,20 @@ class DeclarationParserMixin(ParserMixinBase):
                 description="template parameter block",
             )
 
-        raise ParserException("Expected '[' or '<' after '@'.")
+        if next_token.kind == TokenKind.identifier:
+            location = self.tokens.cur_tok.location
+            self.tokens.get_next_token()
+            name = self.tokens.cur_tok
+            self.tokens.get_next_token()
+            return ParsedDeclarationPrefixes(
+                decorators=(
+                    astx.Identifier(cast(str, name.value), loc=name.location),
+                ),
+                loc=location,
+                description="function decorator",
+            )
+
+        raise ParserException("Expected '[', '<', or a name after '@'.")
 
     def parse_template_param_block(
         self,

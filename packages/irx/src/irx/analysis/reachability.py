@@ -21,6 +21,7 @@ from plum import dispatch
 from public import private
 
 from irx.analysis.facts import SemanticFacts
+from irx.analysis.module_initialization import module_initializer
 from irx.analysis.session import CompilationSession
 from irx.typecheck import typechecked
 
@@ -179,4 +180,8 @@ def plan_declarations(session: CompilationSession) -> frozenset[int] | None:
         if module.key == session.root.key or not module.lazy_declarations:
             roots.append(module.ast)
             roots.extend(astx.generated_template_nodes(module.ast))
+        else:
+            initializer = module_initializer(module.ast)
+            if initializer is not None and initializer.definition is not None:
+                roots.append(initializer.definition)
     return DeclarationReachability(session).collect(roots)
