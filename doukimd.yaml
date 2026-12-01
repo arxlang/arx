@@ -112,6 +112,8 @@ navigation:
               path: arx/capability-matrix.md
             - title: Lexical Syntax
               path: arx/syntax.md
+            - title: Code Style
+              path: arx/code-style.md
             - title: Modules
               path: arx/modules.md
             - title: Functions

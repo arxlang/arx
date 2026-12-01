@@ -40,6 +40,7 @@ Arx source
 
 ## Language guides
 
+- [Code style](code-style.md)
 - [Modules and imports](modules.md)
 - [Functions](functions.md)
 - [Text file I/O](file-io.md)
