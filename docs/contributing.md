@@ -94,6 +94,11 @@ directory before building. Native API output now lives only under `build/`.
 - State experimental limits explicitly; do not document planned behavior as
   implemented.
 
+## Arx source
+
+Follow the [Arx Code Style guide](arx/code-style.md) for source files, compiled
+tests, and Arx examples.
+
 ## Python code
 
 - Follow the Python requirements in package manifests and the
