@@ -1,6 +1,6 @@
 ```
 title: Compiled tests for stdlib.json
-summary: Check JSON text, value lifetimes, file I/O, and recoverable failures.
+summary: Check JSON text, value lifetimes, and recoverable failures.
 ```
 
 import json from stdlib
@@ -43,19 +43,6 @@ fn test_json_round_trip() -> none:
   assert json.loads("-7.5e-1").as_f64() == -0.75
   assert json.loads("1e-400").as_f64() == 0.0
   assert json.loads(json.quote("é\"\n\\")).as_str() == "é\"\n\\"
-
-fn test_json_files() -> none:
-  ```
-  title: Read and write without taking ownership of the file.
-  ```
-  value: JsonValue = json.loads("{\"enabled\":true}")
-  with open("json-test-output.json", "w") as output:
-    json.dump(value, output)
-    output.write("\n")
-  with open("json-test-output.json") as source:
-    copy: JsonValue = json.load(source)
-    assert copy.get("enabled").as_bool()
-    assert source.read() == ""
 
 fn test_json_rejects_invalid_input() -> none:
   ```

@@ -176,6 +176,13 @@ jobs:
           ARX_SOCKET_TEST: ${{ github.workspace }}/packages/arx/tests/arx/test_socket.x
         run: python -m arx test "$ARX_SOCKET_TEST" "$ARX_JSON_TEST"
 
+      - name: Execute the JSON file test from the installed wheels
+        if: runner.os != 'Windows'
+        working-directory: ${{ runner.temp }}
+        env:
+          ARX_JSON_FILE_TEST: ${{ github.workspace }}/packages/arx/tests/arx/test_json_file.x
+        run: python -m arx test "$ARX_JSON_FILE_TEST"
+
   wheel-smoke:
     strategy:
       fail-fast: false

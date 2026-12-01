@@ -667,6 +667,7 @@ class FileImportResolver:
                 if file_builtin
                 else None
             ),
+            lazy_declarations=file_builtin,
         )
 
     def _current_package_parts(

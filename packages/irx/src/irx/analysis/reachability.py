@@ -167,7 +167,12 @@ def plan_declarations(session: CompilationSession) -> frozenset[int] | None:
     returns: 'Result of this operation: keep eager module exports and their
       lazy-library dependencies.'
     """
-    if not any(item.lazy_declarations for item in session.modules.values()):
+    # The built-in File class can be pruned when a lazy library pulls it in.
+    # A File-only program keeps its existing eager lowering path.
+    if not any(
+        item.lazy_declarations and item.native_file_class is None
+        for item in session.modules.values()
+    ):
         return None
     roots: list[astx.AST] = []
     for module in session.ordered_modules():
