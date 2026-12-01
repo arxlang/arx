@@ -59,10 +59,18 @@ PACKAGES = (
 
 REQUIRED_ARX_STDLIB_ASSETS = (
     "arx/builtins/files.x",
+    "arx/stdlib/__init__.py",
+    "arx/stdlib/__init__.x",
+    "arx/stdlib/arrow.py",
     "arx/stdlib/arrow.x",
     "arx/stdlib/csv.x",
-    "arx/stdlib/parquet.x",
     "arx/stdlib/math.x",
+    "arx/stdlib/memory.py",
+    "arx/stdlib/memory.x",
+    "arx/stdlib/native/arx_socket.c",
+    "arx/stdlib/parquet.x",
+    "arx/stdlib/socket.py",
+    "arx/stdlib/socket.x",
 )
 
 REQUIRED_IRX_NATIVE_ASSETS = (
