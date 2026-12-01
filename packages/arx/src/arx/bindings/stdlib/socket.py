@@ -34,7 +34,7 @@ def prepare_socket_module(module: astx.Module, origin: str) -> ParsedModule:
       origin: Path to the bundled source.
     returns: The parsed socket module with its native dependency.
     """
-    source = Path(origin).parent / "native" / "arx_socket.c"
+    source = Path(__file__).resolve().parents[2] / "native" / "arx_socket.c"
     feature = NativeFeature(
         "arx_socket",
         artifacts=(NativeArtifact("c_source", source),),

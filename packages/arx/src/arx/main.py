@@ -15,15 +15,10 @@ import astx
 
 from irx.analysis.module_interfaces import ImportResolutionError, ParsedModule
 
-from arx import (
-    arrow_stdlib,
-    memory_stdlib,
-    native_packages,
-    package_index,
-    socket_stdlib,
-)
 from arx import builtins as arx_builtins
+from arx import native_packages, package_index
 from arx import settings as arx_settings
+from arx.bindings.stdlib import arrow, memory, socket
 from arx.codegen import ArxBuilder
 from arx.exceptions import ArxError
 from arx.io import ArxIO
@@ -800,26 +795,26 @@ class FileImportResolver:
         module_file = self._resolve_module_file(resolved_specifier)
         ArxIO.file_to_buffer(str(module_file))
         builtin_types = None
-        if resolved_specifier in arrow_stdlib.MODULE_NAMES:
-            builtin_types = arrow_stdlib.type_bindings(resolved_specifier)
+        if resolved_specifier in arrow.MODULE_NAMES:
+            builtin_types = arrow.type_bindings(resolved_specifier)
         elif resolved_specifier == "stdlib.memory":
-            builtin_types = memory_stdlib.type_bindings()
+            builtin_types = memory.type_bindings()
         elif resolved_specifier == "stdlib.socket":
-            builtin_types = socket_stdlib.type_bindings()
+            builtin_types = socket.type_bindings()
         module_ast = Parser().parse(
             Lexer().lex(), resolved_specifier, builtin_types=builtin_types
         )
         module_ast = inject_ambient_builtin_imports(module_ast)
-        if resolved_specifier in arrow_stdlib.MODULE_NAMES:
-            parsed_module = arrow_stdlib.prepare_module(
+        if resolved_specifier in arrow.MODULE_NAMES:
+            parsed_module = arrow.prepare_module(
                 module_ast, str(module_file), resolved_specifier
             )
         elif resolved_specifier == "stdlib.memory":
-            parsed_module = memory_stdlib.prepare_memory_module(
+            parsed_module = memory.prepare_memory_module(
                 module_ast, str(module_file)
             )
         elif resolved_specifier == "stdlib.socket":
-            parsed_module = socket_stdlib.prepare_socket_module(
+            parsed_module = socket.prepare_socket_module(
                 module_ast, str(module_file)
             )
         else:
