@@ -52,6 +52,13 @@ and overflow raise recoverable errors rather than returning partial data. Text
 literals and text-file reads reject embedded NUL; arbitrary octets use `bytes`
 and binary File methods instead.
 
+`chr(codepoint)` encodes one nonzero Unicode scalar as `str`, and rejects
+surrogates and out-of-range values. `text.codepoints()` returns the scalar
+values as an owned `list[i64]`. `float(text)` parses decimal text as `f64` using
+locale-independent native rounding. It accepts a sign, decimal point, exponent,
+and surrounding whitespace. Malformed numbers raise `ValueError`, and
+conversions to infinity raise `OverflowError`.
+
 ## Byte values
 
 `bytes([0, 255, 13, 10])` creates an immutable, length-aware octet buffer.

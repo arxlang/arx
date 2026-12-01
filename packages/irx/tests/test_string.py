@@ -89,8 +89,11 @@ def text_runtime(tmp_path_factory: pytest.TempPathFactory) -> ct.CDLL:
     arguments = {
         "len": [string, ct.POINTER(integer)],
         "ord": [string, ct.POINTER(integer)],
+        "chr": [integer, output],
+        "codepoints": [string, ct.POINTER(NativeTextList)],
         "validate": [string, integer, ct.POINTER(integer)],
         "int": [string, integer, ct.POINTER(integer)],
+        "float": [string, ct.POINTER(ct.c_double)],
         "index": [string, integer, output],
         "slice": [string, integer, integer, integer, output],
         "strip": [string, string, output],
@@ -124,6 +127,24 @@ def test_text_codepoint_queries(text_runtime: ct.CDLL, value: str) -> None:
         text_runtime.irx_text_ord(encoded, ct.byref(number)) == expected_status
     )
     assert number.value == (ord(value) if len(value) == 1 else 0)
+    points = NativeTextList()
+    assert text_runtime.irx_text_codepoints(encoded, ct.byref(points)) == 0
+    try:
+        decoded = ct.cast(points.data, ct.POINTER(ct.c_int64))
+        assert [decoded[i] for i in range(points.length)] == list(
+            map(ord, value)
+        )
+    finally:
+        text_runtime.irx_list_destroy(ct.byref(points))
+    for codepoint in map(ord, value):
+        encoded_point = ct.c_void_p()
+        assert (
+            text_runtime.irx_text_chr(codepoint, ct.byref(encoded_point)) == 0
+        )
+        try:
+            assert ct.string_at(encoded_point).decode() == chr(codepoint)
+        finally:
+            text_runtime.free(encoded_point)
     for index in range(-1, len(value) + 1):
         output = ct.c_void_p()
         status = text_runtime.irx_text_index(encoded, index, ct.byref(output))
@@ -354,6 +375,35 @@ def test_text_integer_contract(
     assert output.value == expected
 
 
+@pytest.mark.parametrize(
+    ("value", "status", "expected"),
+    [
+        (" +.75e1\t", 0, 7.5),
+        ("2.2250738585072014e-308", 0, 2.2250738585072014e-308),
+        ("1e-400", 0, 0.0),
+        ("1e400", 2, 0.0),
+        ("1,5", 1, 0.0),
+        ("1e+", 1, 0.0),
+        ("0x1p0", 1, 0.0),
+        ("NaN", 1, 0.0),
+    ],
+)
+def test_text_float_contract(
+    text_runtime: ct.CDLL, value: str, status: int, expected: float
+) -> None:
+    """
+    title: Parse locale-independent decimal text and clear failed outputs.
+    parameters:
+      text_runtime: Text runtime.
+      value: Decimal text to parse.
+      status: Expected operation status.
+      expected: Value expected in the output slot.
+    """
+    out = ct.c_double(99)
+    assert text_runtime.irx_text_float(value.encode(), ct.byref(out)) == status
+    assert out.value == expected
+
+
 def test_text_native_invalid_options_and_whitespace(
     text_runtime: ct.CDLL,
 ) -> None:
@@ -365,6 +415,14 @@ def test_text_native_invalid_options_and_whitespace(
     """
     output = ct.c_void_p()
     words = NativeTextList()
+    for point in (-1, 0, 0xD800, 0xDFFF, 0x110000):
+        assert text_runtime.irx_text_chr(point, ct.byref(output)) == 1
+        assert output.value is None
+    assert (
+        text_runtime.irx_text_codepoints(b"\xff", ct.byref(words))
+        == TEXT_ENCODING_ERROR
+    )
+    assert not words.data and words.length == 0
     count = ct.c_int64(99)
     assert text_runtime.irx_text_len(None, ct.byref(count)) == 1
     assert count.value == 0
@@ -416,6 +474,14 @@ def test_text_native_invalid_options_and_whitespace(
     [
         (astx.FunctionCall("int", []), "requires a text"),
         (astx.FunctionCall("int", [astx.LiteralInt32(4)]), "requires text"),
+        (astx.FunctionCall("float", [astx.LiteralInt32(4)]), "requires text"),
+        (astx.FunctionCall("chr", [astx.LiteralString("65")]), "integer"),
+        (
+            astx.MethodCall(
+                astx.LiteralString("a"), "codepoints", [astx.LiteralInt32(1)]
+            ),
+            "too many",
+        ),
         (
             astx.FunctionCall(
                 "int", [astx.LiteralString("1"), astx.LiteralBoolean(True)]

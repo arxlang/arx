@@ -121,13 +121,19 @@ def set_text_operation(
     )
     info.resource_ownership = None
     result: astx.DataType = astx.Int64()
-    if kind is TextOperationKind.SPLIT:
+    if kind is TextOperationKind.FLOAT:
+        result = astx.Float64()
+    elif kind is TextOperationKind.SPLIT:
         result = astx.ListType([astx.String()])
+        info.resource_ownership = list_resource_ownership(OwnershipKind.OWNED)
+    elif kind is TextOperationKind.CODEPOINTS:
+        result = astx.ListType([astx.Int64()])
         info.resource_ownership = list_resource_ownership(OwnershipKind.OWNED)
     elif kind in {
         TextOperationKind.INDEX,
         TextOperationKind.SLICE,
         TextOperationKind.STRIP,
+        TextOperationKind.CHARACTER,
     }:
         result = astx.String()
         info.resource_ownership = string_resource_ownership(
@@ -193,9 +199,13 @@ def resolve_text_call(
         "split": ("sep", "maxsplit"),
         "strip": ("chars",),
         "int": ("text", "base"),
+        "float": ("text",),
         "ord": ("text",),
+        "chr": ("codepoint",),
+        "codepoints": (),
     }
-    if name not in schemas or (method and name not in {"split", "strip"}):
+    methods = {"split", "strip", "codepoints"}
+    if name not in schemas or method != (name in methods):
         text_error(analyzer, node, f"unsupported text method '{name}'")
         return
     names = schemas[name]
@@ -211,7 +221,7 @@ def resolve_text_call(
     supplied = list(zip(names, positional))
     occupied = {key for key, _ in supplied}
     for keyword in node.keywords:
-        if keyword.name not in names or name == "ord":
+        if keyword.name not in names or name in {"ord", "chr"}:
             text_error(
                 analyzer, keyword, f"unknown {name} argument '{keyword.name}'"
             )
@@ -225,8 +235,9 @@ def resolve_text_call(
             return
         occupied.add(keyword.name)
         supplied.append((keyword.name, keyword.value))
-    if not method and "text" not in occupied:
-        text_error(analyzer, node, f"{name} requires a text argument")
+    if not method and names[0] not in occupied:
+        argument = "a code point" if name == "chr" else "a text argument"
+        text_error(analyzer, node, f"{name} requires {argument}")
         return
     evaluations: list[astx.AST] = []
     if isinstance(node, astx.MethodCall):
@@ -238,7 +249,7 @@ def resolve_text_call(
     for key, expression in supplied:
         indices[key] = len(evaluations)
         evaluations.append(expression)
-        if key in {"base", "maxsplit"}:
+        if key in {"base", "maxsplit", "codepoint"}:
             valid = text_integer_argument(analyzer, expression, key) and valid
             continue
         analyzer.visit(expression)

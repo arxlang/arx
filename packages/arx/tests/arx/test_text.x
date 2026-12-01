@@ -64,7 +64,17 @@ fn test_text_parsing() -> none:
   assert "é😀é"[1] == "😀"
   assert ord("😀") == 128512
   assert ord('A') == 65
+  assert chr(65) == "A"
+  assert chr(233) == "é"
+  assert chr(128512) == "😀"
+  assert ord(chr(1114111)) == 1114111
+  points: list[i64] = "Aé😀".codepoints()
+  assert len(points) == 3
+  assert points[0] == 65 and points[1] == 233 and points[2] == 128512
+  assert len("".codepoints()) == 0
   assert int("7f", base=16) == 127
+  assert float(" +.75e1\t") == 7.5
+  assert float("1e-400") == 0.0
   assert int(" -9223372036854775808 ") == -9223372036854775808
   assert normalize(" L68 ") == "68"
   assert "word"[:] == "word"

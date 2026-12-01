@@ -1,4 +1,11 @@
 /* Exercise the list ABI with deterministic allocation failure and drop counts. */
+/* The included text runtime needs locale declarations before system headers. */
+#if defined(__APPLE__)
+#define _DARWIN_C_SOURCE
+#elif !defined(_WIN32) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE
+#endif
+
 #include <assert.h>
 #include <stdint.h>
 #include <stdlib.h>

@@ -4,16 +4,28 @@ This file is the shared operating manual for AI contributors working in the Arx
 monorepo. It applies to compiler, library, runtime, documentation, test, CI, and
 release changes unless a more specific instruction file overrides it.
 
-## Reusable Agent Skills
+## Topic Index
 
-Task workflows and detailed coding/architecture guidance live in
-`.agents/skills/<skill-name>/SKILL.md`. Select relevant skills for Python/C++,
-Douki, compiler, Arrow/native work, testing, PR review and planning. In
-particular, apply `minimal-change` to implementation and
-`implementation-planning` to plans: keep diffs necessary and coherent, reuse
-existing tests/docs, add no unrequested benchmarks, and normally timebox plans
-to one working week. These skills supplement—not override—the repository
-contracts below.
+Find task-specific workflows in `.agents/skills/`. Apply the repository-wide
+contracts below and read the entries relevant to the change.
+
+- [Standard library](.agents/skills/arx-stdlib/SKILL.md)
+- [Architecture](.agents/skills/arx-architecture/SKILL.md),
+  [compiler design](.agents/skills/compiler-design/SKILL.md), and
+  [language design](.agents/skills/language-design/SKILL.md)
+- [Public APIs](.agents/skills/api-design/SKILL.md) and
+  [Douki docstrings](.agents/skills/douki-docstrings/SKILL.md)
+- [Python style](.agents/skills/python-code-style/SKILL.md) and
+  [C/C++ style](.agents/skills/cpp-code-style/SKILL.md)
+- [Native runtime](.agents/skills/native-runtime-design/SKILL.md) and
+  [Arrow](.agents/skills/arrow-first-design/SKILL.md)
+- [Planning](.agents/skills/implementation-planning/SKILL.md) and
+  [implementation](.agents/skills/implement-feature/SKILL.md). Apply
+  [minimal change](.agents/skills/minimal-change/SKILL.md) to implementation.
+- [Testing](.agents/skills/testing-standards/SKILL.md),
+  [CI failures](.agents/skills/ci-debug/SKILL.md), and
+  [PR review](.agents/skills/pr-review/SKILL.md)
+- [Agent instructions and skills](.agents/skills/agent-authoring/SKILL.md)
 
 ## Core Objectives
 

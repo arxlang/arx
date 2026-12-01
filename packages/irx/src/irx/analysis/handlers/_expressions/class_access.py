@@ -274,9 +274,11 @@ class ExpressionClassAccessVisitorMixin(ExpressionClassSupportVisitorMixin):
         if is_string_type(receiver_type):
             resolve_text_call(cast(SemanticAnalyzerCore, self), node)
             return
-        if node.method_name in {"split", "strip"} and not isinstance(
-            receiver_type, astx.ClassType
-        ):
+        if node.method_name in {
+            "split",
+            "strip",
+            "codepoints",
+        } and not isinstance(receiver_type, astx.ClassType):
             text_error(
                 cast(SemanticAnalyzerCore, self),
                 node,

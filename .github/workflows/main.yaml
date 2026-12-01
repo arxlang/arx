@@ -168,12 +168,20 @@ jobs:
         run: |
           python -m pip wheel --wheel-dir socket-wheelhouse ./packages/astx ./packages/irx ./packages/arx
           python -m pip install --no-index --find-links socket-wheelhouse arxlang
-      - name: Execute compiled socket tests from the installed wheels
+      - name: Execute compiled stdlib tests from the installed wheels
         working-directory: ${{ runner.temp }}
         env:
           ARX_RUNTIME_TYPECHECK: "1"
+          ARX_JSON_TEST: ${{ github.workspace }}/packages/arx/tests/arx/test_json.x
           ARX_SOCKET_TEST: ${{ github.workspace }}/packages/arx/tests/arx/test_socket.x
-        run: python -m arx test "$ARX_SOCKET_TEST"
+        run: python -m arx test "$ARX_SOCKET_TEST" "$ARX_JSON_TEST"
+
+      - name: Execute the JSON file test from the installed wheels
+        if: runner.os != 'Windows'
+        working-directory: ${{ runner.temp }}
+        env:
+          ARX_JSON_FILE_TEST: ${{ github.workspace }}/packages/arx/tests/arx/test_json_file.x
+        run: python -m arx test "$ARX_JSON_FILE_TEST"
 
   wheel-smoke:
     strategy:

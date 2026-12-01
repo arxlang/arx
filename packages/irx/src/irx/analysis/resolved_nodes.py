@@ -2108,7 +2108,10 @@ class TextOperationKind(Enum):
     SPLIT = "split"
     STRIP = "strip"
     INTEGER = "int"
+    FLOAT = "float"
     ORDINAL = "ord"
+    CHARACTER = "chr"
+    CODEPOINTS = "codepoints"
 
 
 @public

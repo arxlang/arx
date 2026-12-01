@@ -33,6 +33,25 @@ from llvmlite import binding as llvm
 from .test_app_paths import _write_installed_arx_distribution
 
 
+def test_json_text_does_not_activate_file_runtime() -> None:
+    """
+    title: In-memory JSON links without the POSIX file runtime.
+    """
+    ArxIO.string_to_buffer(
+        "```\ntitle: In-memory JSON\n```\n"
+        "import json from stdlib\n"
+        "fn main() -> i32:\n"
+        '  assert json.loads("true").as_bool()\n'
+        "  return 0\n"
+    )
+    builder = ArxBuilder()
+    module = Parser().parse(Lexer().lex(), "json_text")
+    llvm.parse_assembly(builder.translate(module)).verify()
+    features = builder.translator.runtime_features.active_feature_names()
+    assert "text" in features
+    assert "file" not in features
+
+
 def test_installed_generic_math_literal_inference(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

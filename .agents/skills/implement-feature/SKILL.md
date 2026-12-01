@@ -20,6 +20,9 @@ fail, and the minimum evidence of linked execution. Propose an ordinary one-week
 implementation slice, not a long speculative roadmap. Confirm whether similar
 functionality already exists.
 
+For stdlib work, use [arx-stdlib](../arx-stdlib/SKILL.md) to choose the API,
+decide whether a reusable primitive is needed, and verify the installed module.
+
 ## Stage-by-stage decision process
 
 1. **Surface:** verify actual accepted syntax in

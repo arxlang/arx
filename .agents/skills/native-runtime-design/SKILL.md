@@ -15,6 +15,10 @@ representations, compute semantics or interchange contracts.
 
 ## Work backward from the call contract
 
+For stdlib work, apply the
+[arx-stdlib boundary decision](../arx-stdlib/SKILL.md#choose-the-implementation-boundary)
+before designing a native interface.
+
 Find one existing typed native operation in the IRx runtime, its analyzed plan,
 feature registration, LLVM call site and C++ symbol. Before changing signatures
 write down:

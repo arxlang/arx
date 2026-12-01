@@ -798,7 +798,7 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
             resolve_range_call(cast(SemanticAnalyzerCore, self), node)
             return
         if (
-            node.fn in {"int", "ord"}
+            node.fn in {"int", "float", "ord", "chr"}
             and self.bindings.resolve(node.fn) is None
         ):
             info.resolved_call = None

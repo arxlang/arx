@@ -1,8 +1,19 @@
+#if defined(__APPLE__)
+#define _DARWIN_C_SOURCE
+#elif !defined(_WIN32) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE
+#endif
+
 #include "irx_text_runtime.h"
 
+#include <locale.h>
+#include <math.h>
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef __APPLE__
+#include <xlocale.h>
+#endif
 
 /* Locale-independent Unicode White_Space plus U+001C..U+001F, matching
  * Python str.isspace: 0009..000D, 001C..0020, 0085, 00A0, 1680,
@@ -377,6 +388,99 @@ int32_t irx_text_int(const char* text, int64_t base, int64_t* out) {
   }
   *out = negative ? (value == (uint64_t)INT64_MAX + 1 ? INT64_MIN : -(int64_t)value)
                   : (int64_t)value;
+  return IRX_TEXT_OK;
+}
+
+int32_t irx_text_chr(int64_t codepoint, char** out) {
+  if (!out) return IRX_TEXT_INVALID_ARGUMENT;
+  *out = NULL;
+  if (codepoint <= 0 || codepoint > 0x10ffff ||
+      (codepoint >= 0xd800 && codepoint <= 0xdfff))
+    return IRX_TEXT_INVALID_ARGUMENT;
+  uint32_t value = (uint32_t)codepoint;
+  char result[4];
+  size_t width = value <= 0x7f ? 1 : value <= 0x7ff ? 2 :
+                 value <= 0xffff ? 3 : 4;
+  for (size_t i = width - 1; i > 0; --i) {
+    result[i] = (char)(0x80 | (value & 0x3f));
+    value >>= 6;
+  }
+  const unsigned char prefix[] = {0, 0, 0xc0, 0xe0, 0xf0};
+  result[0] = (char)(prefix[width] | value);
+  return text_copy(result, 0, width, out);
+}
+
+int32_t irx_text_codepoints(const char* text, irx_list* out) {
+  if (!out) return IRX_TEXT_INVALID_ARGUMENT;
+  *out = (irx_list){NULL, 0, 0, sizeof(int64_t), IRX_LIST_TRIVIAL_ELEMENT};
+  size_t bytes = 0;
+  int64_t count = 0;
+  int32_t status = text_measure(text, &bytes, &count);
+  if (status || !count) return status;
+  if ((uint64_t)count > SIZE_MAX / sizeof(int64_t)) return IRX_TEXT_OVERFLOW;
+  int64_t* points = malloc((size_t)count * sizeof(*points));
+  if (!points) return IRX_TEXT_ALLOCATION_FAILED;
+  size_t offset = 0;
+  for (int64_t i = 0; i < count; ++i) {
+    uint32_t point = 0;
+    (void)text_decode(text, bytes, &offset, &point); /* Already validated. */
+    points[i] = point;
+  }
+  out->data = (uint8_t*)points;
+  out->length = count;
+  out->capacity = count;
+  return IRX_TEXT_OK;
+}
+
+static size_t decimal_digits(const char* text, size_t pos, size_t end) {
+  while (pos < end && text[pos] >= '0' && text[pos] <= '9') ++pos;
+  return pos;
+}
+
+static int decimal_text(const char* text, size_t pos, size_t end) {
+  if (pos < end && (text[pos] == '+' || text[pos] == '-')) ++pos;
+  size_t digits = decimal_digits(text, pos, end);
+  int has_digit = digits != pos;
+  pos = digits;
+  if (pos < end && text[pos] == '.') {
+    ++pos;
+    digits = decimal_digits(text, pos, end);
+    has_digit = has_digit || digits != pos;
+    pos = digits;
+  }
+  if (!has_digit) return 0;
+  if (pos < end && (text[pos] == 'e' || text[pos] == 'E')) {
+    ++pos;
+    if (pos < end && (text[pos] == '+' || text[pos] == '-')) ++pos;
+    digits = decimal_digits(text, pos, end);
+    if (digits == pos) return 0;
+    pos = digits;
+  }
+  return pos == end;
+}
+
+int32_t irx_text_float(const char* text, double* out) {
+  if (!out) return IRX_TEXT_INVALID_ARGUMENT;
+  *out = 0.0;
+  size_t bytes = 0, start, stop;
+  int64_t count = 0;
+  int32_t status = text_measure(text, &bytes, &count);
+  if (status) return status;
+  text_trim(text, bytes, NULL, 0, &start, &stop);
+  if (!decimal_text(text, start, stop)) return IRX_TEXT_INVALID_ARGUMENT;
+#ifdef _WIN32
+  _locale_t locale = _create_locale(LC_NUMERIC, "C");
+  if (!locale) return IRX_TEXT_ALLOCATION_FAILED;
+  double result = _strtod_l(text + start, NULL, locale);
+  _free_locale(locale);
+#else
+  locale_t locale = newlocale(LC_NUMERIC_MASK, "C", (locale_t)0);
+  if (!locale) return IRX_TEXT_ALLOCATION_FAILED;
+  double result = strtod_l(text + start, NULL, locale);
+  freelocale(locale);
+#endif
+  if (isinf(result)) return IRX_TEXT_OVERFLOW;
+  *out = result;
   return IRX_TEXT_OK;
 }
 

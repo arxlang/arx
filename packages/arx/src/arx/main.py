@@ -667,6 +667,7 @@ class FileImportResolver:
                 if file_builtin
                 else None
             ),
+            lazy_declarations=file_builtin,
         )
 
     def _current_package_parts(
@@ -816,6 +817,14 @@ class FileImportResolver:
         elif resolved_specifier == "stdlib.socket":
             parsed_module = socket.prepare_socket_module(
                 module_ast, str(module_file)
+            )
+        elif _is_stdlib_specifier(resolved_specifier):
+            parsed_module = ParsedModule(
+                resolved_specifier,
+                module_ast,
+                resolved_specifier,
+                str(module_file),
+                lazy_declarations=True,
             )
         else:
             parsed_module = self.prepare_module(

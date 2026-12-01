@@ -10,7 +10,9 @@ description:
 **Use when asked to review a PR, change set or branch.** This is read-only
 unless the user explicitly asks to submit a GitHub review or edit code. Apply
 [minimal-change](../minimal-change/SKILL.md) and
-[arx-architecture](../arx-architecture/SKILL.md).
+[arx-architecture](../arx-architecture/SKILL.md). For bundled library changes,
+use [arx-stdlib](../arx-stdlib/SKILL.md) to review the Arx API, any native
+boundary, and installed-module evidence.
 
 ## Inputs and modes
 
