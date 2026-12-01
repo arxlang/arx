@@ -21,6 +21,7 @@ from irx.analysis.resolved_nodes import (
     FFITypeClass,
     FFITypeInfo,
     FunctionSignature,
+    ParameterPassingKind,
     SemanticStruct,
 )
 from irx.analysis.types import (
@@ -161,6 +162,24 @@ def build_ffi_callable_info(
       signature.
     """
     start_count = len(context.diagnostics.diagnostics)
+    byte_buffers = (
+        getattr(prototype, "ffi_byte_buffers", None) is True
+        and id(prototype) in context.native_bindings
+    )
+    if byte_buffers and (
+        signature.is_variadic
+        or any(
+            isinstance(p.type_, astx.Bytes)
+            and p.passing_kind is not ParameterPassingKind.BY_VALUE
+            for p in signature.parameters
+        )
+    ):
+        context.diagnostics.add(
+            "native byte buffers require a fixed signature and "
+            "value parameters",
+            node=prototype,
+            code=DiagnosticCodes.FFI_INVALID_SIGNATURE,
+        )
     ownership = getattr(prototype, "ffi_return_ownership", None)
     if ownership is not None and (
         ownership != "owned" or not is_string_type(signature.return_type)
@@ -181,6 +200,7 @@ def build_ffi_callable_info(
             allow_void=False,
             struct_stack=(),
             referenced_via_pointer=False,
+            byte_buffers=byte_buffers,
         )
         if info is not None:
             parameter_types.append(info)
@@ -193,6 +213,7 @@ def build_ffi_callable_info(
         allow_void=True,
         struct_stack=(),
         referenced_via_pointer=False,
+        byte_buffers=byte_buffers,
     )
 
     if (
@@ -218,6 +239,7 @@ def build_ffi_callable_info(
         return_type=return_type,
         required_runtime_features=signature.required_runtime_features,
         link_strategy=link_strategy,
+        byte_buffers=byte_buffers,
     )
 
 
@@ -231,6 +253,7 @@ def _classify_ffi_type(
     allow_void: bool,
     struct_stack: tuple[str, ...],
     referenced_via_pointer: bool,
+    byte_buffers: bool = False,
 ) -> FFITypeInfo | None:
     """
     title: Classify one declared FFI type.
@@ -242,6 +265,7 @@ def _classify_ffi_type(
       allow_void: Whether to use allow void.
       struct_stack: Struct stack.
       referenced_via_pointer: Whether to use referenced via pointer.
+      byte_buffers: Whether to allow bytes at this signature position.
     returns: 'Result of this operation: classify one declared FFI type.'
     """
     if is_none_type(type_):
@@ -266,6 +290,12 @@ def _classify_ffi_type(
             FFITypeClass.STRING,
             _display_type_name(type_),
             metadata={"abi": "pointer"},
+        )
+    if byte_buffers and isinstance(type_, astx.Bytes):
+        return FFITypeInfo(
+            FFITypeClass.STRUCT,
+            "bytes",
+            metadata={"abi": "byte_buffer"},
         )
     if isinstance(type_, astx.BufferOwnerType | astx.OpaqueHandleType):
         return FFITypeInfo(
