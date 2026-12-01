@@ -218,10 +218,23 @@ numbers, and multiple documents. Syntax errors include a one-based line and
 column. Selected values own their text. Indexed access and key lookup scan the
 container, as in `stdlib.json`.
 
-In both modules, bare `get(key)` returns a value for further navigation.
+Use `stdlib.toml` to read TOML 1.0 tables, dotted keys, arrays, arrays of
+tables, and scalars. For example,
+`toml.loads(source).get("server").get<i64>("port")` reads the port from a
+`[server]` section. Use `as_datetime_text()` to read date and time values with
+their fractional precision and offsets. Leap seconds are unsupported.
+
+`toml.dumps` writes a table as a TOML document with inline nested tables. It
+preserves values and key order. Comments and source formatting are discarded. As
+with JSON, escaped NUL survives serialization and raises `ValueError` when
+decoded to `str`. `toml.load` and `toml.dump` use open POSIX text files. The
+file API normalizes newlines before parsing.
+
+In all three modules, bare `get(key)` returns a value for further navigation.
 `get<T>(key)` accepts `bool`, `i64`, `f64`, `str`, or the module's value type
-(`JsonValue` or `YamlValue`). It uses the same checked conversion as the
-corresponding `as_*` method. Use `get<str>` for string values such as `"8080"`.
+(`JsonValue`, `YamlValue`, or `TomlValue`). It uses the same checked conversion
+as the corresponding `as_*` method. Use `get<str>` for string values such as
+`"8080"`.
 
 ## Bundled `builtins`
 
