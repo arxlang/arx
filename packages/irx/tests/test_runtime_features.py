@@ -5,6 +5,7 @@ title: Tests for the runtime feature registry and activation state.
 from __future__ import annotations
 
 import subprocess
+import sys
 
 from collections.abc import Sequence
 from pathlib import Path
@@ -16,6 +17,7 @@ import pytest
 from irx.builder import Builder, Visitor
 from irx.builder.runtime.arrow_compute import COMPUTE_SIGNATURES
 from irx.builder.runtime.errors.feature import build_runtime_failure_feature
+from irx.builder.runtime.feature_libm import build_libm_runtime_feature
 from irx.builder.runtime.features import (
     ExternalSymbolSpec,
     NativeArtifact,
@@ -319,6 +321,24 @@ def test_runtime_failure_feature_has_machine_protocol_and_native_source() -> (
     assert feature.artifacts[0].path.name == "irx_error_runtime.c"
 
 
+@pytest.mark.parametrize(
+    ("platform", "flags"),
+    [("linux", ("-lm",)), ("darwin", ("-lm",)), ("win32", ())],
+)
+def test_libm_linker_flags(
+    monkeypatch: pytest.MonkeyPatch, platform: str, flags: tuple[str, ...]
+) -> None:
+    """
+    title: Select the platform's C math linker flags.
+    parameters:
+      monkeypatch: Test fixture that temporarily selects the platform.
+      platform: Simulated Python host platform.
+      flags: Flags expected for the registered math feature.
+    """
+    monkeypatch.setattr(sys, "platform", platform)
+    assert build_libm_runtime_feature().linker_flags == flags
+
+
 def test_feature_backed_extern_collects_linker_flags() -> None:
     """
     title: Extern features add linker flags to the checked scalar ABI baseline.
@@ -356,7 +376,8 @@ def test_feature_backed_extern_collects_linker_flags() -> None:
         "libc",
         "libm",
     )
-    assert builder.translator.runtime_features.linker_flags() == ("-lm",)
+    expected = () if sys.platform == "win32" else ("-lm",)
+    assert builder.translator.runtime_features.linker_flags() == expected
     artifacts = builder.translator.runtime_features.native_artifacts()
     assert {artifact.path.name for artifact in artifacts} == {
         "irx_class_runtime.c",
