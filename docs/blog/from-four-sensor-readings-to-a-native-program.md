@@ -125,26 +125,39 @@ typed lookups such as `get<i64>("sample_rate")`. [Parquet](../arx/parquet.md) ·
 
 ## How much does compiling buy you?
 
-To get a sense of the cost of a tight loop, we ran the Arx benchmark suite’s
-iterative Fibonacci workload. Each program read the same input file, computed
-one million small Fibonacci values, and printed the same checksum. On one Linux
-x86-64 host with an AMD EPYC 9V45, Hyperfine 1.19.0 recorded 30 runs per program
-after five warmups. The run used Arx 1.33.0, CPython 3.14.10, and Clang 19.1.7.
-Startup and file I/O were included. Compilation happened before timing.
-[Fibonacci benchmark source and workload](https://github.com/arxlang/benchmarks/tree/8c8380ce82e557988231f96686dae9f25dce8cc5/suites/fibonacci)
+A tight loop and a column operation ask different things of a language. To see
+both, we timed four workloads on one Linux x86-64 host with an AMD EPYC 9V45.
+Each implementation produced the same checksum for its workload.
 
-| Implementation                 | Median wall time |
-| ------------------------------ | ---------------: |
-| C, `-O2`, with overflow checks |          15.9 ms |
-| Arx, `while` loop              |          23.3 ms |
-| Arx, `for … in range`          |          28.7 ms |
-| CPython, iterative loop        |         451.2 ms |
+| Workload                                          | Arx 1.33.0 | CPython 3.14.10 | C/C++ at `-O2` |
+| ------------------------------------------------- | ---------: | --------------: | -------------: |
+| Iterative Fibonacci, 1 million calls              |    23.3 ms |        451.2 ms |        15.9 ms |
+| Dense matrix multiply, 192 × 192                  |    51.0 ms |        231.8 ms |         3.7 ms |
+| Nullable DataFrame column, 32 transforms and sums |    56.2 ms |        128.2 ms |        49.1 ms |
+| Parquet column projection and sum, 8 reads        |    39.4 ms |         98.1 ms |        30.1 ms |
 
-On this workload, the Arx `while` version took about one nineteenth of CPython’s
-time. Optimized C finished sooner still. Arx and the C build checked integer
-overflow, and CPython used its usual arbitrary-precision integers. These timings
-cover an integer loop, so they tell us little about Arrow I/O or a Fourier
-transform.
+The Fibonacci and matrix rows use scalar loops. Arx finished the Fibonacci
+`while` workload in about one nineteenth of CPython’s time. Its `for … in range`
+variant took 28.7 ms. The matrix comparison uses the same three-loop algorithm
+in all three languages, with the second matrix stored transposed. That workload
+showed the widest gap between Arx and the optimized C or C++ references.
+
+The last two rows start from the same two-column, Zstandard-compressed file with
+**1,048,576 rows**. The DataFrame workload reads the numeric column once, then
+scales, offsets, and sums it 32 times. The Parquet workload opens the file eight
+times and reads only that numeric column before summing it. Both skip nulls. The
+Python code calls PyArrow and the C++ code calls Arrow directly. Arx uses its
+native Arrow runtime. The narrower gaps between Arx and C++ are for these
+complete commands, including Arrow setup and file I/O.
+
+Hyperfine 1.19.0 reports the median wall time over 30 runs after five warmups.
+The measurements include process startup, Python imports, and warm-cache I/O.
+Builds and fixture generation ran before timing. The C Fibonacci reference
+enabled overflow checks. The matrix and Arrow references used C++ built with
+Clang 19.1.7, and the Arrow workloads used Arrow/PyArrow 26.0.1.
+[Fibonacci source](https://github.com/arxlang/benchmarks/tree/8c8380ce82e557988231f96686dae9f25dce8cc5/suites/fibonacci)
+·
+[Matrix, DataFrame, and Parquet sources and commands](https://github.com/arxlang/arx/tree/main/examples/blog-benchmarks)
 
 ## The tools around the program
 
