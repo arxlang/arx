@@ -3,6 +3,12 @@ title: Apache Arrow interoperability
 summary: RecordBatches, schemas, IPC, TCP and C Data interoperability.
 ```
 
+# Match the native TemporalValueKind discriminants.
+DATE_VALUE_KIND: const :: i32 = 0
+TIME_VALUE_KIND: const :: i32 = 1
+DATETIME_VALUE_KIND: const :: i32 = 2
+TIMESTAMP_VALUE_KIND: const :: i32 = 3
+
 extern irx_rb_api_schema_new() -> ArrowSchemaHandle
 extern irx_rb_api_batch_new() -> ArrowBatchHandle
 extern irx_rb_api_reader_new() -> ArrowReaderHandle
@@ -58,6 +64,8 @@ extern irx_rb_api_append_timestamp(box: ArrowBuilderHandle, col: i32, value: i64
 extern irx_rb_api_get_timestamp(box: ArrowBatchHandle, col: i32, row: i64) -> i64
 extern irx_rb_api_append_time(box: ArrowBuilderHandle, col: i32, value: i64) -> none
 extern irx_rb_api_get_time(box: ArrowBatchHandle, col: i32, row: i64) -> i64
+extern irx_rb_api_append_temporal_value(box: ArrowBuilderHandle, col: i32, kind: i32, value: i64) -> private :: none
+extern irx_rb_api_get_temporal_value(box: ArrowBatchHandle, col: i32, row: i64, kind: i32) -> private :: i64
 extern irx_rb_api_append_utf8(box: ArrowBuilderHandle, col: i32, value: str) -> none
 extern irx_rb_api_get_utf8(box: ArrowBatchHandle, col: i32, row: i64) -> str
 extern irx_rb_api_append_null(box: ArrowBuilderHandle, col: i32) -> none
@@ -117,7 +125,8 @@ class Schema:
   fn add(self, name: str, type_name: str, nullable: bool = false) -> none:
     ```
     title: add
-    summary: Adds a field using a checked Arrow scalar type name.
+    summary: Adds a field using a checked Arrow scalar type name. Use
+      timestamp[us, tz=UTC] for a UTC timestamp field.
     ```
     irx_rb_api_schema_add_name(self.handle, name, type_name, cast(nullable, i32))
     return none
@@ -327,6 +336,42 @@ class RecordBatch:
     ```
     return irx_rb_api_get_time(self.handle, col, row)
 
+  fn get_date_value(self, col: i32, row: i64) -> date:
+    ```
+    title: Read a non-null Arrow date32 or whole-day date64 as a date.
+    ```
+    days: i64 = irx_rb_api_get_temporal_value(
+      self.handle, col, row, DATE_VALUE_KIND
+    )
+    return cast(cast(days, i32), date)
+
+  fn get_time_value(self, col: i32, row: i64) -> time:
+    ```
+    title: Read a non-null Arrow time32 or time64 as a time of day.
+    summary: Requires an in-day value exactly representable in microseconds.
+    ```
+    return cast(irx_rb_api_get_temporal_value(
+      self.handle, col, row, TIME_VALUE_KIND
+    ), time)
+
+  fn get_datetime_value(self, col: i32, row: i64) -> datetime:
+    ```
+    title: Read a non-null timezone-free Arrow timestamp as a datetime.
+    summary: Preserves local calendar fields at microsecond precision.
+    ```
+    return cast(irx_rb_api_get_temporal_value(
+      self.handle, col, row, DATETIME_VALUE_KIND
+    ), datetime)
+
+  fn get_timestamp_value(self, col: i32, row: i64) -> timestamp:
+    ```
+    title: Read a non-null timezone-aware Arrow timestamp as a UTC instant.
+    summary: Requires an instant exactly representable in microseconds.
+    ```
+    return cast(irx_rb_api_get_temporal_value(
+      self.handle, col, row, TIMESTAMP_VALUE_KIND
+    ), timestamp)
+
   fn get_utf8(self, col: i32, row: i64) -> str:
     ```
     title: get_utf8
@@ -502,6 +547,40 @@ class BatchBuilder:
     ```
     irx_rb_api_append_time(self.handle, col, value)
     return none
+
+  fn append_date_value(self, col: i32, value: date) -> none:
+    ```
+    title: Append a calendar date to an Arrow date32 or date64 field.
+    ```
+    irx_rb_api_append_temporal_value(
+      self.handle, col, DATE_VALUE_KIND, cast(cast(value, i32), i64)
+    )
+
+  fn append_time_value(self, col: i32, value: time) -> none:
+    ```
+    title: Append a time of day in the field's exact Arrow time unit.
+    ```
+    irx_rb_api_append_temporal_value(
+      self.handle, col, TIME_VALUE_KIND, cast(value, i64)
+    )
+
+  fn append_datetime_value(self, col: i32, value: datetime) -> none:
+    ```
+    title: Append a datetime to a timezone-free Arrow timestamp field.
+    summary: The field's unit must represent the value exactly.
+    ```
+    irx_rb_api_append_temporal_value(
+      self.handle, col, DATETIME_VALUE_KIND, cast(value, i64)
+    )
+
+  fn append_timestamp_value(self, col: i32, value: timestamp) -> none:
+    ```
+    title: Append a UTC instant to a timezone-aware Arrow timestamp field.
+    summary: Preserves the field's timezone and requires an exact unit conversion.
+    ```
+    irx_rb_api_append_temporal_value(
+      self.handle, col, TIMESTAMP_VALUE_KIND, cast(value, i64)
+    )
 
   fn append_utf8(self, col: i32, value: str) -> none:
     ```
