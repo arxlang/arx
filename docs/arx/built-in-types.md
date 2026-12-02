@@ -81,13 +81,36 @@ for a copy. Byte buffers in class/struct fields, nested containers, globals,
 extern signatures, and generator-owned storage are not supported. Independent
 [binary reads](file-io.md#bounded-binary-workflow) can outlive their File.
 
+## Temporal scalars
+
+`date`, `time`, `datetime`, and `timestamp` are distinct scalar types.
+Values can be passed to functions, returned, stored in locals, and compared
+with values of the same type. `date` represents a Gregorian calendar day,
+`time` represents a time of day, and `datetime` represents calendar fields
+without a timezone. `timestamp` represents a UTC instant to microsecond
+precision. A timezone-free `timestamp(...)` literal denotes UTC.
+
+The literal constructors accept string literals. Use `stdlib.temporal` to
+parse strings at runtime and format values back to ISO text. Timestamp text
+passed to `temporal.parse_timestamp` requires `Z` or a numeric UTC offset.
+The corresponding formatter emits UTC with `Z`. Use `from_unix_us` and
+`to_unix_us` for signed Unix microseconds. Dates and timestamps support years
+0001 through 9999. Invalid input text raises `ValueError`, and an instant
+outside that calendar range raises `OverflowError`.
+
+```arx
+import temporal from stdlib
+
+fn normalize_event_time(text: str) -> str:
+  return temporal.format_timestamp(temporal.parse_timestamp(text))
+```
+
 ## Collections and nullable values
 
 [Collections and Apache Arrow](collections.md) owns the list, tensor, DataFrame,
 and Series storage rules. In particular, runtime-schema DataFrames support
-locals and returns, while runtime-shaped tensors remain parameter-only. Temporal
-and rich Arrow column schemas do not imply general temporal or nested scalar
-operations.
+locals and returns, while runtime-shaped tensors remain parameter-only.
+Arrow schema types and temporal scalar types have different conversion rules.
 
 [Nullable expressions](collections.md#nullable-scalars-and-series-expressions)
 carry explicit validity, propagate nulls, and use checked arithmetic. They are

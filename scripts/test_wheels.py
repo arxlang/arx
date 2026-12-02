@@ -74,6 +74,7 @@ REQUIRED_ARX_STDLIB_ASSETS = (
     "arx/stdlib/memory.x",
     "arx/stdlib/parquet.x",
     "arx/stdlib/socket.x",
+    "arx/stdlib/temporal.x",
     "arx/stdlib/toml.x",
     "arx/stdlib/yaml.x",
 )
@@ -179,12 +180,15 @@ fn main() -> i32:
 SCALAR_MODULE = """```
 title: Installed wheel scalar smoke
 ```
+import temporal from stdlib
 import answer from support
 
 fn main() -> i32:
   ```
   title: main
   ```
+  instant: timestamp = temporal.parse_timestamp("1970-01-01T00:59:59+01:00")
+  assert temporal.format_timestamp(instant) == "1969-12-31T23:59:59Z"
   return answer(value=0)
 """
 

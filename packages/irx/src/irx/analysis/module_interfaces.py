@@ -51,6 +51,8 @@ class ParsedModule:
       weak_class_type: Whether the host exports the weak type constructor.
       native_record_batch_class: Native record batch class.
       lazy_declarations: Whether to use lazy declarations.
+      temporal_storage_casts: Allow the bundled implementation to convert
+        between validated temporal values and their physical integers.
       native_arrow_classes: Native arrow classes.
       exception_classes: Explicit declaration identities for one complete
         builtin exception hierarchy. IRx validates its nominal bases and
@@ -70,6 +72,7 @@ class ParsedModule:
     native_arrow_classes: tuple[astx.ClassDefStmt, ...] = ()
     exception_classes: tuple[astx.ClassDefStmt, ...] = ()
     weak_class_type: bool = False
+    temporal_storage_casts: bool = False
 
     def __post_init__(self) -> None:
         """

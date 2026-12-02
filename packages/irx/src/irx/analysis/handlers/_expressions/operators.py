@@ -19,6 +19,7 @@ from astx.binary_op import (
     SPECIALIZED_BINARY_OP_EXTRA,
     specialize_binary_op,
 )
+from astx.types.temporal import Temporal
 from public import private
 
 from irx.analysis.arrow_conversion import (
@@ -67,6 +68,7 @@ from irx.analysis.sets import (
     resolve_set_membership,
     set_comparison,
 )
+from irx.analysis.temporal import matches_temporal_storage
 from irx.analysis.types import (
     class_resource_kind,
     common_numeric_type,
@@ -78,6 +80,7 @@ from irx.analysis.types import (
     is_none_type,
     is_numeric_type,
     is_string_type,
+    is_temporal_type,
     is_type_member,
     nullable_class_type,
     same_type,
@@ -379,7 +382,13 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
                 and same_type(lhs_type, rhs_type)
             )
         )
-        if not (numeric or boolean_pair or pointer_pair or equality_pair):
+        if not (
+            numeric
+            or boolean_pair
+            or pointer_pair
+            or equality_pair
+            or (is_temporal_type(lhs_type) and same_type(lhs_type, rhs_type))
+        ):
             self.context.diagnostics.add(
                 f"comparison '{operator}' does not support operands "
                 f"of type {display_type_name(lhs_type)} and "
@@ -977,6 +986,7 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
         """
         self._semantic(node).resource_ownership = None
         self._semantic(node).checked_class_unwrap = False
+        self._semantic(node).temporal_storage_cast = False
         if node.mode is astx.NumericMode.CHECKED and not (
             isinstance(node.value, astx.LiteralInteger)
             and is_float_type(
@@ -1071,6 +1081,25 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
             return
         source_type = self._expr_type(node.value)
         target_type = cast(astx.DataType | None, node.target_type)
+        if isinstance(source_type, Temporal) or isinstance(
+            target_type, Temporal
+        ):
+            module = (
+                self.session.modules.get(self._current_module_key())
+                if self.session is not None
+                else None
+            )
+            if (
+                module is not None
+                and module.temporal_storage_casts
+                and (
+                    matches_temporal_storage(source_type, target_type)
+                    or matches_temporal_storage(target_type, source_type)
+                )
+            ):
+                self._semantic(node).temporal_storage_cast = True
+                self._set_type(node, target_type)
+                return
         validate_cast(
             self.context.diagnostics,
             source_type=source_type,
