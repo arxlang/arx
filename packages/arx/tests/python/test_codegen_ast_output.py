@@ -1955,6 +1955,38 @@ def test_nullable_dataframe_translate_uses_checked_record_batch_abi() -> None:
     )
 
 
+@pytest.mark.parametrize("reads_clock", [False, True])
+def test_temporal_translate_activates_clock_on_use(reads_clock: bool) -> None:
+    """
+    title: Activate the platform artifact when a temporal clock is called.
+    parameters:
+      reads_clock: Use a live clock reading instead of a parsed timestamp.
+    """
+    instant = (
+        "temporal.now()"
+        if reads_clock
+        else 'temporal.parse_timestamp("1969-12-31T23:59:59Z")'
+    )
+    ArxIO.string_to_buffer(
+        "```\ntitle: Temporal clock translate\n```\n"
+        "import temporal from stdlib\n"
+        "fn main() -> i32:\n"
+        f"  print(temporal.format_timestamp({instant}))\n"
+        "  return 0\n"
+    )
+    module = Parser().parse(Lexer().lex(), "clock_translate")
+    builder = ArxBuilder()
+    text = builder.translate_modules(
+        ParsedModule("clock_translate", module), FileImportResolver(())
+    )
+    llvm.parse_assembly(text).verify()
+    artifacts = builder.translator.runtime_features.native_artifacts()
+    assert any(item.path.name == "temporal.c" for item in artifacts) == (
+        reads_clock
+    )
+    assert ("arx_temporal_now_us" in text) == reads_clock
+
+
 def test_temporal_dataframe_translate_uses_semantic_epoch_values() -> None:
     """
     title: Temporal DataFrame literals lower to verified checked ABI calls.

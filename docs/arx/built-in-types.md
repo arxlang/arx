@@ -105,6 +105,11 @@ fn normalize_event_time(text: str) -> str:
   return temporal.format_timestamp(temporal.parse_timestamp(text))
 ```
 
+Use `temporal.now()` to record a UTC timestamp and `temporal.today_utc()` to get
+the current UTC date. For elapsed time, subtract two readings from
+`temporal.monotonic_ns()`. Use `temporal.sleep(seconds)` to block the calling
+thread for a finite nonnegative duration.
+
 ## Collections and nullable values
 
 [Collections and Apache Arrow](collections.md) owns the list, tensor, DataFrame,
