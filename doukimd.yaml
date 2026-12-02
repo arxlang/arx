@@ -29,6 +29,8 @@ navigation:
   navbar:
     - title: Home
       path: index.md
+    - title: Blog
+      path: blog/index.md
     - title: Arx
       path: arx/index.md
     - title: ASTx
@@ -84,6 +86,15 @@ navigation:
               path: partners.md
             - title: Sponsor
               path: sponsor.md
+    - id: blog
+      title: Blog
+      paths:
+        - blog/
+      items:
+        - title: All posts
+          path: blog/index.md
+        - title: From four sensor readings to a native program
+          path: blog/from-four-sensor-readings-to-a-native-program.md
     - id: arx
       title: Arx
       paths:
