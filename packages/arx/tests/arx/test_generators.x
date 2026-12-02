@@ -206,6 +206,9 @@ fn test_range_full_width_boundaries() -> none:
   wide_step: range[i64] = range<i64>(low, high, high)
   assert len(wide_step) == 2
   assert wide_step[1] == 9223372036854775807
+  three: range[i64] = range<i64>(low, high - 3, 9223372036854775807)
+  assert len(three) == 3
+  assert three[2] == 9223372036854775806
   assert len(range<u64>(0, high, high)) == 1
 
 fn test_lazy_range_workflows() -> none:

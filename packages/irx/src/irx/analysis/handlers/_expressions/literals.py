@@ -74,6 +74,7 @@ from irx.analysis.types import (
     is_integer_type,
     is_numeric_type,
     is_string_type,
+    is_temporal_type,
     same_type,
 )
 from irx.analysis.validation import validate_assignment
@@ -1363,28 +1364,36 @@ class ExpressionLiteralVisitorMixin(SemanticVisitorMixinBase):
                     "SubscriptExpr: key lookup on empty dict",
                     node=node,
                 )
-            elif not isinstance(
-                node.index,
-                (
-                    astx.LiteralInt8,
-                    astx.LiteralInt16,
-                    astx.LiteralInt32,
-                    astx.LiteralInteger,
-                    astx.LiteralInt64,
-                    astx.LiteralUInt8,
-                    astx.LiteralUInt16,
-                    astx.LiteralUInt32,
-                    astx.LiteralUInt64,
-                    astx.LiteralFloat32,
-                    astx.LiteralFloat,
-                    astx.LiteralFloat64,
-                    astx.Identifier,
-                ),
+            elif (
+                not isinstance(
+                    node.index,
+                    (
+                        astx.LiteralInt8,
+                        astx.LiteralInt16,
+                        astx.LiteralInt32,
+                        astx.LiteralInteger,
+                        astx.LiteralInt64,
+                        astx.LiteralUInt8,
+                        astx.LiteralUInt16,
+                        astx.LiteralUInt32,
+                        astx.LiteralUInt64,
+                        astx.LiteralFloat32,
+                        astx.LiteralFloat,
+                        astx.LiteralFloat64,
+                        astx.Identifier,
+                    ),
+                )
+                or is_temporal_type(self._expr_type(node.index))
+                or any(
+                    is_temporal_type(self._expr_type(key))
+                    for key in node.value.elements
+                )
             ):
                 self.context.diagnostics.add(
                     "SubscriptExpr: only integer and floating-point "
                     "dict keys are supported",
                     node=node,
+                    code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
                 )
         self._set_type(
             node,

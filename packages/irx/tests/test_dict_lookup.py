@@ -260,31 +260,32 @@ def test_dict_lookup_rejects_incompatible_constant_key_type(
     not HAS_LITERAL_TIME, reason="astx.LiteralTime not available"
 )
 @pytest.mark.parametrize("builder_class", [LLVMBuilder])
+@pytest.mark.parametrize(
+    "index", [astx.LiteralTime("12:34:56"), astx.LiteralInt64(45_296_000_000)]
+)
 def test_dict_lookup_rejects_unsupported_constant_time_keys(
-    builder_class: type[Builder],
+    builder_class: type[Builder], index: astx.Literal
 ) -> None:
     """
     title: SubscriptExpr rejects unsupported non-numeric constant key types.
     parameters:
       builder_class: Builder implementation under test.
+      index: A time or its equivalent integer storage value.
     """
     builder = builder_class()
-    visitor = cast(LLVMVisitor, builder.translator)
-    visitor.result_stack.clear()
-
     expr = astx.SubscriptExpr(
         value=astx.LiteralDict(
             elements={
                 astx.LiteralTime("12:34:56"): astx.LiteralInt32(7),
             }
         ),
-        index=astx.LiteralTime("12:34:56"),
+        index=index,
     )
     with pytest.raises(
-        TypeError,
+        SemanticError,
         match="only integer and floating-point dict keys are supported",
     ):
-        visitor.visit(expr)
+        builder.translate(_make_lookup_module(expr))
 
 
 @pytest.mark.parametrize("builder_class", [LLVMBuilder])

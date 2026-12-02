@@ -1761,13 +1761,17 @@ def test_numeric_union_comparison_has_a_resolved_storage_plan() -> None:
 def test_integer_helpers_translate_with_wide_range_arithmetic() -> None:
     """
     title: Range uses wide count and index arithmetic alongside checked
-      helpers.
+      helpers. Wide counts avoid a platform-specific 128-bit division
+      call.
     """
     ArxIO.string_to_buffer(
         "```\ntitle: Integer helper translation\n```\n"
         "import math from stdlib\n"
+        "fn count_wide(start: i64, stop: u64, step: u64) -> i64:\n"
+        "  return len(range<i64>(start, stop, step))\n"
         "fn main() -> i32:\n"
         "  values: list[i32] = list(range(2147483646, 2147483647, 2))\n"
+        "  assert count_wide(-5, 5, 2) == 5\n"
         "  return math.clamp(math.abs(values[0]), 0, math.square(46340))\n"
     )
     module = Parser().parse(Lexer().lex(), "integer_helpers")
@@ -1778,6 +1782,7 @@ def test_integer_helpers_translate_with_wide_range_arithmetic() -> None:
     llvm.parse_assembly(text).verify()
     assert "sext i32" in text
     assert "udiv i64" in text
+    assert "udiv i128" not in text
     assert "trunc i64" in text
     assert "ARX-RUNTIME-ARITHMETIC-001" in text
     assert "clamp() lower bound must not exceed upper bound" in text
