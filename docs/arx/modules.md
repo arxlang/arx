@@ -30,8 +30,8 @@ Storage exists before function bodies run, and a function can refer to a module
 variable declared later in the file. Function calls share that module's state. A
 local declaration shadows it without changing the module binding. Assignment to
 a resolved module variable needs no `global` statement. Same-named variables in
-different modules have independent storage. Variables are accessed across modules
-through functions.
+different modules have independent storage. Variables are accessed across
+modules through functions.
 
 ## Module initialization
 
@@ -55,10 +55,11 @@ fn main() -> i32:
   return 0
 ````
 
-Literal-initialized values are available throughout startup. A runtime-initialized
-scalar holds its default value until its expression completes. An uncaught
-exception stops the remaining startup actions and prevents `main` from running.
-A linked root with `main` provides the startup entry point for its imports.
+Literal-initialized values are available throughout startup. A
+runtime-initialized scalar holds its default value until its expression
+completes. An uncaught exception stops the remaining startup actions and
+prevents `main` from running. A linked root with `main` provides the startup
+entry point for its imports.
 
 Declare strings, containers, and other resource-owning values inside functions.
 
