@@ -19,8 +19,63 @@ from irx.builder.diagnostics import (
 from irx.builder.runtime import safe_pop
 from irx.typecheck import typechecked
 
+WIDE_RANGE_BITS = 128
+
 if TYPE_CHECKING:
     from irx.builder.lowering.functions import FunctionVisitorMixin
+
+
+@private
+@typechecked
+def wide_range_length(
+    builder: ir.IRBuilder,
+    distance: ir.Value,
+    stride: ir.Value,
+    nonempty: ir.Value,
+) -> ir.Value:
+    """
+    title: Compute a wide range length using a single unsigned i64 division.
+    parameters:
+      builder: Active LLVM IR builder.
+      distance: Clamped nonnegative distance between 64-bit bounds.
+      stride: Nonzero magnitude of a stride through 64 bits.
+      nonempty: Whether the distance is positive.
+    returns: Exact i128 length, including ranges with more than 2**64 items.
+    """
+    wide = ir.IntType(WIDE_RANGE_BITS)
+    narrow = ir.IntType(64)
+    one = ir.Constant(wide, 1)
+    present = builder.zext(nonempty, wide)
+    # For a nonempty range, ceil(distance / stride) is floor(span / stride)
+    # plus one. Mixed i64 and u64 bounds can make span 65 bits wide.
+    span = builder.sub(distance, present)
+    fits = builder.icmp_unsigned("<=", span, ir.Constant(wide, (1 << 64) - 1))
+    divisor = builder.trunc(stride, narrow)
+    with builder.if_else(fits, likely=True) as (fits_path, wide_path):
+        with fits_path:
+            fit_quotient = builder.udiv(builder.trunc(span, narrow), divisor)
+            fit_result = builder.zext(fit_quotient, wide)
+            fit_block = builder.block
+        with wide_path:
+            dividend = builder.trunc(builder.lshr(span, one), narrow)
+            quotient = builder.udiv(dividend, divisor)
+            remainder = builder.sub(dividend, builder.mul(quotient, divisor))
+            # Reconstruct the omitted low bit and correct the doubled
+            # quotient when the restored remainder is at least one stride.
+            restored = builder.or_(
+                builder.shl(builder.zext(remainder, wide), one),
+                builder.and_(span, one),
+            )
+            extra = builder.icmp_unsigned(">=", restored, stride)
+            wide_result = builder.or_(
+                builder.shl(builder.zext(quotient, wide), one),
+                builder.zext(extra, wide),
+            )
+            wide_block = builder.block
+    count = builder.phi(wide, name="range.quotient")
+    count.add_incoming(fit_result, fit_block)
+    count.add_incoming(wide_result, wide_block)
+    return builder.add(count, present)
 
 
 @private
@@ -67,8 +122,12 @@ def lower_range_call(
     positive = builder.icmp_signed(">", distance, zero)
     # Clamp before unsigned division; a wrong-direction interval is empty.
     distance = builder.select(positive, distance, zero)
-    length = builder.udiv(
-        builder.add(distance, builder.sub(stride, one)), stride
+    length = (
+        wide_range_length(builder, distance, stride, positive)
+        if plan.arithmetic_width == WIDE_RANGE_BITS
+        else builder.udiv(
+            builder.add(distance, builder.sub(stride, one)), stride
+        )
     )
     if plan.element_limits is not None:
         lower, upper = plan.element_limits

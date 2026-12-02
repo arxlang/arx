@@ -486,11 +486,9 @@ class DataFrameVisitorMixin(ClassVisitorMixin):
                     physical = require_semantic_metadata(
                         None
                         if literal_info is None
-                        else literal_info.extras.get(
-                            "dataframe_temporal_value"
-                        ),
+                        else literal_info.temporal_value,
                         node=value_node,
-                        metadata="dataframe_temporal_value",
+                        metadata="temporal_value",
                         context="temporal DataFrame literal",
                     )
                     value = ir.Constant(ir.IntType(64), physical)

@@ -825,6 +825,7 @@ class FileImportResolver:
                 resolved_specifier,
                 str(module_file),
                 lazy_declarations=True,
+                temporal_storage_casts=resolved_specifier == "stdlib.temporal",
             )
         else:
             parsed_module = self.prepare_module(

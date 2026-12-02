@@ -24,10 +24,12 @@ from irx.analysis.types import (
     is_none_type,
     is_numeric_type,
     is_string_type,
+    is_temporal_type,
     is_unsigned_type,
     same_type,
     union_storage_type,
 )
+from irx.analysis.typing import COMPARISON_OPERATORS
 from irx.builtins.collections.list import (
     list_element_type,
     list_supports_owned_element,
@@ -145,6 +147,14 @@ def normalize_operator(
     )
     if op_code == "=":
         computation_type = None
+    elif (
+        computation_type is None
+        and op_code in COMPARISON_OPERATORS
+        and is_temporal_type(lhs_type)
+        and same_type(lhs_type, rhs_type)
+    ):
+        computation_type = lhs_storage = lhs_type
+        rhs_storage = rhs_type
     elif is_boolean_type(lhs_type) and is_boolean_type(rhs_type):
         computation_type = lhs_type
         if op_code in {"<", "<=", ">", ">="}:

@@ -20,6 +20,7 @@ from irx.analysis.resolved_nodes import (
 )
 from irx.builder import Builder
 from irx.diagnostics import DiagnosticCodes, LoweringError
+from irx.system import PrintExpr
 
 from .conftest import assert_build_output, assert_ir_parses
 from .test_dynamic_list import (
@@ -194,6 +195,42 @@ def test_range_infers_concrete_integer_element(argument: astx.Literal) -> None:
     assert type(cast(SemanticInfo, access.semantic).resolved_type) is type(
         argument.type_
     )
+
+
+@pytest.mark.skipif(not HAS_CLANG, reason="requires a native compiler")
+@pytest.mark.parametrize(
+    ("stop", "stride", "last"),
+    [
+        (astx.LiteralInt64(3), 1 << 62, 0),
+        (astx.LiteralUInt64((1 << 64) - 4), (1 << 63) - 1, (1 << 63) - 2),
+    ],
+)
+def test_wide_range_length_and_index(
+    stop: astx.Literal, stride: int, last: int
+) -> None:
+    """
+    title: Build and run ranges with spans on both sides of the u64 limit.
+    parameters:
+      stop: Exclusive upper endpoint.
+      stride: Positive step that yields three items.
+      last: Expected third item.
+    """
+    call = astx.FunctionCall(
+        "range",
+        [astx.LiteralInt64(-(1 << 63)), stop, astx.LiteralInt64(stride)],
+    )
+    astx.set_template_args(call, (astx.Int64(),))
+    module = _main_module(
+        astx.InlineVariableDeclaration(
+            name="values", type_=astx.RangeType(astx.Int64()), value=call
+        ),
+        PrintExpr(astx.CollectionLength(astx.Identifier("values"))),
+        PrintExpr(
+            astx.SubscriptExpr(astx.Identifier("values"), astx.LiteralInt32(2))
+        ),
+        astx.FunctionReturn(astx.LiteralInt32(0)),
+    )
+    assert_build_output(Builder(), module, f"3\n{last}")
 
 
 def test_range_requires_concrete_integer_output() -> None:

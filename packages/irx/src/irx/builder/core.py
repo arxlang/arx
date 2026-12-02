@@ -1291,34 +1291,9 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
         self._llvm.ARROW_CHUNKED_ARRAY_HANDLE_TYPE = (
             self._llvm.CHUNKED_ARRAY_HANDLE_TYPE
         )
-        self._llvm.TIME_TYPE = ir.LiteralStructType(
-            [
-                self._llvm.INT32_TYPE,
-                self._llvm.INT32_TYPE,
-                self._llvm.INT32_TYPE,
-            ]
-        )
-        self._llvm.TIMESTAMP_TYPE = ir.LiteralStructType(
-            [
-                self._llvm.INT32_TYPE,
-                self._llvm.INT32_TYPE,
-                self._llvm.INT32_TYPE,
-                self._llvm.INT32_TYPE,
-                self._llvm.INT32_TYPE,
-                self._llvm.INT32_TYPE,
-                self._llvm.INT32_TYPE,
-            ]
-        )
-        self._llvm.DATETIME_TYPE = ir.LiteralStructType(
-            [
-                self._llvm.INT32_TYPE,
-                self._llvm.INT32_TYPE,
-                self._llvm.INT32_TYPE,
-                self._llvm.INT32_TYPE,
-                self._llvm.INT32_TYPE,
-                self._llvm.INT32_TYPE,
-            ]
-        )
+        self._llvm.TIME_TYPE = self._llvm.INT64_TYPE
+        self._llvm.TIMESTAMP_TYPE = self._llvm.INT64_TYPE
+        self._llvm.DATETIME_TYPE = self._llvm.INT64_TYPE
 
     def _add_builtins(self) -> None:
         """

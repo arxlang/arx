@@ -2181,6 +2181,8 @@ class SemanticInfo:
       numeric_constant: Numeric constant.
       numeric_conversion: Numeric conversion.
       numeric_mode: Numeric mode.
+      temporal_value: Physical value of an analyzed temporal literal.
+      temporal_storage_cast: Authorized representation-only temporal cast.
       resolved_type: Type of resolved.
       resolved_symbol: Resolved symbol.
       resolved_function: Resolved function.
@@ -2255,6 +2257,8 @@ class SemanticInfo:
     numeric_constant: int | float | None = None
     numeric_conversion: NumericConversion | None = None
     numeric_mode: astx.NumericMode = astx.NumericMode.CHECKED
+    temporal_value: int | None = None
+    temporal_storage_cast: bool = False
     resolved_type: astx.DataType | None = None
     resolved_symbol: SemanticSymbol | None = None
     resolved_function: SemanticFunction | None = None

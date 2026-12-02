@@ -195,7 +195,8 @@ static int32_t wait_ready(socket_fd fd, bool write, int64_t deadline) {
     int result = poll(&event, 1, remaining);
 #endif
     if (result > 0) return SOCKET_OK;
-    if (result == 0) return SOCKET_TIMEOUT;
+    /* The wait and monotonic clock can use different timer resolutions. */
+    if (result == 0) continue;
     if (!interrupted(last_error())) return SOCKET_OS_ERROR;
   }
 }

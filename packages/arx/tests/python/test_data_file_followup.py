@@ -154,11 +154,15 @@ def test_compiled_temporal_literals(tmp_path: Path) -> None:
     source = """
 import ParquetStream from stdlib.parquet
 import RecordBatch from stdlib.arrow
-type Frame = dataframe[day:date | none, clock:time | none, ts:timestamp | none]
+type Frame = (
+  dataframe[day:date | none, clock:time | none,
+    dt:datetime | none, ts:timestamp | none]
+)
 fn main() -> i32:
   frame: Frame = dataframe({
     day: [date("1969-12-31"), none],
     clock: [time("01:02:03"), none],
+    dt: [datetime("1969-12-31T23:59:58"), none],
     ts: [timestamp("1969-12-31T23:59:59"), none],
   })
   batch: RecordBatch = cast(frame, RecordBatch)
@@ -178,9 +182,17 @@ fn main() -> i32:
         check=False,
     )
     assert result.returncode == 0, result.stderr
-    assert pq.read_table(tmp_path / "temporal.parquet").to_pydict() == {
+    table = pq.read_table(tmp_path / "temporal.parquet")
+    assert table.schema.types == [
+        pa.date32(),
+        pa.time64("us"),
+        pa.timestamp("us"),
+        pa.timestamp("us"),
+    ]
+    assert table.to_pydict() == {
         "day": [date(1969, 12, 31), None],
         "clock": [time(1, 2, 3), None],
+        "dt": [datetime(1969, 12, 31, 23, 59, 58), None],
         "ts": [datetime(1969, 12, 31, 23, 59, 59), None],
     }
 

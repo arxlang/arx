@@ -11,7 +11,6 @@ summary: Handle literal expressions, list operations, and generic subscript
 from __future__ import annotations
 
 from contextlib import ExitStack, contextmanager
-from datetime import date, datetime, time
 from typing import Iterator, cast
 
 import astx
@@ -61,6 +60,7 @@ from irx.analysis.resolved_nodes import (
     TextOperationKind,
 )
 from irx.analysis.sequences import resolve_sequence_access
+from irx.analysis.temporal import literal_temporal_value
 from irx.analysis.text import (
     resolve_text_subscript,
     set_text_operation,
@@ -74,14 +74,10 @@ from irx.analysis.types import (
     is_integer_type,
     is_numeric_type,
     is_string_type,
+    is_temporal_type,
     same_type,
 )
-from irx.analysis.validation import (
-    validate_assignment,
-    validate_literal_datetime,
-    validate_literal_time,
-    validate_literal_timestamp,
-)
+from irx.analysis.validation import validate_assignment
 from irx.builtins.collections.list import (
     list_element_type,
     list_has_concrete_element_type,
@@ -297,39 +293,13 @@ class ExpressionLiteralVisitorMixin(SemanticVisitorMixinBase):
           node: Syntax node to process.
         """
         try:
-            literal_value = cast(str, getattr(node, "value"))
-            parsed_value: object
-            if isinstance(node, astx.LiteralDate):
-                if (
-                    len(literal_value) != len("YYYY-MM-DD")
-                    or literal_value[4::3] != "--"
-                ):
-                    raise ValueError("date literals require YYYY-MM-DD")
-                parsed_value = date.fromisoformat(literal_value)
-            elif isinstance(node, astx.LiteralTime):
-                parsed_value = validate_literal_time(literal_value)
-            elif isinstance(node, astx.LiteralTimestamp):
-                parsed_value = validate_literal_timestamp(literal_value)
-            else:
-                parsed_value = validate_literal_datetime(literal_value)
-            self._semantic(node).extras["parsed_value"] = parsed_value
-            # Resolve Arrow's epoch representation here, not in lowering.
-            if isinstance(parsed_value, datetime):
-                delta = parsed_value - datetime(1970, 1, 1)
-                physical = (delta.days * 86400 + delta.seconds) * 1000000
-                physical += delta.microseconds
-            elif isinstance(parsed_value, time):
-                physical = (
-                    parsed_value.hour * 3600
-                    + parsed_value.minute * 60
-                    + parsed_value.second
-                ) * 1000000 + parsed_value.microsecond
-            else:
-                assert isinstance(parsed_value, date)
-                physical = (parsed_value - date(1970, 1, 1)).days
-            self._semantic(node).extras["dataframe_temporal_value"] = physical
+            self._semantic(node).temporal_value = literal_temporal_value(node)
         except ValueError as exc:
-            self.context.diagnostics.add(str(exc), node=node)
+            self.context.diagnostics.add(
+                str(exc),
+                node=node,
+                code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+            )
         self._set_type(node, getattr(node, "type_", None))
 
     def reject_class_element(self, node: astx.AST) -> None:
@@ -1394,28 +1364,36 @@ class ExpressionLiteralVisitorMixin(SemanticVisitorMixinBase):
                     "SubscriptExpr: key lookup on empty dict",
                     node=node,
                 )
-            elif not isinstance(
-                node.index,
-                (
-                    astx.LiteralInt8,
-                    astx.LiteralInt16,
-                    astx.LiteralInt32,
-                    astx.LiteralInteger,
-                    astx.LiteralInt64,
-                    astx.LiteralUInt8,
-                    astx.LiteralUInt16,
-                    astx.LiteralUInt32,
-                    astx.LiteralUInt64,
-                    astx.LiteralFloat32,
-                    astx.LiteralFloat,
-                    astx.LiteralFloat64,
-                    astx.Identifier,
-                ),
+            elif (
+                not isinstance(
+                    node.index,
+                    (
+                        astx.LiteralInt8,
+                        astx.LiteralInt16,
+                        astx.LiteralInt32,
+                        astx.LiteralInteger,
+                        astx.LiteralInt64,
+                        astx.LiteralUInt8,
+                        astx.LiteralUInt16,
+                        astx.LiteralUInt32,
+                        astx.LiteralUInt64,
+                        astx.LiteralFloat32,
+                        astx.LiteralFloat,
+                        astx.LiteralFloat64,
+                        astx.Identifier,
+                    ),
+                )
+                or is_temporal_type(self._expr_type(node.index))
+                or any(
+                    is_temporal_type(self._expr_type(key))
+                    for key in node.value.elements
+                )
             ):
                 self.context.diagnostics.add(
                     "SubscriptExpr: only integer and floating-point "
                     "dict keys are supported",
                     node=node,
+                    code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
                 )
         self._set_type(
             node,

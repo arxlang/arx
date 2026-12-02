@@ -4,6 +4,8 @@ title: Libm runtime feature declarations.
 
 from __future__ import annotations
 
+import sys
+
 from typing import TYPE_CHECKING
 
 from llvmlite import ir
@@ -30,7 +32,8 @@ def build_libm_runtime_feature() -> RuntimeFeature:
         symbols={
             "sqrt": ExternalSymbolSpec("sqrt", _declare_sqrt),
         },
-        linker_flags=("-lm",),
+        # The Windows C runtime already provides the math symbols.
+        linker_flags=() if sys.platform == "win32" else ("-lm",),
     )
 
 

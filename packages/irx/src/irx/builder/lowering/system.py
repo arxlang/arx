@@ -71,6 +71,9 @@ class SystemVisitorMixin(ClassVisitorMixin):
             metadata="semantic",
             context="cast",
         )
+        if semantic.temporal_storage_cast:
+            self.result_stack.append(value)
+            return
         plan = semantic.extras.get(ARROW_CONVERSION)
         if isinstance(plan, ArrowTableCast):
             self.lower_table_cast(node, value, plan)
