@@ -472,10 +472,10 @@ non-nullable top-level columns also check actual batch null counts. They do not
 rescale decimals, change time units, or decode dictionaries implicitly. Input
 schema and field metadata are preserved.
 
-Unparameterized `time` uses time64 microseconds. Both `timestamp` and
-`datetime` columns use timezone-naive timestamp microseconds. Preserve an
-explicit Arrow timezone or use a different unit with a parameterized timestamp
-schema or checked Arrow import. See [Temporal scalars](built-in-types.md#temporal-scalars)
+Unparameterized `time` uses time64 microseconds. Both `timestamp` and `datetime`
+columns use timezone-naive timestamp microseconds. Preserve an explicit Arrow
+timezone or use a different unit with a parameterized timestamp schema or
+checked Arrow import. See [Temporal scalars](built-in-types.md#temporal-scalars)
 for runtime parsing and the scalar timestamp contract.
 
 Rich DataFrame literals use the declared schema rather than inference. Decimal
