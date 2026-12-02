@@ -14,11 +14,10 @@ Hands-on stories about writing Arx programs and building the tools around them.
 
 <time class="text-body-secondary" datetime="2026-12-02">December 2, 2026</time>
 
-## [From four sensor readings to a native program with Arx](from-four-sensor-readings-to-a-native-program.md)
+## [Five years of Beijing air quality with Arx](beijing-air-quality-with-arx.md)
 
-Measure the rhythm in a short signal, compile the program, and hand off the
-result in Parquet. Along the way, see what Arx 1.33.0 can do and where the
-language is headed.
+Download a real air-quality CSV, find out what the recorded hours tell you, and
+share the data as Parquet. See how Arx, Python, and C++ run the same workflow.
 
 </div>
 </div>

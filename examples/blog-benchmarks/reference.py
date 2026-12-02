@@ -1,80 +1,83 @@
-"""CPython references and inputs for the ArxLang blog benchmarks."""
+"""Run complete Beijing CSV workloads with PyArrow."""
 
 import sys
 
-from pathlib import Path
+import pyarrow as pa
+
+from pyarrow import csv
 
 
-def matrix() -> int:
-    """Return the checksum of the dense matrix product."""
-    size = 192
-    seed = int(Path("seed.txt").read_text(encoding="ascii"))
-    left = [float((i + seed) % 31) - 15.0 for i in range(size * size)]
-    right = [float((i * 3 + seed) % 29) - 14.0 for i in range(size * size)]
-
-    checksum = 0.0
-    for row in range(size):
-        left_start = row * size
-        for column in range(size):
-            right_start = column * size
-            value = 0.0
-            for inner in range(size):
-                value += left[left_start + inner] * right[right_start + inner]
-            checksum += value
-    return int(checksum)
-
-
-def fixture() -> None:
-    """Write deterministic matrix and Parquet inputs."""
-    import pyarrow as pa
-    import pyarrow.parquet as pq
-
-    Path("seed.txt").write_text("7\n", encoding="ascii")
-    rows = 1_048_576
-    values = [
-        None if i % 101 == 0 else ((i * 17) % 251 - 125) / 8
-        for i in range(rows)
+def load_readings() -> pa.Table:
+    """Parse the CSV once and retain the five columns used in the post."""
+    names = [
+        "id",
+        "year",
+        "month",
+        "day",
+        "hour",
+        "pm25",
+        "dew_point",
+        "temperature",
+        "pressure",
+        "wind_direction",
+        "wind_speed",
+        "snow_hours",
+        "rain_hours",
     ]
-    table = pa.table({"value": values, "sensor_id": range(rows)})
-    pq.write_table(
-        table,
-        "samples.parquet",
-        compression="zstd",
-        row_group_size=65_536,
-        use_dictionary=False,
-    )
+    with csv.open_csv(
+        "beijing-pm25.csv",
+        read_options=csv.ReadOptions(
+            use_threads=False,
+            block_size=4 * 1024 * 1024,
+            skip_rows=1,
+            column_names=names,
+        ),
+        parse_options=csv.ParseOptions(newlines_in_values=True),
+        convert_options=csv.ConvertOptions(
+            null_values=["NA"], strings_can_be_null=True
+        ),
+    ) as reader:
+        return reader.read_all().select(
+            ["year", "month", "day", "hour", "pm25"]
+        )
 
 
-def arrow_workload(workload: str) -> int:
-    """Run the Arrow Series or projected Parquet workload."""
-    import pyarrow as pa
-    import pyarrow.compute as pc
-    import pyarrow.parquet as pq
+def main(workload: str) -> None:
+    """Load the CSV and run the selected task."""
+    table = load_readings()
+    if workload == "inventory":
+        print(table.num_rows)
+    elif workload == "summary":
+        import pyarrow.compute as pc
 
-    def read_values() -> pa.ChunkedArray:
-        with pq.ParquetFile("samples.parquet", pre_buffer=False) as reader:
-            return reader.read(columns=["value"], use_threads=False)["value"]
+        pm25 = table["pm25"]
+        count = pc.count(pm25).as_py()
+        print(count)
+        print(table.num_rows - count)
+        print(f"{pc.mean(pm25).as_py():.6f}")
+        print(pc.max(pm25).as_py())
+    elif workload == "annual-peaks":
+        import pyarrow.compute as pc
 
-    checksum = 0.0
-    if workload == "dataframe":
-        values = read_values()
-        for offset in range(32):
-            scaled = pc.multiply_checked(values, 2.0)
-            calibrated = pc.add_checked(scaled, float(offset))
-            checksum += pc.sum(calibrated).as_py()
+        pm25 = table["pm25"]
+        start = 0
+        for hours in (8760, 8760, 8784, 8760, 8760):
+            print(pc.max(pm25.slice(start, hours)).as_py())
+            start += hours
+        assert start == table.num_rows
+    elif workload == "archive":
+        import pyarrow.parquet as pq
+
+        pq.write_table(
+            table,
+            "beijing-pm25.parquet",
+            compression="zstd",
+            row_group_size=1_048_576,
+        )
+        print(table.num_rows)
     else:
-        for _ in range(8):
-            checksum += pc.sum(read_values()).as_py()
-    return int(checksum * 8)
+        raise SystemExit(f"unknown workload: {workload}")
 
 
 if __name__ == "__main__":
-    mode = sys.argv[1]
-    if mode == "fixture":
-        fixture()
-    elif mode == "matrix":
-        print(matrix())
-    elif mode in {"dataframe", "parquet"}:
-        print(arrow_workload(mode))
-    else:
-        raise SystemExit(f"unknown workload: {mode}")
+    main(sys.argv[1])

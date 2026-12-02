@@ -93,8 +93,8 @@ navigation:
       items:
         - title: All posts
           path: blog/index.md
-        - title: From four sensor readings to a native program
-          path: blog/from-four-sensor-readings-to-a-native-program.md
+        - title: Five years of Beijing air quality
+          path: blog/beijing-air-quality-with-arx.md
     - id: arx
       title: Arx
       paths:

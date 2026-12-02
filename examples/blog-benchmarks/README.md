@@ -1,70 +1,67 @@
-# ArxLang blog benchmark sources
+# Beijing CSV benchmarks
 
-These examples reproduce the matrix, DataFrame, and Parquet workloads in the
-[ArxLang blog](../../docs/blog/from-four-sensor-readings-to-a-native-program.md).
-The published measurements used Linux x86-64, Arx 1.33.0, CPython 3.14.10, Clang
-19.1.7, Arrow/PyArrow 26.0.1, and Hyperfine 1.19.0.
+The [ArxLang blog](../../docs/blog/beijing-air-quality-with-arx.md) uses the
+[Beijing PM2.5 dataset, Song Chen (2015)](https://doi.org/10.24432/C5JS49),
+available under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
-The matrix program multiplies two 192 × 192 matrices using row-wise dot products
-with the second matrix stored transposed. The DataFrame program reads the
-projected input once, then scales, offsets, and sums its nullable column 32
-times. The Parquet program projects and sums the same column eight times,
-opening the file on each pass. The Arrow workloads skip nulls and the values are
-exact multiples of one eighth.
+All four workloads start by parsing that same CSV and selecting the year, month,
+day, hour, and PM2.5 fields. The programs rename `pm2.5` to `pm25` and preserve
+`NA` as null. The CSV has one chronological row per hour, so the peak analysis
+slices the Series at five known calendar year boundaries.
+
+| Workload       | After loading                                              | Expected output in order         |
+| -------------- | ---------------------------------------------------------- | -------------------------------- |
+| `inventory`    | Count rows                                                 | 43824                            |
+| `summary`      | Count observations and nulls, calculate mean, find maximum | 41757, 2067, 98.613215, 994      |
+| `annual-peaks` | Slice into calendar years and find five maxima             | 980, 595, 994, 886, 671          |
+| `archive`      | Write the selected columns to Zstandard-compressed Parquet | 43824 and `beijing-pm25.parquet` |
 
 ## Build and verify on Linux
 
-With Clang and Hyperfine installed, run from the repository root in a Python
-environment dedicated to the benchmarks.
+Run these commands from the repository root with Python, Clang, a C++ compiler,
+and Hyperfine available. The reported measurements used Arx 1.33.0, CPython
+3.14.10, Clang 19.1.7, Arrow/PyArrow 26.0.1, and Hyperfine 1.19.0.
 
 ```sh
 python -m pip install 'arxlang==1.33.0' 'pyarrow==26.0.1'
 src="$PWD/examples/blog-benchmarks"
 work="$(mktemp -d)"
+cp "$src"/*.x "$work/"
 cd "$work"
-python "$src/reference.py" fixture
+curl -fL -o beijing-pm25.csv \
+  'https://archive.ics.uci.edu/ml/machine-learning-databases/00381/PRSA_data_2010.1.1-2014.12.31.csv'
 
-arx "$src/matrix.x" --output-file matrix-arx
-arx "$src/dataframe.x" --output-file dataframe-arx
-arx "$src/parquet.x" --output-file parquet-arx
+for task in inventory summary annual-peaks archive; do
+  arx "$task.x" --output-file "$task-arx"
+done
 
-clang++ -std=c++20 -O2 -ffp-contract=off "$src/matrix.cpp" -o matrix-cpp
 arrow_dir="$(python -c 'import pyarrow as pa; print(pa.get_library_dirs()[0])')"
-clang++ -std=c++20 -O2 -ffp-contract=off -I "$arrow_dir/include" \
+clang++ -std=c++20 -O2 -I "$arrow_dir/include" \
   "$src/arrow.cpp" -L "$arrow_dir" -Wl,-rpath,"$arrow_dir" \
   -l:libparquet.so.2600 -l:libarrow_compute.so.2600 -l:libarrow.so.2600 \
   -o arrow-cpp
 
-./matrix-arx
-./matrix-cpp
-python "$src/reference.py" matrix
-
-./dataframe-arx
-./arrow-cpp dataframe
-python "$src/reference.py" dataframe
-
-./parquet-arx
-./arrow-cpp parquet
-python "$src/reference.py" parquet
+for task in inventory summary annual-peaks archive; do
+  "./$task-arx" > "$task.expected"
+  ./arrow-cpp "$task" | diff -u "$task.expected" -
+  python "$src/reference.py" "$task" | diff -u "$task.expected" -
+done
 ```
 
-Each group of three commands should print the same checksum. The matrix checksum
-is `-1301`, the DataFrame checksum is `4119545536`, and the Parquet checksum is
-`-1032`. The two Arrow workloads multiply their final sums by eight before
-printing the integer checksums.
+Each archive command overwrites `beijing-pm25.parquet` in the scratch directory.
+The five columns should be nullable 64-bit integers. A Parquet reader should
+report 43,824 rows and 2,067 nulls in `pm25`.
 
-## Time each workload
+## Time complete commands
 
 ```sh
-hyperfine --shell=none --warmup 5 --runs 30 --export-json matrix.json \
-  './matrix-arx' './matrix-cpp' "python '$src/reference.py' matrix"
-hyperfine --shell=none --warmup 5 --runs 30 --export-json dataframe.json \
-  './dataframe-arx' './arrow-cpp dataframe' "python '$src/reference.py' dataframe"
-hyperfine --shell=none --warmup 5 --runs 30 --export-json parquet.json \
-  './parquet-arx' './arrow-cpp parquet' "python '$src/reference.py' parquet"
+for task in inventory summary annual-peaks archive; do
+  hyperfine --shell=none --warmup 5 --runs 30 --export-json "$task.json" \
+    "./$task-arx" "./arrow-cpp $task" "python '$src/reference.py' $task"
+done
 ```
 
-Use the `median` field in each JSON file for elapsed wall time. The commands
-include process startup, Python imports, and warm-cache file I/O. Compilation
-and fixture generation happen before timing. The Arrow implementations use the
-same Arrow version with read threading and pre-buffering disabled.
+Use the `median` field from each JSON file. Timing includes startup, imports,
+warm-cache CSV I/O and parsing, and the selected task. Each CSV parser uses one
+thread and a 4 MiB block. Downloading the CSV and building the programs happen
+before timing.
