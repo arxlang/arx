@@ -25,7 +25,7 @@ uses LLVM to build native programs and Apache Arrow for columnar data.
 
 Install Arx 1.33.0 and download the original CSV. The examples need a native
 toolchain with Clang and a C++ compiler for Arrow.
-[Installation and toolchain guide](../arx/getting-started.md)
+[Installation and toolchain guide](../../arx/getting-started.md)
 
 ```sh
 python -m pip install arxlang==1.33.0
@@ -38,7 +38,7 @@ can refer to the original `pm2.5` column as `pm25` in Arx, and it keeps the four
 calendar fields with that measurement. The source uses `NA` for missing values.
 A 4 MiB read block lets type inference see decimal weather values that first
 appear late in the file. The reader validates the CSV before selecting the
-requested columns. [CSV parsing guide](../arx/csv.md)
+requested columns. [CSV parsing guide](../../arx/csv.md)
 
 ````arx
 ```
@@ -104,9 +104,8 @@ had the highest recorded readings, the benchmark’s annual-peaks program slices
 the chronological Series into five calendar years and takes a maximum for each
 slice. It accounts for the extra day in 2012. The resulting peaks for 2010
 through 2014 are **980, 595, 994, 886, and 671 µg/m³**.
-[Arx DataFrames and nullable Series](../arx/collections.md#dataframes-and-series)
-·
-[Annual peaks example](https://github.com/arxlang/arx/blob/main/examples/blog-benchmarks/annual-peaks.x)
+[Arx DataFrames and nullable Series](../../arx/collections.md#dataframes-and-series)
+· [Annual peaks example](annual-peaks.x)
 
 ## Share the selected columns as Parquet
 
@@ -135,7 +134,7 @@ fn main() -> i32:
 The output contains the same **43,824** rows and preserves all **2,067** missing
 PM2.5 measurements. A colleague can open it with PyArrow or another Parquet
 reader. For a larger archive, Arx also offers explicit batch readers for CSV and
-Parquet. [Parquet guide](../arx/parquet.md)
+Parquet. [Parquet guide](../../arx/parquet.md)
 
 ## Time the whole command
 
@@ -156,7 +155,7 @@ with an AMD EPYC 9V45. All three implementations use Arrow 26.0.1 and
 single-threaded CSV parsing. The outputs agreed, including the Parquet rows,
 column types, and nulls. The inventory is a baseline for a complete command.
 Each row reports the total elapsed time for its own command.
-[Benchmark sources and reproduction commands](https://github.com/arxlang/arx/tree/main/examples/blog-benchmarks)
+[Benchmark sources and reproduction commands](benchmarks.md)
 
 ## Where to take the dataset next
 
@@ -180,7 +179,7 @@ would make other analyses on the same data easier to express. The compiler
 roadmap also proposes a verified boundary between semantic analysis and code
 generation, giving future optimizations a clearer place to work.
 [Language and data API milestones](https://github.com/arxlang/arx/issues/142) ·
-[Arrow integration plan](../irx/architecture.md#arrow-first-decision-m0) ·
+[Arrow integration plan](../../irx/architecture.md#arrow-first-decision-m0) ·
 [Compiler architecture plan](https://github.com/arxlang/arx/issues/215)
 
 If you try the dataset, pull out a month or compare annual peaks with annual

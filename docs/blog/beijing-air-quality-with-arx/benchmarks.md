@@ -1,6 +1,6 @@
 # Beijing CSV benchmarks
 
-The [ArxLang blog](../../docs/blog/beijing-air-quality-with-arx.md) uses the
+The [Five years of Beijing air quality with Arx](index.md) uses the
 [Beijing PM2.5 dataset, Song Chen (2015)](https://doi.org/10.24432/C5JS49),
 available under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
@@ -9,12 +9,15 @@ day, hour, and PM2.5 fields. The programs rename `pm2.5` to `pm25` and preserve
 `NA` as null. The CSV has one chronological row per hour, so the peak analysis
 slices the Series at five known calendar year boundaries.
 
-| Workload       | After loading                                              | Expected output in order         |
-| -------------- | ---------------------------------------------------------- | -------------------------------- |
-| `inventory`    | Count rows                                                 | 43824                            |
-| `summary`      | Count observations and nulls, calculate mean, find maximum | 41757, 2067, 98.613215, 994      |
-| `annual-peaks` | Slice into calendar years and find five maxima             | 980, 595, 994, 886, 671          |
-| `archive`      | Write the selected columns to Zstandard-compressed Parquet | 43824 and `beijing-pm25.parquet` |
+| Workload                         | After loading                                              | Expected output in order         |
+| -------------------------------- | ---------------------------------------------------------- | -------------------------------- |
+| [`inventory`](inventory.x)       | Count rows                                                 | 43824                            |
+| [`summary`](summary.x)           | Count observations and nulls, calculate mean, find maximum | 41757, 2067, 98.613215, 994      |
+| [`annual-peaks`](annual-peaks.x) | Slice into calendar years and find five maxima             | 980, 595, 994, 886, 671          |
+| [`archive`](archive.x)           | Write the selected columns to Zstandard-compressed Parquet | 43824 and `beijing-pm25.parquet` |
+
+The Arx programs share [readings.x](readings.x). The reference implementations
+are [reference.py](reference.py) for PyArrow and [arrow.cpp](arrow.cpp) for C++.
 
 ## Build and verify on Linux
 
@@ -24,7 +27,7 @@ and Hyperfine available. The reported measurements used Arx 1.33.0, CPython
 
 ```sh
 python -m pip install 'arxlang==1.33.0' 'pyarrow==26.0.1'
-src="$PWD/examples/blog-benchmarks"
+src="$PWD/docs/blog/beijing-air-quality-with-arx"
 work="$(mktemp -d)"
 cp "$src"/*.x "$work/"
 cd "$work"
