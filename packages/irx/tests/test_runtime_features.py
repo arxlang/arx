@@ -472,15 +472,29 @@ def test_compile_native_artifact_failure_surfaces_compile_phase_diagnostic(
     assert "stderr: fatal error: buffer_runtime.h not found" in formatted
 
 
+@pytest.mark.parametrize(
+    ("platform", "triple", "stack_flag"),
+    [
+        ("linux", "x86_64-unknown-linux-gnu", None),
+        ("win32", "x86_64-pc-windows-msvc", "-Wl,/STACK:8388608"),
+        ("win32", "x86_64-w64-windows-gnu", "-Wl,--stack,8388608"),
+    ],
+)
 def test_link_failure_surfaces_link_phase_diagnostic(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
+    platform: str,
+    triple: str,
+    stack_flag: str | None,
 ) -> None:
     """
     title: Link failures should preserve command and output context.
     parameters:
       monkeypatch: Fixture for temporarily replacing dependencies and settings.
       tmp_path: Temporary directory for this test.
+      platform: Simulated Python host platform.
+      triple: Default native LLVM target triple.
+      stack_flag: Platform-specific executable stack flag, if required.
     """
     primary_object = tmp_path / "main.o"
 
@@ -510,6 +524,8 @@ def test_link_failure_surfaces_link_phase_diagnostic(
     monkeypatch.setattr(
         "irx.builder.runtime.linking.subprocess.run", _fail_link
     )
+    monkeypatch.setattr(sys, "platform", platform)
+    monkeypatch.setattr(llvm, "get_default_triple", lambda: triple)
 
     with pytest.raises(LinkingError) as exc_info:
         link_executable(primary_object, tmp_path / "demo", ())
@@ -520,6 +536,10 @@ def test_link_failure_surfaces_link_phase_diagnostic(
     assert "link failed while producing 'demo'" in formatted
     assert "command:" in formatted
     assert "stderr: undefined reference to `sqrt'" in formatted
+    if stack_flag is None:
+        assert "-Wl," not in formatted
+    else:
+        assert stack_flag in formatted
 
 
 def test_optional_feature_dependencies_and_availability() -> None:

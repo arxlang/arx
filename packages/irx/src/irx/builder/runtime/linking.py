@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Sequence
 
+from llvmlite import binding as llvm
+
 from irx.builder.runtime.features import NativeArtifact
 from irx.diagnostics import (
     Diagnostic,
@@ -25,6 +27,7 @@ from irx.typecheck import typechecked
 
 MAX_COMMAND_OUTPUT_LINES = 8
 MAX_COMMAND_OUTPUT_CHARS = 400
+WINDOWS_STACK_RESERVE = 8 * 1024 * 1024
 
 
 @typechecked
@@ -138,6 +141,14 @@ def link_executable(
         else clang_binary
     )
     command = [linker_binary, str(primary_object)]
+    if sys.platform == "win32":
+        # Match the stack reserve needed by recursive stdlib parsers.
+        stack_option = (
+            f"/STACK:{WINDOWS_STACK_RESERVE}"
+            if "msvc" in llvm.get_default_triple()
+            else f"--stack,{WINDOWS_STACK_RESERVE}"
+        )
+        command.append(f"-Wl,{stack_option}")
     command.extend(str(obj) for obj in link_inputs.objects)
     command.extend(link_inputs.linker_flags)
     command.extend(linker_flags)
