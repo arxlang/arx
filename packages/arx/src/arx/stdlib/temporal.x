@@ -1,6 +1,6 @@
 ```
 title: Temporal
-summary: Parse and format calendar dates, times, and UTC timestamps.
+summary: Work with calendar values, system clocks, and blocking waits.
 ```
 
 MICROS_PER_SECOND: const :: i64 = 1000000
@@ -10,6 +10,12 @@ MICROS_PER_DAY: const :: i64 = 86400000000
 EPOCH_DAY: const :: i64 = 719162
 MIN_UNIX_US: const :: i64 = -62135596800000000
 MAX_UNIX_US: const :: i64 = 253402300799999999
+CLOCK_OVERFLOW: const :: i64 = -9223372036854775807
+MAX_F64: const :: f64 = 1.7976931348623157e308
+
+extern arx_temporal_now_us() -> private :: i64
+extern arx_temporal_monotonic_ns() -> private :: i64
+extern arx_temporal_sleep_us(duration_us: i64) -> private :: i32
 
 
 fn read_digits(text: str, start: i64, width: i64) -> private :: i64:
@@ -125,12 +131,16 @@ fn format_time_us(value: i64) -> private :: str:
   return text
 
 
-fn format_datetime_us(value: i64) -> private :: str:
+fn unix_day(value: i64) -> private :: i64:
   days: i64 = value / MICROS_PER_DAY
-  time_us: i64 = value % MICROS_PER_DAY
-  if time_us < 0:
-    days -= 1
-    time_us += MICROS_PER_DAY
+  if value % MICROS_PER_DAY < 0:
+    return days - 1
+  return days
+
+
+fn format_datetime_us(value: i64) -> private :: str:
+  days: i64 = unix_day(value)
+  time_us: i64 = value - days * MICROS_PER_DAY
   return format_date_days(days) + "T" + format_time_us(time_us)
 
 
@@ -235,3 +245,65 @@ fn format_timestamp(value: timestamp) -> str:
   title: Format a UTC timestamp with a trailing Z.
   ```
   return format_datetime_us(to_unix_us(value)) + "Z"
+
+
+fn read_clock(value: i64, clock: str) -> private :: i64:
+  # The native ABI reserves the two smallest i64 values for clock failures.
+  if value == CLOCK_OVERFLOW:
+    raise OverflowError(clock + " reading is out of range")
+  if value < CLOCK_OVERFLOW:
+    raise OSError("could not read " + clock)
+  return value
+
+
+fn now() -> timestamp:
+  ```
+  title: Read the current system time as a UTC timestamp.
+  summary: The reading has microsecond precision and may move backward when
+    the wall clock changes. A platform failure raises OSError. An instant
+    outside UTC years 0001 through 9999 raises OverflowError.
+  ```
+  return from_unix_us(read_clock(arx_temporal_now_us(), "wall clock"))
+
+
+fn today_utc() -> date:
+  ```
+  title: Return the current UTC calendar date.
+  summary: Uses the system clock and propagates failures from now().
+  ```
+  return cast(cast(unix_day(to_unix_us(now())), i32), date)
+
+
+fn monotonic_ns() -> i64:
+  ```
+  title: Read the monotonic clock in nanoseconds from an unspecified origin.
+  summary: Subtract two readings to measure elapsed time. Clock resolution
+    depends on the platform. A platform failure raises OSError and an
+    out-of-range reading raises OverflowError.
+  ```
+  return read_clock(arx_temporal_monotonic_ns(), "monotonic clock")
+
+
+fn sleep(seconds: f64) -> none:
+  ```
+  title: Block the calling thread for a duration in seconds.
+  summary: Zero returns immediately. Positive durations round up to a whole
+    microsecond before waiting. Platform scheduling can extend the wait.
+    Nonfinite or negative durations raise ValueError. A duration outside
+    the platform range raises OverflowError. A failed wait raises OSError.
+  parameters:
+    seconds: Finite nonnegative duration in seconds.
+  ```
+  if not (seconds >= 0.0 and seconds <= MAX_F64):
+    raise ValueError("sleep duration must be finite and nonnegative")
+  if seconds == 0.0:
+    return none
+  scaled: f64 = seconds * cast(MICROS_PER_SECOND, f64)
+  duration_us: i64 = cast(scaled, i64)
+  if cast(duration_us, f64) < scaled:
+    duration_us += 1
+  status: i32 = arx_temporal_sleep_us(duration_us)
+  if status == 2:
+    raise OverflowError("sleep duration is outside the platform range")
+  if status != 0:
+    raise OSError("could not complete sleep")

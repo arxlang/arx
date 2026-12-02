@@ -18,7 +18,7 @@ from irx.analysis.module_interfaces import ImportResolutionError, ParsedModule
 from arx import builtins as arx_builtins
 from arx import native_packages, package_index
 from arx import settings as arx_settings
-from arx.bindings.stdlib import arrow, memory, socket
+from arx.bindings.stdlib import arrow, memory, socket, temporal
 from arx.codegen import ArxBuilder
 from arx.exceptions import ArxError
 from arx.io import ArxIO
@@ -818,6 +818,10 @@ class FileImportResolver:
             parsed_module = socket.prepare_socket_module(
                 module_ast, str(module_file)
             )
+        elif resolved_specifier == "stdlib.temporal":
+            parsed_module = temporal.prepare_temporal_module(
+                module_ast, str(module_file)
+            )
         elif _is_stdlib_specifier(resolved_specifier):
             parsed_module = ParsedModule(
                 resolved_specifier,
@@ -825,7 +829,6 @@ class FileImportResolver:
                 resolved_specifier,
                 str(module_file),
                 lazy_declarations=True,
-                temporal_storage_casts=resolved_specifier == "stdlib.temporal",
             )
         else:
             parsed_module = self.prepare_module(
