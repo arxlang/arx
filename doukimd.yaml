@@ -18,6 +18,9 @@ assets:
   - favicon.ico
   - styles.css
   - CNAME
+  - blog/beijing-air-quality-with-arx/*.x
+  - blog/beijing-air-quality-with-arx/*.cpp
+  - blog/beijing-air-quality-with-arx/*.py
 theme:
   framework: bootstrap
   color_mode: auto
@@ -29,6 +32,8 @@ navigation:
   navbar:
     - title: Home
       path: index.md
+    - title: Blog
+      path: blog/index.md
     - title: Arx
       path: arx/index.md
     - title: ASTx
@@ -84,6 +89,15 @@ navigation:
               path: partners.md
             - title: Sponsor
               path: sponsor.md
+    - id: blog
+      title: Blog
+      paths:
+        - blog/
+      items:
+        - title: All posts
+          path: blog/index.md
+        - title: Five years of Beijing air quality
+          path: blog/beijing-air-quality-with-arx/index.md
     - id: arx
       title: Arx
       paths:

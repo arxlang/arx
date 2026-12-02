@@ -157,14 +157,14 @@ return `400` and unmatched paths return `404`.
 
 For another application, import `Request`, `Response`, and `serve` from
 `stdlib.http`. Pass an open `TcpListener` and a function of type
-`Callable[[Request], Response]` to `serve`. The handler reads the method,
-path, and query from the request and constructs a response whose text is sent
-as UTF-8.
+`Callable[[Request], Response]` to `serve`. The handler reads the method, path,
+and query from the request and constructs a response whose text is sent as
+UTF-8.
 
 The server handles one body-free HTTP/1.1 request per connection. It limits
 headers to 8 KiB and applies one deadline across all header reads. Set
-`header_timeout_ms` to change the default of five seconds. Press Ctrl-C to
-stop the example.
+`header_timeout_ms` to change the default of five seconds. Press Ctrl-C to stop
+the example.
 
 ## Next steps
 

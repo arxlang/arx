@@ -27,6 +27,7 @@ contracts below and read the entries relevant to the change.
 - [Testing](.agents/skills/testing-standards/SKILL.md),
   [CI failures](.agents/skills/ci-debug/SKILL.md), and
   [PR review](.agents/skills/pr-review/SKILL.md)
+- [ArxLang blog posts](.agents/skills/arx-blog-post/SKILL.md)
 - [Agent instructions and skills](.agents/skills/agent-authoring/SKILL.md)
 
 ## Core Objectives
