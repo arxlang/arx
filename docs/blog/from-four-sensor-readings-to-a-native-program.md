@@ -90,15 +90,28 @@ column while respecting missing values. `stdlib.math` also offers selected
 Arrow-backed functions, including `sqrt` and `exp` for `f64` scalars and Series.
 [Apache Arrow in Arx](../apache-arrow.md)
 
-To try the handoff with a single row, run
-`printf 'window,bin_power\n0,%s\n' "$(./signal)" > spectra.csv`. Save the next
-program as `archive.x` and run `arx run archive.x` with the Arrow-capable
-toolchain described in the installation guide. It writes a Zstandard-compressed
-Parquet file and prints the row count.
+For a real set of sensor readings, download the Beijing PM2.5 dataset from the
+UCI Machine Learning Repository. The roughly 2 MB CSV pairs air-quality readings
+from the U.S. embassy in Beijing with weather observations and covers five years
+of hourly records, from 2010 through 2014.
+[Beijing PM2.5, Song Chen (2015)](https://doi.org/10.24432/C5JS49) ·
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
+```sh
+curl -fL -o beijing-pm25.csv \
+  'https://archive.ics.uci.edu/ml/machine-learning-databases/00381/PRSA_data_2010.1.1-2014.12.31.csv'
+```
+
+Save the next program as `archive.x` next to the CSV. It loads the data into
+memory, keeps the date and hour fields and the PM2.5 measurement, and treats the
+source’s `NA` entries as nulls. The 4 MiB block lets type inference see the
+whole file, including decimal readings that appear late in a weather column. Arx
+validates all CSV columns before selecting the five we keep.
+[CSV parsing guide](../arx/csv.md)
 
 ````arx
 ```
-title: Archive signal measurements
+title: Archive Beijing air-quality readings
 ```
 
 import read_csv from stdlib.csv
@@ -106,20 +119,30 @@ import write_parquet from stdlib.parquet
 
 
 fn main() -> i32:
-  windows: auto = read_csv("spectra.csv")
-  write_parquet(windows, "spectra.parquet", compression="zstd")
-  print(windows.nrows())
+  readings: auto = read_csv(
+    "beijing-pm25.csv",
+    columns=["year", "month", "day", "hour", "pm2.5"],
+    null_values=["NA"],
+    block_size=4194304
+  )
+  write_parquet(readings, "beijing-pm25.parquet", compression="zstd")
+  print(readings.nrows())
   return 0
 ````
 
-A colleague can open `spectra.parquet` with PyArrow. Incremental CSV and Parquet
-readers can process batches when the whole file won’t fit in memory, and
-`stdlib.arrow` can exchange RecordBatches through Arrow IPC. For a small local
-service, `stdlib.socket` provides blocking TCP, and `stdlib.http` can serve a
-typed `Callable[[Request], Response]` handler. A function decorator can register
-a top-level function during module initialization. When the sample rate and
-other settings move into a config file, the JSON, YAML, and TOML modules offer
-typed lookups such as `get<i64>("sample_rate")`. [Parquet](../arx/parquet.md) ·
+Run `arx run archive.x` with the Arrow-capable toolchain from the installation
+guide. The program prints `43824` and writes the selected columns to
+`beijing-pm25.parquet` with Zstandard compression. A colleague can open the file
+with PyArrow, where the 2,067 missing PM2.5 readings are still null.
+
+Incremental CSV and Parquet readers can process batches when the whole file
+won’t fit in memory, and `stdlib.arrow` can exchange RecordBatches through Arrow
+IPC. For a small local service, `stdlib.socket` provides blocking TCP, and
+`stdlib.http` can serve a typed `Callable[[Request], Response]` handler. A
+function decorator can register a top-level function during module
+initialization. When the sample rate and other settings move into a config file,
+the JSON, YAML, and TOML modules offer typed lookups such as
+`get<i64>("sample_rate")`. [Parquet](../arx/parquet.md) ·
 [HTTP example](https://github.com/arxlang/arx/blob/1.33.0/examples/http-items.x)
 · [Configuration formats](../arx/modules.md)
 
