@@ -10,6 +10,7 @@ summary: Analyze unary, binary, cast, and print expressions plus
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import replace
 from typing import cast
 
@@ -44,6 +45,7 @@ from irx.analysis.numeric_literals import (
     analyze_constant_cast,
     analyze_constant_operation,
     contextualize_literal,
+    list_literal_projection,
 )
 from irx.analysis.numeric_policy import (
     classify_numeric_conversion,
@@ -417,6 +419,85 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
             return False
         return True
 
+    @private
+    def collection_peer_uses_context(
+        self,
+        operand: astx.AST,
+        collection_type: type[astx.ListType] | type[astx.RuntimeSetType],
+    ) -> bool:
+        """
+        title: Identify a peer whose type can depend on the other operand.
+        parameters:
+          operand: Candidate peer expression.
+          collection_type: Collection family of the comparison literal.
+        returns: Whether the peer can use context before it is analyzed.
+        """
+        if collection_type is astx.ListType and isinstance(
+            operand, (astx.SubscriptExpr, astx.ListIndex)
+        ):
+            base, _ = list_literal_projection(operand)
+            return base is not None
+        return (
+            collection_type is astx.RuntimeSetType
+            and isinstance(operand, astx.FunctionCall)
+            and operand.fn == "set"
+            and not astx.get_template_args(operand)
+            and self.bindings.resolve(operand.fn) is None
+            and self.context.scopes.resolve(operand.fn) is None
+        )
+
+    @private
+    def contextualize_comparison_collection(
+        self,
+        left: astx.ListExpr | astx.SetExpr,
+        operators: Sequence[str],
+        rights: Sequence[astx.AST],
+        start: int = 0,
+    ) -> int:
+        """
+        title: Type a run of collection literals from its typed peer.
+        summary: Analyze the peer once and keep constant diagnostics subject
+          to its position in the chain. Pure-literal comparisons still infer
+          from the left, with a nonempty peer as context for an empty literal.
+        parameters:
+          left: Collection literal that has no type context yet.
+          operators: Comparison spellings in source order.
+          rights: Right operands corresponding to the comparison spellings.
+          start: Index of its first comparison to the right.
+        returns: Index of the peer already analyzed, or -1.
+        """
+        collection_type: type[astx.ListType] | type[astx.RuntimeSetType]
+        supported: set[str] | frozenset[str]
+        if isinstance(left, astx.ListExpr):
+            collection_type = astx.ListType
+            supported = {"==", "!="}
+        else:
+            collection_type = astx.RuntimeSetType
+            supported = COMPARISON_OPERATORS
+
+        peer_index = -1
+        for index in range(start, len(operators)):
+            if operators[index] not in supported:
+                break
+            operand = rights[index]
+            if not isinstance(operand, type(left)):
+                if left.elements and self.collection_peer_uses_context(
+                    operand, collection_type
+                ):
+                    continue
+                peer_index = index
+                break
+            if peer_index == -1 and not left.elements and operand.elements:
+                peer_index = index
+        if peer_index != -1:
+            peer = rights[peer_index]
+            with self.context.constant_diagnostics(peer_index == 0):
+                self.visit(peer)
+            target = self._expr_type(peer)
+            if isinstance(target, collection_type):
+                contextualize_literal(left, target)
+        return peer_index
+
     @SemanticAnalyzerCore.visit.dispatch
     def visit(self, node: astx.CompareOp) -> None:
         """
@@ -443,15 +524,19 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
         first = node.comparators[0]
         source_literal = (astx.LiteralInteger, astx.LiteralFloat)
         left_literal = isinstance(node.left, source_literal)
-        empty_list = (
-            node.ops[0] in {"==", "!="}
-            and isinstance(node.left, astx.ListExpr)
-            and not node.left.elements
-        )
-        first_visited = empty_list or (
-            left_literal and not isinstance(first, source_literal)
-        )
+        visited_peer = -1
+        if isinstance(node.left, (astx.ListExpr, astx.SetExpr)):
+            visited_peer = self.contextualize_comparison_collection(
+                node.left, node.ops, node.comparators
+            )
+        first_visited = left_literal and not isinstance(first, source_literal)
         if first_visited:
+            if node.ops[0] in {"in", "not in"} and isinstance(
+                first, astx.SetExpr
+            ):
+                visited_peer = self.contextualize_comparison_collection(
+                    first, node.ops, node.comparators, 1
+                )
             self.visit(first)
             expected = self._expr_type(first)
             if node.ops[0] in {"in", "not in"}:
@@ -469,8 +554,15 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
         for index, (operator, operand) in enumerate(
             zip(node.ops, node.comparators)
         ):
-            if index != 0 or not first_visited:
-                contextualize_literal(operand, lhs_type)
+            if index != visited_peer and (index != 0 or not first_visited):
+                if operator in {"in", "not in"} and isinstance(
+                    operand, astx.SetExpr
+                ):
+                    visited_peer = self.contextualize_comparison_collection(
+                        operand, node.ops, node.comparators, index + 1
+                    )
+                else:
+                    contextualize_literal(operand, lhs_type)
                 # Only the first comparison is guaranteed to be evaluated.
                 with self.context.constant_diagnostics(index == 0):
                     if isinstance(lhs_type, astx.RuntimeSetType):
@@ -634,14 +726,19 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
             contextualize_literal(node.rhs, expected)
         source_literal = (astx.LiteralInteger, astx.LiteralFloat)
         rhs_visited = False
-        empty_list = (
-            node.op_code in {"==", "!="}
-            and isinstance(node.lhs, astx.ListExpr)
-            and not node.lhs.elements
-        )
-        if empty_list or (
-            isinstance(node.lhs, source_literal)
-            and not isinstance(node.rhs, source_literal)
+        if (
+            expected is None
+            and node.op_code in COMPARISON_OPERATORS
+            and isinstance(node.lhs, (astx.ListExpr, astx.SetExpr))
+        ):
+            rhs_visited = (
+                self.contextualize_comparison_collection(
+                    node.lhs, (node.op_code,), (node.rhs,)
+                )
+                == 0
+            )
+        elif isinstance(node.lhs, source_literal) and not isinstance(
+            node.rhs, source_literal
         ):
             self.visit(node.rhs)
             rhs_visited = True
@@ -660,7 +757,11 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
             contextualize_literal(node.rhs, explicit[0])
         self.visit(node.lhs)
         target = self._expr_type(node.lhs)
-        if expected is None and not isinstance(node.lhs, source_literal):
+        if (
+            not rhs_visited
+            and expected is None
+            and not isinstance(node.lhs, source_literal)
+        ):
             contextualize_literal(node.rhs, target)
         if (
             node.op_code == "="

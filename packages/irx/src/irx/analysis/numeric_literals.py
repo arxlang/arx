@@ -72,6 +72,27 @@ def floating_literal_expression(node: astx.AST) -> bool | None:
 
 @private
 @typechecked
+def list_literal_projection(
+    value: astx.SubscriptExpr | astx.ListIndex,
+) -> tuple[astx.ListExpr | None, int]:
+    """
+    title: Find the list literal backing a chain of projections.
+    parameters:
+      value: Outermost projection expression.
+    returns: List literal when present and the number of projections.
+    """
+    base: astx.AST = value
+    depth = 0
+    while isinstance(base, (astx.SubscriptExpr, astx.ListIndex)):
+        depth += 1
+        base = (
+            base.value if isinstance(base, astx.SubscriptExpr) else base.base
+        )
+    return (base if isinstance(base, astx.ListExpr) else None), depth
+
+
+@private
+@typechecked
 def contextualize_literal(
     value: astx.AST | None, target: astx.DataType | None
 ) -> None:
@@ -94,16 +115,8 @@ def contextualize_literal(
     if isinstance(value, (astx.SubscriptExpr, astx.ListIndex)):
         if target is None:
             return
-        base: astx.AST = value
-        depth = 0
-        while isinstance(base, (astx.SubscriptExpr, astx.ListIndex)):
-            depth += 1
-            base = (
-                base.value
-                if isinstance(base, astx.SubscriptExpr)
-                else base.base
-            )
-        if isinstance(base, astx.ListExpr):
+        base, depth = list_literal_projection(value)
+        if base is not None:
             for _ in range(depth):
                 target = astx.ListType([target])
             literal_semantic(base).literal_context = target

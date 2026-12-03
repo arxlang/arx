@@ -45,6 +45,12 @@ fn test_set_algebra() -> none:
   assert not left.isdisjoint(right)
   assert left <= left and left >= left
   assert left >= {1} and left > {1}
+  assert {1} <= left and {} < left
+  assert {1} < allocated()
+  assert {1} < set<i64>({1, 2})
+  assert {1} > set()
+  assert {1} < {1, 2} < left <= {1, 2, 3, 4}
+  assert 1 in {1, 2} < left
   assert {1} < {1, 3} <= {1, 2, 3}
   assert 1 in left < {1, 2, 3, 4}
   assert 5 not in left and not 4 in left

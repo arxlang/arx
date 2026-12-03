@@ -258,7 +258,7 @@ fn test_indexed_list_add_assignment() -> none:
   floats[0] += floats[0]
   assert floats[0] == 2.5
 
-fn traced_list(log: Trace, marker: i32, item: i32) -> list[i32]:
+fn traced_list(log: Trace, marker: i32, item: i32) -> list[i64]:
   ```
   title: Build a one-item list and record its evaluation
   ```
@@ -278,6 +278,9 @@ fn test_list_equality() -> none:
   assert empty == [] and [] == empty
   assert left != empty
 
+  wide_rows: list[list[i64]] = [[1, 2], []]
+  assert [[1, 2], []] == wide_rows
+  assert [1] == [[1], []][0]
   rows: list[list[list[str]]] = [[["hello"]], []]
   assert rows == [[["he" + "llo"]], []]
   assert rows != [[["world"]], []]
@@ -295,6 +298,11 @@ fn test_list_equality() -> none:
   assert log.value == 123
   assert not (traced_list(log, 4, 4) == traced_list(log, 5, 5) == traced_list(log, 6, 5))
   assert log.value == 12345
+  log.value = 0
+  assert [record(log, 1)] == traced_list(log, 2, 1) == [record(log, 1)]
+  assert log.value == 121
+  assert not ([record(log, 3)] == [record(log, 4)] == traced_list(log, 5, 4))
+  assert log.value == 12134
 
 fn test_indexed_list_store_failures() -> none:
   ```
