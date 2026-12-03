@@ -72,12 +72,32 @@ class AnnotationSlot:
       kind: Node or slot kind.
       cardinality: Number of arguments the slot accepts.
       loc: Physical source coordinates.
+      children: Slots within a nested bracket group.
+      value_type: Declared integer type of a constant parameter.
     """
 
     name: str | None
-    kind: Literal["Any"]
-    cardinality: Literal["required"]
+    kind: Literal["Any", "Value", "Field", "Group"]
+    cardinality: Literal["required", "*", "+"]
     loc: SourceLocation
+    children: tuple["AnnotationSlot", ...] = ()
+    value_type: DataType | None = None
+
+    def render(self) -> str:
+        """
+        title: Render a whole slot including its nesting and cardinality.
+        returns: Compact representation of the slot.
+        """
+        kind = str(self.kind)
+        if self.kind == "Group":
+            kind = (
+                "[" + ", ".join(slot.render() for slot in self.children) + "]"
+            )
+        elif self.value_type is not None:
+            kind += f"[{type(self.value_type).__name__}]"
+        prefix = f"{self.name}: " if self.name else ""
+        repeat = "" if self.cardinality == "required" else self.cardinality
+        return prefix + kind + repeat
 
 
 @public
@@ -133,10 +153,7 @@ class AnnotationContractDecl(StatementType):
         return self._prepare_struct(
             f"AnnotationContract[{self.name}]",
             [
-                [
-                    f"{slot.name}: {slot.kind}" if slot.name else slot.kind
-                    for slot in pattern.slots
-                ]
+                [slot.render() for slot in pattern.slots]
                 for pattern in self.alternatives
             ],
             simplified,
@@ -177,6 +194,57 @@ class AnnotationName(AnyType):
         """
         return self._prepare_struct(
             "AnnotationName", ".".join(self.parts), simplified
+        )
+
+
+@public
+@typechecked
+class AnnotationGroup(AnyType):
+    """
+    title: A bracketed group of positional or named annotation arguments.
+    attributes:
+      kind: Structural node kind.
+      arguments: Entries in source order.
+      labels: Field names aligned with the entries.
+      entry_kind: Constraint of a specialized pack, including an empty pack.
+    """
+
+    def __init__(
+        self,
+        arguments: tuple[DataType, ...],
+        labels: tuple[str | None, ...],
+        *,
+        loc: SourceLocation,
+    ) -> None:
+        """
+        title: Preserve the group boundary and any keyword labels.
+        parameters:
+          arguments: Arguments within the brackets.
+          labels: Optional field name for each argument.
+          loc: Opening bracket location.
+        """
+        super().__init__(loc=loc)
+        self.kind: ASTKind = ASTKind.AnnotationGroupKind
+        if len(arguments) != len(labels):
+            raise ValueError("annotation group entries require aligned labels")
+        self.arguments: tuple[DataType, ...] = arguments
+        self.labels: tuple[str | None, ...] = labels
+        self.entry_kind: str | None = None
+
+    def get_struct(self, simplified: bool = False) -> ReprStruct:
+        """
+        title: Render the ordered group.
+        parameters:
+          simplified: Whether to use the compact representation.
+        returns: Grouped annotation arguments.
+        """
+        return self._prepare_struct(
+            "AnnotationGroup",
+            [
+                {label or "type": arg.get_struct(simplified)}
+                for label, arg in zip(self.labels, self.arguments, strict=True)
+            ],
+            simplified,
         )
 
 

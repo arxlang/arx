@@ -2203,7 +2203,7 @@ def test_name_first_binding_modifiers(modifier: str) -> None:
             "fn apply(value: static :: i32) -> i32:\n  return value\n",
             "parameter cannot use 'static'",
         ),
-        ("class C:\n  @[constant]\n  value: i32 = 1\n", "unknown modifier"),
+        ("class C :: static:\n  value: i32 = 1\n", "invalid class modifier"),
         (
             "class C:\n  @[public]\n  value: i32 = 1\n",
             "Field modifier annotations were replaced",
@@ -2407,7 +2407,7 @@ def test_multiline_callable_headers_keep_body_and_sibling_boundaries() -> None:
       siblings.
     """
     module = _parse_module(
-        "@[abstract]\nclass Calculator:\n"
+        "class Calculator :: abstract:\n"
         "  @<T: i32 | i64>\n"
         "  fn calculate(\n"
         "    value: const ::\n      T,\n"

@@ -376,18 +376,15 @@ class DeclarationParserMixin(ParserMixinBase):
 
     def parse_class_decl(
         self,
-        annotations: ParsedAnnotation | None = None,
+        prefix: astx.AnnotationName | astx.AnnotationPattern | None = None,
     ) -> astx.ClassDefStmt:
         """
         title: Parse one class declaration.
         parameters:
-          annotations: Annotations.
+          prefix: Selected contract or inline annotation pattern.
         returns: Parsed one class declaration.
         """
         class_loc = self.tokens.cur_tok.location
-        self._validate_modifier_target(
-            annotations, CLASS_ALLOWED_MODIFIERS, "class"
-        )
         self.tokens.get_next_token()  # eat class
 
         if self.tokens.cur_tok.kind != TokenKind.identifier:
@@ -397,18 +394,11 @@ class DeclarationParserMixin(ParserMixinBase):
         class_name = cast(str, self.tokens.cur_tok.value)
         self.tokens.get_next_token()  # eat class name
 
-        contract = None
-        if self._is_operator("["):
-            previous = self.tokens.ignore_indentation
-            self.tokens.ignore_indentation = True
-            try:
-                self._consume_operator("[")
-                contract = self.parse_annotation_name()
-                if self._is_operator(","):
-                    self._consume_operator(",")
-            finally:
-                self.tokens.ignore_indentation = previous
-            self._consume_operator("]")
+        contract = (
+            astx.AnnotationContractDecl(class_name, (prefix,), loc=class_loc)
+            if isinstance(prefix, astx.AnnotationPattern)
+            else prefix
+        )
         bases: list[astx.ClassType] = []
         if self._is_operator("("):
             self._consume_operator("(")
@@ -430,6 +420,9 @@ class DeclarationParserMixin(ParserMixinBase):
 
             self._consume_operator(")")
 
+        annotations = (
+            self.parse_class_modifiers() if self._is_operator("::") else None
+        )
         self._consume_operator(":")
         self.in_annotation_class = contract is not None or bool(bases)
         try:
@@ -513,21 +506,21 @@ class DeclarationParserMixin(ParserMixinBase):
                     "decorators require a top-level function", prefixes.loc
                 )
             if self.tokens.cur_tok.kind == TokenKind.kw_function:
-                if prefixes.modifiers is not None:
+                if prefixes.contract is not None:
                     raise ParserException(
                         "Method modifier annotations were replaced; use "
                         "'fn name(...) -> modifiers :: type'.",
-                        prefixes.modifiers.loc,
+                        prefixes.loc,
                     )
                 methods.append(
                     self.parse_method_decl(prefixes.template_params)
                 )
             elif self.is_declaration_start():
-                if prefixes.modifiers is not None:
+                if prefixes.contract is not None:
                     raise ParserException(
                         "Field modifier annotations were replaced; "
                         "use 'name: modifiers :: type'.",
-                        prefixes.modifiers.loc,
+                        prefixes.loc,
                     )
                 if prefixes.template_params:
                     raise ParserException(
@@ -736,10 +729,10 @@ class DeclarationParserMixin(ParserMixinBase):
 
         while self._is_operator("@"):
             prefix = self.parse_declaration_prefix()
-            if prefix.modifiers is not None:
-                if prefixes.modifiers is not None:
+            if prefix.contract is not None:
+                if prefixes.contract is not None:
                     raise ParserException("duplicate annotation block")
-                prefixes.modifiers = prefix.modifiers
+                prefixes.contract = prefix.contract
             if prefix.template_params:
                 if prefixes.template_params:
                     raise ParserException("duplicate template parameter block")
@@ -786,11 +779,11 @@ class DeclarationParserMixin(ParserMixinBase):
         """
         next_token = self._peek_token()
         if next_token == Token(TokenKind.operator, "["):
-            annotation = self.parse_modifier_list()
+            loc = self.tokens.cur_tok.location
+            self._consume_operator("@")
+            contract = self.parse_class_annotation_prefix()
             return ParsedDeclarationPrefixes(
-                modifiers=annotation,
-                loc=annotation.loc,
-                description="annotation",
+                contract=contract, loc=loc, description="class annotation"
             )
 
         if next_token == Token(TokenKind.operator, "<"):
@@ -909,43 +902,31 @@ class DeclarationParserMixin(ParserMixinBase):
         self._consume_operator(">")
         return tuple(template_args)
 
-    def parse_modifier_list(self) -> ParsedAnnotation:
+    def parse_class_modifiers(self) -> ParsedAnnotation:
         """
-        title: Parse one annotation-line modifier list.
-        returns: Parsed one annotation-line modifier list.
+        title: Parse a class modifier tail between the double and single colon.
+        returns: Validated class modifiers in declaration order.
         """
-        annotation_loc = self.tokens.cur_tok.location
-        self._consume_operator("@")
-        self._consume_operator("[")
-
-        if self._is_operator("]"):
-            raise ParserException("empty annotation is not allowed")
-
-        modifiers: list[str] = []
-        while True:
-            if self.tokens.cur_tok.kind not in {
-                TokenKind.identifier,
-                TokenKind.kw_extern,
-            }:
-                raise ParserException("Parser: Expected modifier name.")
-
-            modifier_name = cast(str, self.tokens.cur_tok.value)
-            if modifier_name not in SUPPORTED_MODIFIERS:
-                raise ParserException(f"unknown modifier '{modifier_name}'")
-            if modifier_name in modifiers:
-                raise ParserException(f"duplicate modifier '{modifier_name}'")
-
-            modifiers.append(modifier_name)
+        loc = self.tokens.cur_tok.location
+        self._consume_operator("::")
+        names: list[str] = []
+        while not self._is_operator(":"):
+            token = self.tokens.cur_tok
+            name = str(token.value)
+            if name not in CLASS_ALLOWED_MODIFIERS:
+                raise ParserException(
+                    f"invalid class modifier '{name}'", token.location
+                )
+            if name in names:
+                raise ParserException(
+                    f"duplicate modifier '{name}'", token.location
+                )
+            names.append(name)
             self.tokens.get_next_token()
-
-            if self._is_operator("]"):
-                break
-
-            self._consume_operator(",")
-
-        self._consume_operator("]")
-        self._validate_modifier_conflicts(modifiers)
-        return ParsedAnnotation(tuple(modifiers), annotation_loc)
+        if not names:
+            raise ParserException("empty class modifier group", loc)
+        self._validate_modifier_conflicts(names)
+        return ParsedAnnotation(tuple(names), loc)
 
     def _validate_modifier_conflicts(
         self,
@@ -1190,7 +1171,29 @@ class DeclarationParserMixin(ParserMixinBase):
         args = astx.Arguments()
         receiver: Token | None = None
         first = True
+        seen_pack: str | None = None
         while not self._is_operator(")"):
+            pack = None
+            if self._is_operator("*"):
+                self._consume_operator("*")
+                pack = "*"
+                if self._is_operator("*"):
+                    self._consume_operator("*")
+                    pack = "**"
+                if (
+                    not is_method
+                    or not self.in_annotation_class
+                    or seen_pack in ("**", pack)
+                ):
+                    raise ParserException(
+                        "invalid parameter pack", self.tokens.cur_tok.location
+                    )
+                seen_pack = pack
+            elif seen_pack is not None:
+                raise ParserException(
+                    "parameter packs must finish the signature",
+                    self.tokens.cur_tok.location,
+                )
             token = self.tokens.cur_tok
             if token.kind != TokenKind.identifier:
                 raise ParserException(
@@ -1201,6 +1204,7 @@ class DeclarationParserMixin(ParserMixinBase):
             if (
                 is_method
                 and first
+                and pack is None
                 and token.value == "self"
                 and not self._is_operator(":")
             ):
@@ -1263,6 +1267,18 @@ class DeclarationParserMixin(ParserMixinBase):
                     ),
                     borrow_access,
                 )
+                if pack is not None:
+                    arg = args.nodes[-1]
+                    if (
+                        not isinstance(arg.type_, astx.AnnotationName)
+                        or arg.borrow_access is not None
+                        or not isinstance(arg.default, astx.Undefined)
+                    ):
+                        raise ParserException(
+                            "a pack requires a named annotation group",
+                            token.location,
+                        )
+                    arg.pack = pack
             first = False
             self.skip_callable_layout()
             if not self._is_operator(","):

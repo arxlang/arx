@@ -533,6 +533,15 @@ class ParserMixinBase:
 
     @private
     @typechecked
+    def parse_class_annotation_prefix(
+        self,
+    ) -> astx.AnnotationName | astx.AnnotationPattern:
+        """
+        title: Parse a class annotation selector or inline pattern.
+        returns: Located selector or inline pattern.
+        """
+        raise NotImplementedError
+
     def parse_annotation_contract(self) -> astx.AnnotationContractDecl:
         """
         title: Read an annotation contract declaration.
@@ -570,15 +579,15 @@ class ParserMixinBase:
 
     def parse_class_decl(
         self,
-        annotations: ParsedAnnotation | None = None,
+        prefix: astx.AnnotationName | astx.AnnotationPattern | None = None,
     ) -> astx.ClassDefStmt:
         """
         title: Parse one class declaration.
         parameters:
-          annotations: Annotations.
+          prefix: Selected contract or inline annotation pattern.
         returns: Parsed one class declaration.
         """
-        del annotations
+        del prefix
         raise NotImplementedError
 
     def parse_declaration_prefixes(

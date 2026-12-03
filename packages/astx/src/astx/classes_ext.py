@@ -12,7 +12,11 @@ from typing import cast
 
 import astx
 
-from astx.annotations import AnnotationName
+from astx.annotations import (
+    AnnotationApply,
+    AnnotationContractDecl,
+    AnnotationName,
+)
 from astx.base import NO_SOURCE_LOCATION
 from astx.classes import StructDeclStmt
 from astx.modifiers import VisibilityKind
@@ -141,7 +145,9 @@ class ClassDefStmt(StructDeclStmt):
         self,
         name: str,
         *,
-        annotation_contract: AnnotationName | None = None,
+        annotation_contract: AnnotationName
+        | AnnotationContractDecl
+        | None = None,
         bases: Iterable[ClassType] | astx.ASTNodes[ClassType] = (),
         attributes: (
             Iterable[astx.VariableDeclaration]
@@ -179,7 +185,9 @@ class ClassDefStmt(StructDeclStmt):
             loc=loc,
             parent=parent,
         )
-        self.annotation_contract: AnnotationName | None = annotation_contract
+        self.annotation_contract: (
+            AnnotationName | AnnotationContractDecl | None
+        ) = annotation_contract
         self.is_abstract = is_abstract
         if isinstance(bases, astx.ASTNodes):
             self.bases = bases
@@ -274,6 +282,7 @@ class ClassConstruct(astx.DataType):
       type_: Type associated with this expression.
       args: Declared or supplied call arguments.
       keywords: Keywords.
+      specialization: Explicit class application or its resolved concrete type.
     """
 
     class_name: str
@@ -298,6 +307,7 @@ class ClassConstruct(astx.DataType):
           loc: Source coordinates associated with the node.
         """
         super().__init__(loc=loc)
+        self.specialization: AnnotationApply | ClassType | None = None
         self.class_name = class_name
         self.args = args
         self.keywords = keywords
@@ -322,18 +332,19 @@ class ClassConstruct(astx.DataType):
         returns: Structured representation of this node.
         """
         key = f"CLASS-CONSTRUCT[{self.class_name}]"
-        if not self.args and not self.keywords:
+        if self.specialization is None and not self.args and not self.keywords:
             return self._prepare_struct(key, self.class_name, simplified)
-        return self._prepare_struct(
-            key,
-            {
-                "args": [value.get_struct(simplified) for value in self.args],
-                "keywords": [
-                    item.get_struct(simplified) for item in self.keywords
-                ],
-            },
-            simplified,
-        )
+        result: astx.base.DictDataTypesStruct = {
+            "args": [value.get_struct(simplified) for value in self.args],
+            "keywords": [
+                item.get_struct(simplified) for item in self.keywords
+            ],
+        }
+        if self.specialization is not None:
+            result["specialization"] = self.specialization.get_struct(
+                simplified
+            )
+        return self._prepare_struct(key, result, simplified)
 
 
 @typechecked

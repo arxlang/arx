@@ -42,6 +42,8 @@ class Argument(Variable):
       type_: Type associated with this expression.
       default: Default used when no value is supplied.
       borrow_access: Access mode for an explicitly borrowed parameter.
+      pack: Expansion marker for a declared method parameter pack.
+      keyword_only: Whether callers must supply this parameter by name.
     """
 
     kind: ASTKind
@@ -79,6 +81,8 @@ class Argument(Variable):
         self.type_ = type_
         self.default = default
         self.borrow_access = borrow_access
+        self.pack: str | None = None
+        self.keyword_only: bool = False
         self.kind = ASTKind.ArgumentKind
 
     def __str__(self) -> str:
@@ -101,7 +105,10 @@ class Argument(Variable):
             type_name = "&" + type_name
         elif self.borrow_access is BorrowAccess.exclusive:
             type_name = "&&" + type_name
-        key = f"Argument[{self.name}, {type_name}] = {self.default}"
+        name = (self.pack or "") + self.name
+        if self.keyword_only:
+            name += " (keyword-only)"
+        key = f"Argument[{name}, {type_name}] = {self.default}"
         value = self.default.get_struct()
         return self._prepare_struct(key, value, simplified)
 
@@ -150,6 +157,26 @@ class Arguments(ASTNodes[Argument]):
         key = str(self)
         value = cast(ReprStruct, args_nodes)
         return self._prepare_struct(key, value, simplified)
+
+
+@public
+@typechecked
+class PackExpansion(Identifier):
+    """
+    title: A reference to a method parameter pack in a forwarding call.
+    attributes:
+      kind: Structural node kind.
+    """
+
+    def __init__(self, name: str, *, loc: SourceLocation) -> None:
+        """
+        title: Locate a reference to a positional or named pack.
+        parameters:
+          name: Source name of the pack parameter.
+          loc: Start of the expansion.
+        """
+        super().__init__(name, loc=loc)
+        self.kind: ASTKind = ASTKind.PackExpansionKind
 
 
 @public
@@ -279,6 +306,7 @@ class FunctionCall(DataType):
       fn: Function to process.
       args: Declared or supplied call arguments.
       type_: Type associated with this expression.
+      callee: Expression supplying the callable for an indirect call.
     """
 
     kind: ASTKind
@@ -309,6 +337,7 @@ class FunctionCall(DataType):
           keywords: Keywords.
         """
         super().__init__(loc=loc, parent=parent)
+        self.callee: DataType | None = None
         self.fn = fn if not isinstance(fn, FunctionDef) else fn.name
         self.args = materialize_call_operands(args)
         self.keywords = keywords
@@ -347,6 +376,8 @@ class FunctionCall(DataType):
             },
         )
 
+        if self.callee is not None and isinstance(value, dict):
+            value["Callee"] = self.callee.get_struct(simplified)
         if self.keywords and isinstance(value, dict):
             value["Keywords"] = [
                 item.get_struct(simplified) for item in self.keywords

@@ -144,6 +144,15 @@ class ExpressionClassAccessVisitorMixin(ExpressionClassSupportVisitorMixin):
           node: Syntax node to process.
         """
         self._semantic(node).resolved_class_construction = None
+        if isinstance(node.specialization, astx.ClassType):
+            concrete = self._resolve_class_from_type(
+                node.specialization,
+                node=node,
+                unknown_message="unknown class {name}",
+            )
+            if concrete is not None:
+                self.resolve_class_construction(node, concrete)
+            return
         if (
             self.context.annotations is not None
             and self.resolve_annotation_call(

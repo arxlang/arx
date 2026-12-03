@@ -222,7 +222,7 @@ class ParserCore(ParserMixinBase):
                 if prefixes.decorators:
                     if (
                         self.tokens.cur_tok.kind != TokenKind.kw_function
-                        or prefixes.modifiers is not None
+                        or prefixes.contract is not None
                         or prefixes.template_params
                     ):
                         raise ParserException(
@@ -241,13 +241,11 @@ class ParserCore(ParserMixinBase):
                             "template parameter blocks are only allowed "
                             "before functions or methods"
                         )
-                    tree.nodes.append(
-                        self.parse_class_decl(prefixes.modifiers)
-                    )
+                    tree.nodes.append(self.parse_class_decl(prefixes.contract))
                     allow_module_docstring = False
                     continue
 
-                if prefixes.modifiers is not None:
+                if prefixes.contract is not None:
                     raise ParserException(
                         "annotation must be followed by a declaration"
                     )

@@ -3940,7 +3940,7 @@ def test_annotation_class_import_identity(tmp_path: Path) -> None:
     )
     (tmp_path / "cells.x").write_text(
         "```\ntitle: User class\n```\n"
-        "import shapes as s\nclass Cell[s.Pair]:\n  value: value\n"
+        "import shapes as s\n@[s.Pair]\nclass Cell:\n  value: value\n"
         "  fn read(self) -> value:\n    return self.value\n",
         encoding="utf-8",
     )
@@ -3957,7 +3957,7 @@ def test_annotation_class_import_identity(tmp_path: Path) -> None:
     source = (
         "import cells as c\nimport Cell as C from cells\n"
         "import Derived from derived\n"
-        "class Selected[c.Cell]:\n  calls: i32\n"
+        "@[c.Cell]\nclass Selected:\n  calls: i32\n"
         "fn read(x: c.Cell[list[i32], Wide]) -> i64:\n  return x.read()\n"
         "type Wide = i64\n"
         "fn main() -> i32:\n"
@@ -4011,8 +4011,8 @@ def test_invalid_annotation_application(use: str, message: str) -> None:
       message: Expected diagnostic text.
     """
     ArxIO.string_to_buffer(
-        "class Cell[Shape]:\n  value: stored_type\n"
-        "class Different[Shape]:\n  value: stored_type\n"
+        "@[Shape]\nclass Cell:\n  value: stored_type\n"
+        "@[Shape]\nclass Different:\n  value: stored_type\n"
         "type Shape[stored_type: Any]\n"
         f"fn main() -> i32:\n  {use}\n  return 0\n"
     )
@@ -4023,10 +4023,10 @@ def test_invalid_annotation_application(use: str, message: str) -> None:
 @pytest.mark.parametrize(
     ("header", "diagnostic"),
     [
-        ("class Bad[Two](Parent):", "incompatible type definitions"),
+        ("@[Two]\nclass Bad(Parent):", "incompatible type definitions"),
         ("class Bad(Parent, Other):", "incompatible type definitions"),
-        ("class Bad[Plain]:", "class with a type definition"),
-        ("class Bad[Bad]:", "cyclic class type definition"),
+        ("@[Plain]\nclass Bad:", "class with a type definition"),
+        ("@[Bad]\nclass Bad:", "cyclic class type definition"),
     ],
 )
 def test_invalid_class_type_definition(header: str, diagnostic: str) -> None:
@@ -4038,10 +4038,90 @@ def test_invalid_class_type_definition(header: str, diagnostic: str) -> None:
     """
     ArxIO.string_to_buffer(
         "type One[Any]\ntype Two[Any, Any]\n"
-        "class Parent[One]:\n  x: i32\n"
-        "class Other[Two]:\n  y: i32\n"
+        "@[One]\nclass Parent:\n  x: i32\n"
+        "@[Two]\nclass Other:\n  y: i32\n"
         "class Plain:\n  z: i32\n"
         f"{header}\n  count: i32\n"
     )
     with pytest.raises(SemanticError, match=diagnostic):
+        ArxBuilder().translate(Parser().parse(Lexer().lex()))
+
+
+@pytest.mark.parametrize(
+    ("argument", "diagnostic"),
+    [
+        ("i32", "expected Value"),
+        ("128", "expected Value"),
+        ("-129", "expected Value"),
+    ],
+)
+def test_integer_value_slot_errors(argument: str, diagnostic: str) -> None:
+    """
+    title: Reject wrong kinds and unrepresentable integer constants.
+    parameters:
+      argument: Source argument supplied for an i8 value.
+      diagnostic: Expected analysis diagnostic.
+    """
+    ArxIO.string_to_buffer(
+        "@[N: Value[i8]]\nclass Width:\n  count: i32\n"
+        f"fn main() -> i32:\n  w: Width[{argument}] = Width()\n  return 0\n"
+    )
+    with pytest.raises(SemanticError, match=diagnostic):
+        ArxBuilder().translate(Parser().parse(Lexer().lex()))
+
+
+@pytest.mark.parametrize(
+    ("signature", "call", "message"),
+    [
+        ("[n: i32]", "4", "positional"),
+        ("[n: i32]", "unknown=4", "unknown"),
+        ("[n: i32]", "", "missing"),
+        ("[n: i32, n: i64]", "", "duplicate keyword"),
+    ],
+)
+def test_static_keyword_pack_errors(
+    signature: str, call: str, message: str
+) -> None:
+    """
+    title: Check keyword-only parameters against the specialized signature.
+    parameters:
+      signature: Keyword group supplied by the annotation.
+      call: Terms at the call site.
+      message: Expected analysis diagnostic.
+    """
+    ArxIO.string_to_buffer(
+        "@[[K: Field*]]\nclass Service:\n  n: i32\n"
+        "  fn read(self, **kwargs: K) -> i32:\n    return 0\n"
+        f"fn main() -> i32:\n  s: Service[{signature}] = Service()\n"
+        f"  return s.read({call})\n"
+    )
+    with pytest.raises(SemanticError, match=message):
+        ArxBuilder().translate(Parser().parse(Lexer().lex()))
+
+
+def test_keyword_pack_override_requires_same_call_shape() -> None:
+    """
+    title: Reject positional overrides of specialized keyword-only methods.
+    """
+    ArxIO.string_to_buffer(
+        "@[[K: Field*]]\nclass Base :: abstract:\n"
+        "  fn read(self, **kwargs: K) -> abstract :: i32\n"
+        "class Derived(Base):\n"
+        "  fn read(self, n: i32) -> i32:\n    return n\n"
+        "fn main() -> i32:\n  s: Derived[[n: i32]] = Derived()\n"
+        "  return 0\n"
+    )
+    with pytest.raises(SemanticError, match="keyword-only parameters"):
+        ArxBuilder().translate(Parser().parse(Lexer().lex()))
+
+
+def test_explicit_constructor_type_mismatch() -> None:
+    """
+    title: Include the constant value in class assignment identity.
+    """
+    ArxIO.string_to_buffer(
+        "@[N: Value[i8]]\nclass Width:\n  count: i32\n"
+        "fn main() -> i32:\n  w: Width[-1] = Width[1]()\n  return 0\n"
+    )
+    with pytest.raises(SemanticError, match="cannot assign"):
         ArxBuilder().translate(Parser().parse(Lexer().lex()))

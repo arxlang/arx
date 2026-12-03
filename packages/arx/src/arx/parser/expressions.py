@@ -209,7 +209,33 @@ class ExpressionParserMixin(ParserMixinBase):
         args: list[astx.DataType] = []
         keywords: list[astx.KeywordArgument] = []
         while not self._is_operator(")"):
-            if (
+            if self._is_operator("*"):
+                loc = self.tokens.cur_tok.location
+                self._consume_operator("*")
+                keyword_pack = self._is_operator("*")
+                if keyword_pack:
+                    self._consume_operator("*")
+                token = self.tokens.cur_tok
+                if (
+                    token.kind != TokenKind.identifier
+                    or not self.in_annotation_class
+                ):
+                    raise ParserException(
+                        "expected a method parameter pack", loc
+                    )
+                self.tokens.get_next_token()
+                expansion = astx.PackExpansion(str(token.value), loc=loc)
+                if keyword_pack:
+                    keywords.append(
+                        astx.KeywordArgument("**", expansion, loc=loc)
+                    )
+                elif keywords:
+                    raise ParserException(
+                        "positional arguments cannot follow keywords", loc
+                    )
+                else:
+                    args.append(expansion)
+            elif (
                 self.tokens.cur_tok.kind == TokenKind.identifier
                 and self._peek_token().value == "="
             ):
@@ -234,6 +260,62 @@ class ExpressionParserMixin(ParserMixinBase):
             self._consume_operator(",")
         return args, keywords
 
+    def parse_postfix_arguments(
+        self,
+    ) -> tuple[list[astx.DataType], list[astx.KeywordArgument]]:
+        """
+        title: Parse the operands of a postfix construction or indexed call.
+        returns: Specialization arguments in declaration order.
+        """
+        previous = self.tokens.ignore_indentation
+        self.tokens.ignore_indentation = True
+        try:
+            self._consume_operator("(")
+            args = self.parse_call_arguments()
+        finally:
+            self.tokens.ignore_indentation = previous
+        self._consume_operator(")")
+        return args
+
+    def constructor_path(self, expr: astx.AST) -> tuple[str, ...] | None:
+        """
+        title: Recognize a class or imported name followed by brackets and
+          a call.
+        parameters:
+          expr: Expression preceding the opening brackets.
+        returns: Qualified constructor candidate, if visible.
+        """
+        if isinstance(expr, astx.Identifier):
+            parts = tuple(expr.name.split("."))
+            if (
+                expr.name not in self.known_class_names
+                and expr.name not in self.imported_type_names
+                and len(parts) == 1
+            ):
+                return None
+        elif isinstance(expr, astx.FieldAccess) and isinstance(
+            expr.value, astx.Identifier
+        ):
+            parts = (expr.value.name, expr.field_name)
+        else:
+            return None
+        if self._name_is_shadowed(parts[0]):
+            return None
+        depth = 1
+        for index in range(self.tokens.position, len(self.tokens.tokens) - 1):
+            token = self.tokens.tokens[index]
+            if token.value == "[":
+                depth += 1
+            elif token.value == "]":
+                depth -= 1
+                if depth == 0:
+                    return (
+                        parts
+                        if self.tokens.tokens[index + 1].value == "("
+                        else None
+                    )
+        return None
+
     def parse_postfix(self) -> astx.AST:
         """
         title: Parse member access, method calls, and subscripts.
@@ -246,8 +328,37 @@ class ExpressionParserMixin(ParserMixinBase):
         """
         expr = self.parse_primary()
 
-        while self._is_operator("[") or self._is_operator("."):
+        while (
+            self._is_operator("[")
+            or self._is_operator(".")
+            or self._is_operator("(")
+        ):
+            if self._is_operator("("):
+                loc = self.tokens.cur_tok.location
+                args, keywords = self.parse_postfix_arguments()
+                call = astx.FunctionCall(
+                    "<indexed value>", args, keywords=tuple(keywords), loc=loc
+                )
+                call.callee = cast(astx.DataType, expr)
+                expr = call
+                continue
             if self._is_operator("["):
+                parts = self.constructor_path(expr)
+                if parts is not None:
+                    target = astx.AnnotationName(parts, loc=expr.loc)
+                    application = astx.AnnotationApply(
+                        target, self.parse_annotation_arguments(), loc=expr.loc
+                    )
+                    args, keywords = self.parse_postfix_arguments()
+                    construct = astx.ClassConstruct(
+                        ".".join(parts),
+                        tuple(args),
+                        keywords=tuple(keywords),
+                        loc=expr.loc,
+                    )
+                    construct.specialization = application
+                    expr = construct
+                    continue
                 expr = self.parse_subscript_expr(expr)
                 continue
 

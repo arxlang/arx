@@ -1,9 +1,114 @@
 # Public `.xi` interfaces and reusable annotation contracts
 
-**Status.** Milestone 1 shipped in #287 at `7820187`. Milestone 2 implements
-source-defined annotation contracts for ordinary classes. M3–M6 cover built-in
-and native classes, structured slots and the `extern` migration. The tracking
-issue is [#286](https://github.com/arxlang/arx/issues/286).
+**Delivery status.** M1 merged in
+[#287](https://github.com/arxlang/arx/pull/287).
+[#288](https://github.com/arxlang/arx/pull/288) is the single M2 implementation
+PR. M3–M6 are planned. Each milestone below identifies the owning files, the
+interfaces carried forward, and the required proof.
+
+## Agreed class annotation syntax and milestone acceptance
+
+The following declarations and calls are milestone 2 acceptance cases.
+
+````arx
+```
+title: Typed boxes and mapper signatures
+```
+
+@[T: Any]
+class Box:
+  value: T
+
+  fn __init__(self, value: T) -> none:
+    self.value = value
+
+
+class Base:
+  version: i32 = 1
+
+
+@[[Args: Any*], [Kwargs: Field*], R: Any]
+class Mapper(Base) :: public abstract:
+  fn description(self, *args: Args, **kwargs: Kwargs) -> public abstract :: str
+  fn map(self, *args: Args, **kwargs: Kwargs) -> public abstract :: R
+
+
+fn example(mapper: Mapper[[i32], [strict: bool], bool]) -> bool:
+  box1: Box[i32] = Box(1)
+  box2: Box[i32] = Box[i32](1)
+  assert box1.value == box2.value
+  return mapper.map(box2.value, strict=true)
+````
+
+- Use one `@[...]` immediately before a class. `@[T: Any]` declares a local type
+  parameter. `@[List]` selects an imported definition. `@[Provider]` reuses
+  another class’s definition. Parentheses specify bases. With no prefix, the
+  first contributing base supplies the definition. All contributing bases must
+  accept compatible patterns. Modifiers follow the optional base list, as in
+  `class Mapper(Base) :: public abstract:`. A bodyless abstract method ends with
+  its return type. Function and method template declarations retain `@<...>`.
+- `type List[Any]` and `type List[element: Any]` each require one complete type
+  at use sites. The optional lowercase label names a position.
+  `type List[element]` and bare `counts: list` are invalid. Named type
+  parameters such as `T` can appear in fields, constructor parameters and method
+  signatures. Record the resolved definition in `type_def` on class bindings and
+  concrete classes, and the actual arguments in `BOUND_ANNOTATION`.
+- An unsuffixed position takes exactly one entry, `*` zero or more, and `+` one
+  or more. A repeat ends its own bracket group. Nested groups and empty `[]` are
+  explicit. M5 adds multiple alternatives and rejects overlapping patterns,
+  including matches on empty input. A class can declare just
+  `@[[Args: Any*], R: Any]` if it only needs positional parameters.
+- `*args: Args` expands an ordered heterogeneous pack. `**kwargs: Kwargs`
+  expands a pack of named, typed keyword-only parameters. The keyword group uses
+  `Field*`: `[strict: bool, limit: i32]` gives two required keywords for that
+  specialization and `[]` gives zero. Names bind independently of call order.
+  Check missing, unknown, duplicate, positional-only misuse and wrongly typed
+  arguments, and collisions with explicitly named parameters. Put at most one
+  positional pack before at most one keyword pack; the keyword pack is last.
+  Static forwarding via `callee(*args, **kwargs)` should preserve names, types
+  and source evaluation order. Constructing or unpacking an arbitrary runtime
+  mapping is a separate design decision.
+- For `Box(1)` the annotated destination supplies `T`. `Box[i32](1)` selects its
+  specialization explicitly, including without an expected destination. Check
+  both against the same `__init__`, and reject incompatible assignments. A class
+  without a declared initializer keeps its zero-argument constructor. Resolve
+  bracketed class construction and calls through indexed values by the identity
+  of the callee. A class’s annotation pattern and an object’s eligibility for
+  `Callable` are independent. Instance call conformance needs a separately
+  specified call operation and receiver lifetime.
+
+**Files and acceptance.** In M2 update `packages/arx/src/arx/lexer/syntax.json`
+(class prefixes, modifier grammar, patterns, constructor expressions and
+parameter packs) and its `syntax.py` / `core.py` consumers as needed. Update
+`parser/{core,declarations,types,expressions}.py`, including declaration-header
+collection. Extend ASTx annotations, signatures and call nodes to carry located
+pack declarations and expansions. IRx `analysis/annotations.py` binds the shape
+once; `analysis/call_arguments.py`, class method/override checks and constructor
+resolution consume the specialized signature. Reuse M1’s standalone and paired
+`.xi` loader; cover both in M2.
+
+Update
+`docs/arx/{syntax,classes,functions,datatypes,xi-implementation-plan}.md`,
+bundled `.xi` declarations, `.x` examples and active test fixtures together.
+Sync the generated TextMate grammar and `.x`/`.xi` associations in
+`arxlang/vscode-arx` with its owning repository. Run `makim arx.check-syntax`,
+parser/lexer and IRx checks, compiled examples and `makim docs.build`.
+Acceptance includes empty and heterogeneous packs, reversed keyword order,
+static forwarding, override mismatch, explicit/contextual constructors, and an
+ordinary indexed callable. Replace superseded golden files and examples. No
+backward-compatibility tests or compatibility aliases for the retired class
+syntax.
+
+**Later milestones.** M3 registers the native lowercase `list` and `set` via
+shipped `.xi` definitions and verifies native subclass layout, allocation and
+release. M4 reuses class metadata for native interfaces. M5 reuses M2’s nested
+groups, named entries and cardinality for Tensor and DataFrame, using checked
+integer dimensions and adding alternative patterns and literal ellipsis.
+Preserve `tensor[i32, 2, 3]`, `tensor[i32, ...]`,
+`dataframe[id: i64, label: str | none]` and `dataframe[...]`; preserve DataFrame
+column order. As built-in and standard-library families migrate, load their
+public annotation definitions from `.xi`. Native representation and operations
+stay with their owner.
 
 ## What a package author should be able to do
 
@@ -27,17 +132,16 @@ issue is [#286](https://github.com/arxlang/arx/issues/286).
 | Example                                    | Meaning                                                        | Who resolves it                                      |
 | ------------------------------------------ | -------------------------------------------------------------- | ---------------------------------------------------- |
 | `Any` in `type List[Any]`                  | One complete type argument                                     | The annotation-contract grammar                      |
-| `List` in `class list[List]`               | The importable declaration describing the bracket structure    | IRx in the class's declaration scope                 |
+| `List` in `@[List]` before `class list:`   | The importable declaration describing the bracket structure    | IRx in the class's declaration scope                 |
 | `list` in `list[i32]` and `list(range(4))` | The same public class in annotation and constructor positions  | Ordinary name lookup, then the appropriate operation |
 | `irx_list_append`                          | A C ABI entry point used by the registered list implementation | The implementation binding and native linker         |
 
 `type Alias = ...`, the expression `type(value)`, template declarations
-`@<...>`, and class bases `(Base)` keep their own meanings. Brackets on a class
-declaration select one definition, by contract name or by the name of a class
-that provides it. Classes inherit the definition through their ordinary bases.
-Brackets in an annotation supply that contract's arguments. Parentheses retain
-their existing use for grouping and constructor calls. Multiline brackets admit
-layout and a trailing comma.
+`@<...>`, and class bases `(Base)` keep their own meanings. A class prefix
+declares a pattern or selects a definition by contract or class name. Brackets
+in an annotation supply that contract's arguments. Parentheses retain their
+existing use for grouping and constructor calls. Multiline brackets admit layout
+and a trailing comma.
 
 These are excerpts from the proposed language. Each physical `.x` and `.xi`
 source in executable fixtures starts with its own Douki module docstring.
@@ -49,10 +153,10 @@ type Set[Any]
 ```
 
 The proposed `builtins/collections.xi` will attach `List` to the lowercase
-`list` class. For a complete milestone 2 program using the same contract on a
-user-defined class, see the
-[retry policy example](classes.md#reusable-annotation-contracts). The guide test
-compiles and runs that example directly.
+`list` class. See the
+[tested retry policy example](https://github.com/xmnlab/arx/blob/feat/xi-annotation-contracts/docs/arx/classes.md#reusable-annotation-contracts).
+The documentation test compiles and executes that exact program for
+`RetryPolicy[str]` and `RetryPolicy[i64]`.
 
 ## Baseline and ownership
 
@@ -97,10 +201,11 @@ Existing names identify implementation seams to change or reuse.
 - **Lookup and diagnostics.** A contract occupies a compile-time declaration
   slot. Its name is importable, supports aliases, and cannot be used as a
   constructor or ordinary value. Duplicate local names are rejected. Use an
-  import alias to disambiguate. `[]` in an expression continues to mean the
-  existing expression operation. Diagnose malformed syntax in Arx, invalid
-  contract applications or operations in IRx, and missing linked symbols at link
-  time. Preserve the user file and Unicode line/column in each phase.
+  import alias to disambiguate. In expressions, resolve `Box[i32](1)` as
+  explicit class construction and `handlers[i](x)` as a call through an indexed
+  value according to the resolved callee. Diagnose malformed syntax in Arx,
+  invalid contract applications or operations in IRx, and missing linked symbols
+  at link time. Preserve the user file and Unicode line/column in each phase.
 - **Scope and order.** M1 is the first useful standalone delivery. M2–M6 are
   subsequent implementation PRs, with M6 deprecation/removal gated on parity.
   Each row below introduces its contract with an executable consumer. Rebase on
@@ -123,7 +228,7 @@ names. All sequences of declarations, arguments or symbols preserve order.
 
 | Introduced | Interface, owner and consumers                                                                                                                                                                        | Invariant                                                                                                                                                                                                                         |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| M1         | Arx `module_sources.find_module_sources(root: Path, relative: Path, *, module_name=None) -> ModuleSources \| None` for resolution and native-origin verification                                      | `None` means no candidate in this root. An ambiguous candidate raises the existing import-resolution error. `ModuleSources` is immutable.                                                                                         |
+| M1         | Arx `module_sources.find_module_sources(root: Path, relative: Path) -> ModuleSources \| None` for resolution and native-origin verification                                                           | `None` means no candidate in this root. An ambiguous candidate raises the existing import-resolution error. `ModuleSources` is immutable.                                                                                         |
 | M1         | Arx `native_packages.prepare_module(module, key, origin, *, manifest=None, owner=None, package_name=None, source_root=None, sources: ModuleSources \| None = None) -> ParsedModule` for CLI and ArxPy | Retain existing arguments. If paired, verify **both** physical origins against the same package and expected logical path before binding any declaration.                                                                         |
 | M1         | IRx `analyze_modules(root: ParsedModule, resolver: ImportResolver) -> CompilationSession` and `CompilationSession.register_module(parsed_module) -> ParsedModule`                                     | Keep public call shapes and one key per logical module. The registered AST nodes must be the same objects that own provider capabilities.                                                                                         |
 | M2         | ASTx `AnnotationApply(target: AnnotationName, arguments: tuple[AnnotationArgument, ...], *, loc: SourceLocation)` from the Arx parser to IRx `resolve_annotation`                                     | Carries syntax and locations. Only the resolved type reaches lowering. A mixed union is still one argument. A delimiter comma starts another.                                                                                     |
@@ -132,11 +237,12 @@ names. All sequences of declarations, arguments or symbols preserve order.
 | M4         | IRx `NativeClassSpecialization(arguments, create_symbol, release_symbol, method_symbols)` from the manifest adapter to semantic constructor/method/drop plans                                         | The symbol map is keyed by `.xi` method name. The manifest cannot override native widths, result ownership, status handling or compiler privileges.                                                                               |
 
 Design choices needing review before their first implementation are the
-same-stem pairing rule (M1), contextual construction of an ordinary Arx class
-(M2), the checked-token ABI and explicit per-specialization mapping (M4), and
-the repetition/alternative spelling for schema and shape contracts (M5). They
-are proposals with worked consumers. A revision changes this table and the
-dependent acceptance examples together.
+same-stem pairing rule (M1), the M2 implementation of the agreed contextual and
+explicit constructor forms, the checked-token ABI and explicit
+per-specialization mapping (M4), and application of the agreed repetition and
+alternatives to schema and shape contracts (M5). They are proposals with worked
+consumers. A revision changes this table and the dependent acceptance examples
+together.
 
 ## M1. Import and link a third-party `.xi` function
 
@@ -151,7 +257,7 @@ and target ABI.
 
 1. **Source discovery.** Add Arx `module_sources.py` with the immutable
    `ModuleSources(implementation: Path | None, interface: Path | None)` and
-   `find_module_sources(root: Path, relative: Path, *, module_name=None) -> ModuleSources | None`.
+   `find_module_sources(root: Path, relative: Path) -> ModuleSources | None`.
    Require one physical source at minimum, check flat-versus-package ambiguity
    at a single root, and retain both physical paths in a pair. Determine the
    physical source kind once via `SourceKind.IMPLEMENTATION` or `INTERFACE` (new
@@ -245,164 +351,115 @@ M1 even if later milestones are postponed.
 ## M2. Attach a reusable contract to an ordinary Arx class
 
 **Deliver together.** A package declares `type List[Any]`, another file imports
-it, defines `class RetryPolicy[List]`, and an application constructs and uses
+it, places `@[List]` before `class RetryPolicy:`, and an application uses
 policies for two concrete result types. Use the same mechanism for a
 user-authored two-slot declaration, e.g. `type Pair[key: Any, value: Any]`. This
 tests ordered binding independently of built-in names. The slots describe the
 annotation structure. Using a slot in a field or method additionally requires
 the ordinary class implementation to support that concrete type.
 
-1. **ASTx.** Extend M1's `annotations.py` with
-   `AnnotationContractDecl(name, alternatives, *, loc)`,
-   `AnnotationPattern(slots)`,
-   `AnnotationSlot(name, kind, cardinality, *, loc)`,
-   `AnnotationApply(target, arguments, *, loc)` and
-   `AnnotationName(parts, *, loc)`. `parts` is a tuple of path segments.
-   `alternatives` and `slots` are ordered tuples. `AnnotationApply` and
-   `AnnotationName` are type-expression nodes compatible with the existing
-   `astx.DataType` annotation fields. Preserve raw argument nodes and locations.
-   In M2 each pattern has one or more required `Any` slots with optional,
-   distinct labels and each argument is a type expression. Introduce additional
-   slot kinds and argument node variants only with their first consumer in M5.
-   Extend the exported ASTx `classes_ext.ClassDefStmt` with keyword-only
-   `annotation_contract: AnnotationName | None = None`. Preserve `bases`,
-   fields, methods and existing constructor defaults. Update ASTx `__init__.py`,
-   structural representations, and `ASTKind` where a new node is introduced.
-2. **Arx grammar.** Extend `parser/types.py` with
-   `parse_annotation_contract(self) -> astx.AnnotationContractDecl` and
-   `parse_annotation_arguments(self) -> tuple[astx.AnnotationArgument, ...]`.
-   Define `AnnotationArgument` as the union of supported ASTx node types,
-   initially `DataType`. Add variant types to this alias in M5. Keep the
-   existing `parse_type` call signature and `TypeUseContext`. Each slot parses a
-   complete type expression with union support. Validate allowed variants via
-   typed ASTx nodes and fail-closed IRx visitors. Dispatch `type Name =` to the
-   alias parser, `type Name[` to a contract, and `type(` to the existing
-   expression path. Extend `parse_class_decl` before parsing its optional base
-   list. Emit `AnnotationName` in a class annotation when a name may refer to a
-   slot in its imported contract. This avoids reading another file from the
-   parser. Preserve `@<T: ...>` on functions and methods.
-3. **IRx declaration order.** In `analysis/api.py:analyze_modules`,
-   `analysis/session.py`,
-   `analysis/handlers/base.py:_predeclare_module_members`,
-   `analysis/handlers/imports.py` and `analysis/registry.py`, collect names for
-   the reachable graph before resolving contract uses in signatures, aliases,
-   bases or fields. Split name registration from signature normalization
-   wherever the current predeclaration normalizes too early. Use the same path
-   for the single-module host. Add contract names to the existing export/import
-   model. Support forward references, imported aliases and qualified names.
-   Detect duplicate declarations, recursive resolution and a value where a
-   contract is required at the use site. Include the declaration as related
-   information. Never invent a value or layout for a failed binding.
-4. **IRx semantic interfaces, new in `analysis/annotations.py`.** Keep
-   `bind_annotation(contract: astx.AnnotationContractDecl, use: astx.AnnotationApply, context: SemanticContext) -> BoundAnnotation | None`
-   and
-   `resolve_annotation(use: astx.AnnotationApply, context: SemanticContext, *, site: AnnotationSite) -> astx.DataType | None`.
-   `AnnotationSite` is an IRx enum derived from the owning declaration or
-   expression, covering a field, local, parameter, return, type alias, template
-   bound/argument and nested type. M2 uses it to validate fields. M5 consumes it
-   for runtime layouts without exposing an Arx parser enum to IRx. `None` means
-   a diagnostic was recorded. `BoundAnnotation` stores the resolved contract
-   identity, matched alternative and ordered, named arguments. Keep source
-   locations alongside arguments for errors, outside equality and cache keys.
-   Resolve names in the correct declaring/use scopes. Compose nested
-   applications once and attach the result to the declaration or use via the
-   existing semantic sidecar. Use a typed fallback for unknown argument nodes.
-5. **Real class specialization.** In `analysis/module_symbols.py`,
-   `analysis/symbols.py`, `analysis/types.py`, `analysis/registry.py` and the
-   class-layout and class-method handlers, key specializations by declaring
-   module, class identity and canonical argument identities. The same class
-   reached through an alias shares its specialization. Distinct classes using
-   `List` retain distinct nominal types. Resolve slot occurrences throughout
-   fields, constructor and method signatures and bodies before checking layout,
-   defaults, borrow rules and lifetime. In Arx `parser/types.py` and
-   `parser/declarations.py`, preserve an omitted field initializer (ASTx
-   `Undefined`) until the concrete field type is known. Generate or reject the
-   same default the concrete field would receive. Distinguish omission from an
-   explicit `none`. Reuse `clone_type`, `same_type`, `is_assignable`,
-   `substitute_type` and layout/dispatch generation where applicable. Generate
-   distinct deterministic LLVM symbols for distinct layouts. Cache completed
-   specializations per compilation session, guard in-progress recursion and
-   discard incomplete ones on error. Never mutate a shared generic declaration
-   while analyzing another specialization.
-6. **Implementation consumers.** `analysis/handlers/_expressions/modules.py`
-   (`resolve_call_class` and function-call visitor) and `class_lifecycle.py`
-   propagate an expected specialized class through the annotated initializer.
-   The checked constructor, member accesses and method calls carry concrete
-   class metadata to `builder/lowering/classes.py`. Specialized fields follow
-   the existing restrictions on class-owned storage. A given specialization can
-   fail field layout even when its bracket shape was valid. Ship
-   `stdlib/typing.xi` with importable `List` and `Set` plus the contract grammar
-   in `lexer/syntax.json` in this milestone.
+### Files, symbols, and handoff
 
-**Proof.** Extend `packages/astx/tests/test_classes.py`,
-`packages/arx/tests/python/test_parser_classes.py`,
-`packages/irx/tests/analysis/test_class_semantics.py` and compiled
-`packages/arx/tests/arx/test_classes.x` at their respective boundaries. Check
-two scalar specializations in one binary, cross-module aliasing, wrong arity, a
-mistaken contract in a value position, nested and unparenthesized union
-arguments, invalid field storage, unsupported unconstrained construction,
-ordinary class bases and `type(value)`. Verify normalized signatures and
-distinct LLVM layouts. M3 consumes the same binder, with an existing native
-representation as the result.
+Paths use the package roots defined above. The exports, metadata and resolver
+entry points here also serve M3–M5.
 
-**M2 implementation handoff.** Both the single-module and module-graph analyzers
-use `prepare_annotations` in IRx `analysis/annotations.py` before ordinary
-declaration and signature registration. The pass builds a per-compilation view,
-preserves native declaration identity and copies each specialized class once.
-The existing nominal class registry, field checks, method dispatch and LLVM
-lowering consume the concrete classes. This keeps annotation lookup and slot
-substitution in analysis and avoids a second specialization implementation in
-lowering. `bind_annotation` and `resolve_annotation` retain the signatures
-above. M3 can select a registered built-in provider after binding, at the same
-point where M2 selects an ordinary source class.
+1. **ASTx representations.** In `annotations.py`,
+   `AnnotationContractDecl(name, alternatives, *, loc)` contains ordered
+   `AnnotationPattern(slots)`.
+   `AnnotationSlot(name, kind, cardinality, loc, children=(), value_type=None)`
+   records the constraint; `AnnotationSlot.render()` preserves it in AST output.
+   `AnnotationGroup(arguments, labels, *, loc)` preserves nesting, field order
+   and the kind of an empty bound pack. `AnnotationName(parts, *, loc)` and
+   `AnnotationApply(target, arguments, *, loc)` preserve names and applications.
+   In `classes_ext.py`, `ClassDefStmt.annotation_contract` holds an inline
+   declaration or selector; `ClassConstruct.specialization` carries explicit
+   construction. In `callables.py`, `Argument.pack`, `Argument.keyword_only`,
+   `PackExpansion` and `FunctionCall.callee` retain call syntax through
+   analysis. Register `AnnotationGroupKind` and `PackExpansionKind` in
+   `base.py:ASTKind`. Export the nodes from `astx/__init__.py`. Preserve
+   locations and structural serialization.
+2. **Arx grammar.** `lexer/syntax.json` describes prefixes, modifier tails,
+   value and type slots, repetition and explicit construction. `parser/types.py`
+   owns `parse_annotation_contract`, `parse_class_annotation_prefix`,
+   `parse_shape_slots`, `parse_shape_slot`, `parse_annotation_arguments`,
+   `parse_argument_group` and `parse_shape_argument`. In
+   `parser/declarations.py`, `parse_declaration_prefixes`, `parse_class_decl`,
+   `parse_class_modifiers` and `parse_callable_signature` retain the selected
+   shape independently of bases. Keep mixin signatures in `parser/base.py`,
+   declaration state in `parser/state.py` and predeclaration in `parser/core.py`
+   in sync. In `parser/expressions.py`, `constructor_path`,
+   `parse_postfix_arguments`, postfix call parsing and `parse_call_arguments`
+   preserve the callee, pack uses, source order and lexical shadowing. M1's
+   standalone/paired loader supplies interface declarations. Ship
+   `stdlib/typing.xi`; migrate the class headers in `stdlib/toml.x` and
+   `stdlib/yaml.x` together with their consumers.
+3. **Registration and specialization.** IRx `analysis/api.py:analyze_modules`,
+   `analysis/bindings.py`, `analysis/module_interfaces.py`,
+   `analysis/session.py`, `analysis/registry.py` and `analysis/symbols.py`
+   connect imports and nominal identities to `SemanticBinding.type_def` and
+   concrete class metadata. In `analysis/annotations.py`,
+   `prepare_annotations(modules, affected, context, bindings, session)`,
+   `AnnotationResolver.register_type_defs`, `register_class_type_def` and
+   `compatible_type_defs` resolve explicit and inherited definitions, diagnosing
+   cycles and incompatible bases. `bind_annotation(contract, use, context)` uses
+   `match_slots` and `match_slot`; `resolve_annotation(use, context, *, site)`,
+   `identity` and `AnnotationResolver.specialize` select/cache the concrete
+   class. `BoundAnnotation(contract_key, alternative_index, arguments)` records
+   ordered bindings in `BOUND_ANNOTATION`. Keys distinguish class, type, checked
+   integer value and width, grouping, and ordered field names. Preserve module
+   identity under aliases and source ranges in diagnostics. M2 accepts one
+   declaration pattern. M5 extends the same entry points to alternatives.
+4. **Link through the class.** `AnnotationTree.argument`, `rewrite`,
+   `expand_method` and `expand_operands` bind fields, annotations, signatures
+   and value references before ordinary class analysis. Both constructor forms
+   must check the same initializer.
+   `analysis/handlers/_expressions/{class_access,modules}.py`,
+   `analysis/validation.py:validate_indirect_call` and
+   `analysis/resolved_nodes.py:CallResolution` preserve specialization and
+   indirect callees. `analysis/call_arguments.py:argument_slots` binds concrete
+   parameters and keyword-only names. In
+   `analysis/handlers/_declarations/class_members.py`,
+   `_resolve_declared_class_members(class_, mro)` checks the inherited return
+   type, keyword-only positions and their names. Layout and LLVM lowering
+   consume analyzed concrete methods. Preserve existing initialization, storage
+   and ownership restrictions.
+5. **Verification and public surfaces.** Cover parsing and locations in
+   `packages/arx/tests/python/{test_lexer,test_parser,test_parser_classes}.py`,
+   AST structure in `packages/astx/tests/test_classes.py`, class metadata in
+   `packages/irx/tests/analysis/test_class_semantics.py`, and IR/native behavior
+   in
+   `packages/arx/tests/python/{test_keyword_calls,test_codegen_ast_output,test_documentation}.py`
+   and `packages/arx/tests/arx/{test_classes,test_functions}.x`. Exercise
+   standalone/paired interfaces, import identity, two specializations in one
+   binary, an inherited or selected definition, a wrong kind/arity/width, empty
+   and nonempty packs, keyword order, forwarding, override mismatch, and calls
+   through indexed locals. Reconcile
+   `docs/arx/{classes,datatypes,functions,syntax,xi-implementation-plan}.md`.
+   The external editor repository owns its generated grammar; record its
+   synchronization independently.
 
-The guide test exercises the imported one-slot contract. The compiled class
-suite checks fields and methods across specializations of user-defined one- and
-two-slot contracts. The cross-module translation test verifies LLVM layouts and
-reuse through renamed and qualified imports. ASTx and IRx tests cover structure,
-unsupported arguments and repeated compilation of the same source. Contract-only
-packages require no native provider.
+**Value parameter example.** `@[T: Any, N: Value[i64]]` before `class Window:`
+permits `Window[i32, 4]`. A field can use `T` and a method returning `i64` can
+return `N`. Users may supply a signed integer literal or forward an
+already-bound value. Check representability before specialization and retain its
+declared integer type. An annotation requiring a type rejects a value and vice
+versa. `Window[i32, 4]` and `Window[i32, 5]` have distinct identities even if
+their physical storage is identical. Arbitrary runtime expressions and general
+constant evaluation have no role in this milestone.
 
-On Linux x86-64 with CPython 3.14.10 and developer runtime type checks disabled,
-a fixture with 64 function signatures referring to two class types produced
-exactly two layouts. Seven timed semantic analyses after two warm-ups, with a
-freshly parsed module per run and parsing outside the timer, yielded the
-following wall times.
-
-| Implementation and annotation             |  Median |      Min–max |
-| ----------------------------------------- | ------: | -----------: |
-| M1 baseline, two explicit classes         | 33.3 ms | 29.2–36.0 ms |
-| M2, the same two explicit classes         | 36.1 ms | 34.1–36.7 ms |
-| M2, one contract class used at two widths | 36.6 ms | 35.1–41.8 ms |
-
-**Class metadata and milestone handoff.** M1 already loads declaration-only
-`.xi` modules and preserves their source locations. M2 owns both anonymous and
-named positions and the class metadata they need. An ASTx `AnnotationSlot.name`
-is optional. IRx stores the resolved declaration as `type_def` on the class's
-visible binding and on each concrete `SemanticClass`. `BOUND_ANNOTATION` retains
-the actual ordered arguments per specialization.
-
-A class header may select a definition directly or through another class.
-Parentheses alone confer base membership. If the selection is omitted, the first
-base with a definition supplies it. Each other base that provides a definition
-must accept the same argument structure. Labels belong to their declaring
-contract. IRx specializes each base with the corresponding positional arguments
-and preserves nominal inheritance and the usual constructor rules. A class's
-default definition still requires concrete arguments at use sites.
-`type List[element]` and an unparameterized `counts: list` are invalid.
-
-M3 must reuse `type_def` when registering the actual lowercase native classes.
-Verify both `class Derived[list](MyBaseList)` and `class Derived(list)` after
-registration. The former selects the bracket definition only. The latter
-inherits native collection behavior, so its allocation, layout, and release must
-be validated against the existing runtime. M5 extends compatibility checks with
-each structured constraint and alternative it introduces.
+Rust calls this a const generic parameter, as in `const N: usize`. C++ calls it
+a constant template parameter, as in `template<class T, int N>`. Arx marks the
+distinction in the declaration with `N: Value[i64]`; the argument site stays
+`Window[i32, 4]`. See the
+[Rust Reference](https://doc.rust-lang.org/reference/items/generics.html#const-generics)
+and the [C++ draft](https://eel.is/c++draft/temp.param).
 
 ## M3. Move list and set annotation and constructor identity onto declarations
 
-**Deliver together.** `class list[List]` and `class set[Set]` are declared in
-bundled `builtins/collections.xi`. An annotation and a constructor resolve the
-same class. Operations on each still use their existing runtime semantics.
+**Deliver together.** `@[List]` before `class list:` and `@[Set]` before
+`class set:` are declared in bundled `builtins/collections.xi`. An annotation
+and a constructor resolve the same class. Operations on each still use their
+existing runtime semantics.
 
 1. **Class interfaces.** Introduce ASTx
    `ClassInterfaceDecl(name, *, methods, annotation_contract=None, loc)` in
@@ -483,7 +540,8 @@ contract. Applications construct a specialization and use its declared method.
 import List from stdlib.typing
 
 
-class Samples[List]:
+@[List]
+class Samples:
   fn __init__(self, initial: i32) -> none
   fn read(self) -> i32
 ```
@@ -589,29 +647,32 @@ methods = { read = "acme_samples_i32_read" }
 
 ## M5. Declare the Tensor and DataFrame annotation shapes
 
-**Proposed contract declarations in `stdlib/typing.xi`.** `Integer` denotes a
-compile-time integer literal, `Field` an identifier and its complete type after
-a colon, and `Ellipsis` the literal `...`. A trailing `+` on a slot kind in a
-contract requires one or more entries. The bracket alternatives describe
-distinct shapes. These spellings are contextual in a contract declaration.
+**Proposed contract declarations in `stdlib/typing.xi`.** `Value[i64]` accepts a
+compile-time integer representable in the declared width, `Field` an identifier
+and its complete type after a colon, and `...` is a literal alternative. A
+trailing `+` on a slot kind in a contract requires one or more entries. The
+bracket alternatives describe distinct shapes. These spellings are contextual in
+a contract declaration.
 
 ```arx
-type Tensor[item: Any, dims: Integer+] | [item: Any, shape: Ellipsis]
-type DataFrame[columns: Field+] | [schema: Ellipsis]
+type Tensor[dtype: Any, dims: Value[i64]+] | [dtype: Any, ...]
+type DataFrame[columns: Field+] | [...]
 ```
 
 Examples to preserve are `tensor[i32, 2, 3]`, `tensor[i32, ...]`,
 `dataframe[id: i64, label: str | none]` and `dataframe[...]`. An application
-class such as `class ReportSchema[DataFrame]` can consume the named-field form
-without acquiring Arrow operations. Built-in lowercase `tensor` and `dataframe`
-attach the two capitalized contracts through the same class header as `list`.
+class such as `@[DataFrame]` before `class ReportSchema:` can consume the
+named-field form without acquiring Arrow operations. Built-in lowercase `tensor`
+and `dataframe` attach the two capitalized contracts through the same class
+header as `list`.
 
-1. Extend ASTx `annotations.py` with located integer, named-field and ellipsis
-   arguments, the three slot kinds and a repeated-tail cardinality. Argument
-   order is significant, including column order. Keep the M2 constructors and
-   binder entry points. In `parser/types.py:parse_annotation_arguments` parse a
-   named field via `identifier :`, an integer with optional sign, an ellipsis as
-   one token sequence, and all other type arguments recursively. No arbitrary
+1. Reuse M2’s named entries and repeated groups in ASTx `annotations.py`; reuse
+   M2’s integer literals and introduce the literal ellipsis and distinguishable
+   alternatives in M5. Argument order is significant, including column order.
+   Keep the M2 constructors and binder entry points. Extend
+   `parser/types.py:parse_argument_group`, `parse_shape_argument` and
+   `parse_annotation_contract` for top-level named fields and a located
+   ellipsis. Reuse the existing integer and nested-type paths. No arbitrary
    expression executes in a contract. Put the new forms in `lexer/syntax.json`
    and exercise multiline brackets and optional trailing commas. Reject
    duplicate slot names, non-terminal repeats, duplicate or overlapping
@@ -649,16 +710,13 @@ attach the two capitalized contracts through the same class header as `list`.
 
 **Other annotation families.** `Pair[key: Any, value: Any]` from M2 already
 demonstrates the structure a map can use. `arrow_map` is an Arrow column type.
-Introducing a general owning map would be a separate language feature. Track the
-public spelling of every built-in and standard-library type toward a shipped
-`.xi` declaration, including scalar types and aliases currently recognized by
-the parser. Keep their representations and operations with the compiler or
-runtime that implements them. Inventory the remaining `sequence`, `series`,
-`nullable`, `weak`, `range`, Arrow decimal, time/unit and nested column
-constructors when planning their migration. Record each current arity, context,
-representation and owner. A new slot kind, such as a string-literal unit,
-belongs in the PR that first uses it. Existing behavior for those unmigrated
-families must continue to work inside a migrated annotation.
+Introducing a general owning map would be a separate language feature. Inventory
+the remaining `sequence`, `series`, `nullable`, `weak`, `range`, Arrow decimal,
+time/unit and nested column constructors when planning their migration. Record
+each current arity, context, representation and owner. A new slot kind, such as
+a string-literal unit, belongs in the PR that first uses it. Existing behavior
+for those unmigrated families must continue to work inside a migrated
+annotation.
 
 ## M6. Migrate native declarations and deprecate surface `extern`
 
@@ -746,5 +804,7 @@ allocation before merging and report an unavailable measurement explicitly.
 merged SHA, shipped signatures, tests and measurements. Record any variance next
 to the interface that changed and amend all dependent milestones in that same
 PR. If a representation must change, identify its callers, migrate them
-together, and show why the previous acceptance examples still work. The first
-implementation PR includes this plan and the contributor-workflow update.
+together, and show why the previous acceptance examples still work. For each
+milestone, synchronize this issue and the repository plan with the merged
+signatures and accepted `.xi` declarations. Carry forward the one- and
+two-position tests from #288.

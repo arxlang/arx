@@ -226,10 +226,15 @@
     },
     "annotations": {
       "start": "@[",
-      "separator": ",",
       "end": "]",
-      "modifiers": ["public", "private", "protected", "abstract"],
-      "targets": ["class"]
+      "targets": ["class"],
+      "selector": "contract or class name",
+      "inline": "ordered slots or nested bracket groups",
+      "slot": "[name:] (Any | Value[integer_type] | Field) [* | +]",
+      "class_header": "class name[(bases)] [:: modifiers]:",
+      "class_modifiers": ["public", "private", "protected", "abstract"],
+      "constructor": "Class[arguments](operands)",
+      "method_packs": ["*args: Args", "**kwargs: Kwargs"]
     },
     "function_decorator": {
       "form": "@name",
@@ -251,9 +256,9 @@
       "allows_trailing_comma": true
     },
     "annotation_contract": {
-      "declaration": "type Name[Any, label: Any, ...]",
-      "class_header": "class Name[Contract](Base):",
-      "application": "Name[type, ...]",
+      "declaration": "type Name[slots]",
+      "class_header": "@[Contract] or @[slots] before class Name(Base) :: modifiers:",
+      "application": "Name[arguments]",
       "multiline": true,
       "trailing_comma": true
     },

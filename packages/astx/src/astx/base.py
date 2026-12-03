@@ -223,6 +223,8 @@ class ASTKind(Enum):
     AnnotationContractDeclKind = -906
     AnnotationNameKind = -907
     AnnotationApplyKind = -908
+    AnnotationGroupKind = -909
+    PackExpansionKind = -910
 
     # subscrpts
     SubscriptExprKind = -1000

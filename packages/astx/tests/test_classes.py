@@ -177,3 +177,19 @@ def test_annotation_contract_structure() -> None:
     assert ref.loc is loc
     with pytest.raises(ValueError, match="nonempty path"):
         astx.AnnotationName((), loc=loc)
+
+
+def test_nested_value_slot_structure() -> None:
+    """
+    title: Preserve nested slot constraints and cardinality in AST output.
+    """
+    loc = astx.SourceLocation(2, 1)
+    dims = astx.AnnotationSlot("dims", "Value", "+", loc, (), astx.Int64())
+    group = astx.AnnotationSlot(None, "Group", "required", loc, (dims,))
+    pattern = astx.AnnotationPattern((group,))
+    decl = astx.AnnotationContractDecl("Shape", (pattern,), loc=loc)
+    text = str(decl.get_struct(simplified=True))
+    assert group.render() in text
+    assert "Value[Int64]+" in group.render()
+    with pytest.raises(ValueError, match="aligned labels"):
+        astx.AnnotationGroup((astx.Int64(),), (), loc=loc)

@@ -34,6 +34,14 @@ fn add(a: i32, b: i32) -> i32:
   return a + b
 ````
 
+## Class annotation arguments
+
+A class may declare both a type and a compile-time integer value, for example
+`@[T: Any, N: Value[i64]]`. In `Window[i32, 4]`, `i32` specifies the element
+type and `4` is a value of the declared integer type. A bare class name cannot
+supply a required argument. See the
+[class examples](classes.md#type-and-value-parameters).
+
 ## Collection annotations
 
 Runtime-shaped `tensor[T, ...]` remains parameter-only; indexed access requires

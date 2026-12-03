@@ -1228,7 +1228,7 @@ class CallResolution:
     implicit_conversions: tuple[ImplicitConversion | None, ...] = ()
     arguments: ResolvedCallArguments | None = None
     sequence_arguments: tuple[ResolvedSequenceAccess | None, ...] = ()
-    indirect_callee: astx.Identifier | None = None
+    indirect_callee: astx.DataType | None = None
     indirect_signature: tuple[object, ...] | None = None
 
 

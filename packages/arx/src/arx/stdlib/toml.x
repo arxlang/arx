@@ -399,8 +399,7 @@ fn datetime_kind(
   return 0
 
 
-@[private]
-class TomlParser:
+class TomlParser :: private:
   ```
   title: Cursor for one TOML document.
   ```

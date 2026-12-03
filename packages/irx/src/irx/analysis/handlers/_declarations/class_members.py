@@ -309,6 +309,11 @@ class DeclarationClassMemberVisitorMixin(DeclarationClassMethodVisitorMixin):
                     parameter.bound, node=method, storage_required=False
                 )
             for argument in method.prototype.args.nodes:
+                if argument.pack is not None:
+                    self.context.diagnostics.add(
+                        "method pack requires a matching class annotation",
+                        node=argument,
+                    )
                 self._resolve_declared_type(argument.type_, node=argument)
             self._resolve_declared_type(
                 method.prototype.return_type,
@@ -335,6 +340,13 @@ class DeclarationClassMemberVisitorMixin(DeclarationClassMethodVisitorMixin):
             signature_key = self._method_signature_key(
                 method.name, signature, call_key=call_key
             )
+            keyword_only = [
+                f"{index}:{arg.name}"
+                for index, arg in enumerate(method.prototype.args)
+                if arg.keyword_only
+            ]
+            if keyword_only:
+                signature_key += "[" + ",".join(keyword_only) + "]"
             if not is_static and any(
                 argument.name == IMPLICIT_METHOD_RECEIVER_NAME
                 for argument in method.prototype.args.nodes
@@ -459,12 +471,23 @@ class DeclarationClassMemberVisitorMixin(DeclarationClassMethodVisitorMixin):
                 if inherited.signature_key == signature_key
             )
             if inherited_same_call and not inherited_same_signature:
+                detail = (
+                    "cannot overload inherited methods only by return type"
+                )
+                if keyword_only or any(
+                    isinstance(candidate.declaration, astx.FunctionDef)
+                    and any(
+                        arg.keyword_only
+                        for arg in candidate.declaration.prototype.args
+                    )
+                    for candidate in inherited_same_call
+                ):
+                    detail = (
+                        "must preserve the inherited return type and "
+                        "keyword-only parameters"
+                    )
                 self.context.diagnostics.add(
-                    (
-                        f"Class method '{class_.name}.{method.name}' "
-                        "cannot overload inherited methods only by "
-                        "return type"
-                    ),
+                    (f"Class method '{class_.name}.{method.name}' {detail}"),
                     node=method,
                     code=DiagnosticCodes.SEMANTIC_DUPLICATE_DECLARATION,
                 )

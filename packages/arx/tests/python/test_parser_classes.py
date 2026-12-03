@@ -70,8 +70,7 @@ def test_parse_complex_class_module_with_irx_class_nodes() -> None:
     tree = _parse_module(
         dedent(
             """
-            @[public, abstract]
-            class Shape:
+            class Shape :: public abstract:
               ```
               title: Shape
               summary: Declares one abstract area protocol for shape types.
@@ -637,7 +636,7 @@ def test_annotation_arguments_preserve_shape_and_location() -> None:
     """
     tree = _parse_module(
         "type Pair[Any, second: Any]\n"
-        "class Sample[shapes.Pair,](Parent):\n  value: second\n"
+        "@[shapes.Pair,]\nclass Sample(Parent):\n  value: second\n"
         "fn read(x: Sample[\n  list[i32],\n  i64 | none,\n]) -> i32:\n"
         "  return 0\n"
     )
@@ -648,7 +647,7 @@ def test_annotation_arguments_preserve_shape_and_location() -> None:
         ("second", "Any"),
     ]
     assert isinstance(cls, astx.ClassDefStmt)
-    assert cls.annotation_contract is not None
+    assert isinstance(cls.annotation_contract, astx.AnnotationName)
     assert cls.annotation_contract.parts == ("shapes", "Pair")
     assert cls.bases[0].name == "Parent"
     assert isinstance(fn, astx.FunctionDef)
@@ -656,7 +655,7 @@ def test_annotation_arguments_preserve_shape_and_location() -> None:
     assert isinstance(use, astx.AnnotationApply)
     assert isinstance(use.arguments[0], astx.ListType)
     assert isinstance(use.arguments[1], astx.UnionType)
-    assert (use.arguments[1].loc.line, use.arguments[1].loc.col) == (6, 3)
+    assert (use.arguments[1].loc.line, use.arguments[1].loc.col) == (7, 3)
 
 
 def test_contract_label_requires_a_constraint() -> None:

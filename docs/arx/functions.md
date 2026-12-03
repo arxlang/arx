@@ -305,3 +305,10 @@ extern putchard(x: i32) -> i32
 File references. Their restricted native settings are not arbitrary Python
 keyword forwarding. [Class constructors](classes.md) bind keywords through
 `__init__`; ordinary function/method binding follows the rules above.
+
+## Typed method packs
+
+A specialized class method may receive `*args: Args` and `**kwargs: Kwargs` when
+its class annotation declares the corresponding positional and named groups.
+Every keyword in a specialization is required. See
+[the Mapper example](classes.md#statically-typed-method-packs).

@@ -158,6 +158,9 @@ fn test_callable_ellipsis() -> none:
   handlers.append(erase_signature(always_five))
   handlers.append(increment_local)
 
+  assert handlers[0]() == 5
+  assert handlers[1](8) == 9
+
   handler: auto = handlers[0]
   assert handler() == 5
   handler = handlers[1]

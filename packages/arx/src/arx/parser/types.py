@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import copy
 
-from typing import cast
+from typing import Literal, cast
 
 import astx
 
@@ -208,32 +208,164 @@ class TypeParserMixin(ParserMixinBase):
         title: Parse complete type arguments between brackets.
         returns: Located type arguments in source order.
         """
+        group = self.parse_argument_group()
+        if any(group.labels):
+            raise ParserException(
+                "keyword entries require a nested group", group.loc
+            )
+        return group.arguments
+
+    def parse_argument_group(self) -> astx.AnnotationGroup:
+        """
+        title: Parse nested argument brackets and preserve field names.
+        returns: Located group with ordered names and arguments.
+        """
+        loc = self.tokens.cur_tok.location
         previous = self.tokens.ignore_indentation
         self.tokens.ignore_indentation = True
         arguments: list[astx.DataType] = []
+        labels: list[str | None] = []
         try:
             self._consume_operator("[")
             while not self._is_operator("]"):
-                location = self.tokens.cur_tok.location
-                item = self.parse_type(
-                    allow_union=True, type_context=TypeUseContext.NESTED
-                )
-                item.loc = location
-                arguments.append(item)
+                label = None
+                if (
+                    self.tokens.cur_tok.kind == TokenKind.identifier
+                    and self._peek_token().value == ":"
+                ):
+                    label = str(self.tokens.cur_tok.value)
+                    self.tokens.get_next_token()
+                    self._consume_operator(":")
+                labels.append(label)
+                arguments.append(self.parse_shape_argument())
                 if self._is_operator("]"):
                     break
                 self._consume_operator(",")
         finally:
             self.tokens.ignore_indentation = previous
         self._consume_operator("]")
-        return tuple(arguments)
+        return astx.AnnotationGroup(tuple(arguments), tuple(labels), loc=loc)
 
-    @private
-    @typechecked
+    def parse_shape_argument(self) -> astx.DataType:
+        """
+        title: Read a complete type, group, or signed compile-time integer.
+        returns: Argument at this position.
+        """
+        loc = self.tokens.cur_tok.location
+        if self._is_operator("["):
+            return self.parse_argument_group()
+        if (
+            self.tokens.cur_tok.kind == TokenKind.int_literal
+            or self._is_operator("-")
+        ):
+            sign = 1
+            if self._is_operator("-"):
+                self._consume_operator("-")
+                sign = -1
+            if self.tokens.cur_tok.kind != TokenKind.int_literal:
+                raise ParserException("expected an integer literal", loc)
+            number = sign * cast(int, self.tokens.cur_tok.value)
+            self.tokens.get_next_token()
+            return astx.LiteralInteger(number, loc=loc)
+        item = self.parse_type(
+            allow_union=True, type_context=TypeUseContext.NESTED
+        )
+        item.loc = loc
+        return item
+
+    def parse_shape_slots(self) -> astx.AnnotationPattern:
+        """
+        title: Read the slots in a single bracket group.
+        returns: Located slot pattern.
+        """
+        slots: list[astx.AnnotationSlot] = []
+        self._consume_operator("[")
+        while not self._is_operator("]"):
+            slots.append(self.parse_shape_slot())
+            if self._is_operator("]"):
+                break
+            self._consume_operator(",")
+        self._consume_operator("]")
+        return astx.AnnotationPattern(tuple(slots))
+
+    def parse_shape_slot(self) -> astx.AnnotationSlot:
+        """
+        title: Read one contextual constraint with optional label
+          and cardinality.
+        returns: One declared slot.
+        """
+        token = self.tokens.cur_tok
+        if self._is_operator("["):
+            pattern = self.parse_shape_slots()
+            return astx.AnnotationSlot(
+                None, "Group", "required", token.location, pattern.slots
+            )
+        name = None
+        if self._peek_token().value == ":":
+            if token.kind != TokenKind.identifier:
+                raise ParserException(
+                    "expected a position name", token.location
+                )
+            name = str(token.value)
+            self.tokens.get_next_token()
+            self._consume_operator(":")
+        constraint = self.tokens.cur_tok
+        kind = constraint.value
+        if kind not in ("Any", "Field", "Value"):
+            raise ParserException(
+                "expected Any, Value or Field constraint", constraint.location
+            )
+        self.tokens.get_next_token()
+        value_type = None
+        if kind == "Value":
+            self._consume_operator("[")
+            value_type = self.parse_type()
+            self._consume_operator("]")
+        cardinality: Literal["required", "*", "+"] = "required"
+        if self._is_operator("*") or self._is_operator("+"):
+            cardinality = cast(Literal["*", "+"], self.tokens.cur_tok.value)
+            self.tokens.get_next_token()
+        return astx.AnnotationSlot(
+            name,
+            cast(Literal["Any", "Field", "Value"], kind),
+            cardinality,
+            token.location,
+            value_type=value_type,
+        )
+
+    def parse_class_annotation_prefix(
+        self,
+    ) -> astx.AnnotationName | astx.AnnotationPattern:
+        """
+        title: Distinguish a named selector from an inline pattern.
+        returns: Named selector or inline pattern.
+        """
+        previous = self.tokens.ignore_indentation
+        self.tokens.ignore_indentation = True
+        try:
+            if (
+                self._peek_token().kind == TokenKind.identifier
+                and self._peek_token().value not in ("Any", "Field", "Value")
+                and self._peek_token(1).value in (".", "]", ",")
+            ):
+                self._consume_operator("[")
+                selector = self.parse_annotation_name()
+                if self._is_operator(","):
+                    self._consume_operator(",")
+                self._consume_operator("]")
+                return selector
+            pattern = self.parse_shape_slots()
+            if not pattern.slots:
+                raise ParserException("empty annotation is not allowed")
+            return pattern
+        finally:
+            self.tokens.ignore_indentation = previous
+
     def parse_annotation_contract(self) -> astx.AnnotationContractDecl:
         """
-        title: Read an annotation contract declaration.
-        returns: Contract declaration with ordered slots.
+        title: Read an importable annotation pattern in implementation or
+          interface source.
+        returns: Named declaration with its pattern.
         """
         loc = self.tokens.cur_tok.location
         self._consume_identifier_value("type")
@@ -241,38 +373,13 @@ class TypeParserMixin(ParserMixinBase):
         name = str(self.tokens.cur_tok.value)
         self._validate_type_alias_name(name)
         self.tokens.get_next_token()
-        slots: list[astx.AnnotationSlot] = []
         previous = self.tokens.ignore_indentation
         self.tokens.ignore_indentation = True
         try:
-            self._consume_operator("[")
-            while not self._is_operator("]"):
-                slot = self.tokens.cur_tok
-                if slot.kind != TokenKind.identifier:
-                    raise ParserException(
-                        "Expected an annotation constraint or a position name",
-                        slot.location,
-                    )
-                label = None
-                if self._peek_token().value == ":":
-                    label = str(slot.value)
-                    self.tokens.get_next_token()
-                    self._consume_operator(":")
-                self._consume_identifier_value("Any")
-                slots.append(
-                    astx.AnnotationSlot(
-                        label, "Any", "required", slot.location
-                    )
-                )
-                if self._is_operator("]"):
-                    break
-                self._consume_operator(",")
+            pattern = self.parse_shape_slots()
         finally:
             self.tokens.ignore_indentation = previous
-        self._consume_operator("]")
-        return astx.AnnotationContractDecl(
-            name, (astx.AnnotationPattern(tuple(slots)),), loc=loc
-        )
+        return astx.AnnotationContractDecl(name, (pattern,), loc=loc)
 
     def parse_type_alias_decl(self) -> None:
         """

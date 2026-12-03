@@ -198,7 +198,8 @@ fn test_class_copy() -> none:
 
 type Stored[value_type: Any]
 
-class Cell[Stored](BaseCounter):
+@[Stored]
+class Cell(BaseCounter):
   ```
   title: Store an item with the type supplied by the caller
   ```
@@ -211,13 +212,15 @@ class Cell[Stored](BaseCounter):
     stored: value_type = self.item
     return stored
 
-class Reading[Stored](BaseCounter):
+@[Stored]
+class Reading(BaseCounter):
   measurement: value_type
 
   fn measure(self) -> value_type:
     return self.measurement
 
-class CountedCell[List](Reading):
+@[List]
+class CountedCell(Reading):
   ```
   title: Count reads while retaining the typed base storage
   ```
@@ -228,7 +231,8 @@ class WideCell(CountedCell):
   title: Inherit both the definition and ordinary members
   ```
 
-class Meter[WideCell](BaseCounter):
+@[WideCell]
+class Meter(BaseCounter):
   ```
   title: Reuse the definition independently of the base class
   ```
@@ -236,7 +240,8 @@ class Meter[WideCell](BaseCounter):
 
 type Pair[key: Any, value: Any]
 
-class Entry[Pair]:
+@[Pair]
+class Entry:
   key: key
   value: value
 
@@ -266,3 +271,54 @@ fn test_annotation_contracts() -> none:
   selected.ticks = 7
   assert selected.value == 41
   assert selected.ticks == 7
+
+
+@[T: Any, N: Value[i64]]
+class Window:
+  fill: T
+
+  fn __init__(self, fill: T) -> none:
+    self.fill = fill
+
+  fn width(self) -> i64:
+    return N
+
+  fn forward(self) -> i64:
+    other: Window[T, N] = Window(self.fill)
+    return other.width()
+
+
+fn combine(number: i32, strict: bool, extra: i32) -> i32:
+  assert strict
+  return number + extra
+
+
+@[[Args: Any*], [Kwargs: Field*], R: Any]
+class Mapper:
+  calls: i32
+
+  fn map(self, *args: Args, **kwargs: Kwargs) -> R:
+    return combine(*args, **kwargs)
+
+
+fn test_shape_values() -> none:
+  ```
+  title: Bind a type, constant, and two ordered static packs.
+  ```
+  wide: Window[i32, 4] = Window(7)
+  small: auto = Window[i32, 2](8)
+  assert wide.width() == 4
+  assert small.width() == 2
+  assert small.forward() == 2
+  op: Mapper[[i32], [strict: bool, extra: i32], i32] = Mapper()
+  assert op.map(2, extra=3, strict=true) == 5
+  empty: PackCounter[[], []] = PackCounter()
+  assert empty.zero() == 0
+
+
+@[[Args: Any*], [Kwargs: Field*]]
+class PackCounter:
+  count: i32
+
+  fn zero(self, *args: Args, **kwargs: Kwargs) -> i32:
+    return self.count
