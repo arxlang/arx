@@ -104,6 +104,15 @@ def test_integer_bitwise_rejects_other_scalar_domains(
         analyze(expression)
 
 
+def test_unsupported_unary_operator_fails_analysis() -> None:
+    """
+    title: Reject a malformed unary node before lowering.
+    """
+    expression = astx.UnaryOp("=", astx.LiteralInt32(1))
+    with pytest.raises(SemanticError, match="unsupported unary operator"):
+        analyze(expression)
+
+
 def test_integer_xor_rejects_incompatible_integer_domains() -> None:
     """
     title: Require a lossless common integer type for XOR.

@@ -66,8 +66,7 @@ case-sensitive.
 ## Reserved forms
 
 Lexical reservation does not promise parsing or lowering. For example, `then` is
-reserved. The contextual spelling `operator` can be used as an ordinary
-identifier. A standalone `@name` line can prefix a top-level
+reserved. A standalone `@name` line can prefix a top-level
 [function declaration](functions.md#function-decorators).
 
 ## Numeric literals

@@ -30,7 +30,7 @@
       "while",
       "with"
     ],
-    "contextual": ["as", "auto", "from", "type", "binary", "unary", "operator"]
+    "contextual": ["as", "auto", "from", "type", "binary", "unary"]
   },
 
   "literals": {
