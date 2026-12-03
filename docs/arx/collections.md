@@ -139,12 +139,13 @@ child list copies it recursively. Indexing and iteration yield independent child
 values. Chained reads can use a child's storage directly when the next index
 expression cannot mutate its owner.
 
-Lists with matching element types support `==` and `!=`. Equality checks lengths
-first, then compares corresponding elements in order and recursively compares
-child lists. String elements compare by contents. Floating-point elements follow
-scalar equality rules, including equal signed zeros and unequal NaNs. A
-comparison evaluates its operands once and protects the left list's storage
-while the right operand is evaluated.
+Lists with matching element types support `==` and `!=`. A list literal on
+either side can take its element type from the other list. Equality checks
+lengths first, then compares corresponding elements in order and recursively
+compares child lists. String elements compare by contents. Floating-point
+elements follow scalar equality rules, including equal signed zeros and unequal
+NaNs. A comparison evaluates its operands once and protects the left list's
+storage while the right operand is evaluated.
 
 ```arx
 rows: list[list[i64]] = [[10, 20], []]
@@ -209,10 +210,11 @@ assert visited.issuperset({1, 3})
 | Key updates      | `add(key)`, `remove(key)`, `discard(key)`, `pop()`, and `clear()`                                                                                |
 | Queries          | `contains(key)`, `is_empty()`, and `len(values)`                                                                                                 |
 
-Binary set operations take one set with the same key type. Adding a duplicate or
-discarding a missing key is harmless. `remove` raises `KeyError` for a missing
-key, and `pop` removes an unspecified key or raises `KeyError` on an empty set.
-Non-mutating operations return independent owners.
+Binary set operations take one set with the same key type. In a comparison, a
+set literal on either side can take its key type from the other set. Adding a
+duplicate or discarding a missing key is harmless. `remove` raises `KeyError`
+for a missing key, and `pop` removes an unspecified key or raises `KeyError` on
+an empty set. Non-mutating operations return independent owners.
 
 Set locals and return values follow list-style move semantics. Use `&set[T]`
 parameters for shared access, `&&set[T]` for mutation, and `copy()` for

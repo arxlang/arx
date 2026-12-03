@@ -1096,6 +1096,31 @@ def test_invalid_comparison_reports_its_operator(
     assert (location.line, location.col) == (8, line.rindex(operator) + 1)
 
 
+@pytest.mark.parametrize(
+    "type_, initializer, literal",
+    [("list[i8]", "[1]", "[128]"), ("set[i8]", "{1}", "{128}")],
+)
+def test_collection_comparison_checks_contextual_literal_width(
+    type_: str, initializer: str, literal: str
+) -> None:
+    """
+    title: Check contextual bounds when the literal is on the left.
+    parameters:
+      type_: Collection annotation supplying the literal's element type.
+      initializer: Valid initializer of the typed peer.
+      literal: Collection shorthand with an out-of-range integer.
+    """
+    ArxIO.string_to_buffer(
+        "```\ntitle: Contextual comparison bounds\n```\n"
+        "fn main() -> i32:\n"
+        f"  values: {type_} = {initializer}\n"
+        f"  assert {literal} == values\n"
+        "  return 0\n"
+    )
+    with pytest.raises(SemanticError, match="not representable in Int8"):
+        ArxBuilder().translate(Parser().parse(Lexer().lex()))
+
+
 def test_list_comparison_preserves_borrowed_storage() -> None:
     """
     title: Prevent RHS evaluation from invalidating a live list descriptor.
