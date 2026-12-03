@@ -1052,6 +1052,139 @@ int irx_rb_batch_is_null(const IrxRbBatch *b, int col, int64_t row, int *out) {
     return IRX_OK;
 }
 
+namespace {
+using irx::TemporalValueKind;
+
+// Scale Arrow's integer to the Arx representation. Appends invert the scale.
+struct TemporalScale {
+    int64_t numerator = 1;
+    int64_t denominator = 1;
+};
+
+constexpr int64_t micros_per_day = 86400000000;
+
+TemporalScale microsecond_scale(arrow::TimeUnit::type unit) {
+    switch (unit) {
+    case arrow::TimeUnit::SECOND: return {1000000, 1};
+    case arrow::TimeUnit::MILLI: return {1000, 1};
+    case arrow::TimeUnit::MICRO: return {1, 1};
+    case arrow::TimeUnit::NANO: return {1, 1000};
+    }
+    throw std::invalid_argument("unsupported Arrow temporal unit");
+}
+
+int temporal_scale(const arrow::DataType &type, TemporalValueKind kind,
+                   TemporalScale &scale) {
+    switch (kind) {
+    case TemporalValueKind::Date:
+        if (type.id() == arrow::Type::DATE32) return IRX_OK;
+        if (type.id() == arrow::Type::DATE64) {
+            scale.denominator = 86400000;
+            return IRX_OK;
+        }
+        break;
+    case TemporalValueKind::Time:
+        if (type.id() == arrow::Type::TIME32 || type.id() == arrow::Type::TIME64) {
+            scale = microsecond_scale(static_cast<const arrow::TimeType &>(type).unit());
+            return IRX_OK;
+        }
+        break;
+    case TemporalValueKind::DateTime:
+    case TemporalValueKind::Timestamp:
+        if (type.id() == arrow::Type::TIMESTAMP) {
+            const auto &stamp = static_cast<const arrow::TimestampType &>(type);
+            const bool aware = kind == TemporalValueKind::Timestamp;
+            if (stamp.timezone().empty() == aware)
+                return set_err(aware ? "timestamp requires an Arrow timezone"
+                                     : "datetime requires a timezone-free Arrow field",
+                               IRX_ERR_TYPE);
+            scale = microsecond_scale(stamp.unit());
+            return IRX_OK;
+        }
+        break;
+    }
+    return set_err("typed temporal value does not match Arrow field type", IRX_ERR_TYPE);
+}
+
+int scale_temporal_value(int64_t &value, int64_t numerator, int64_t denominator) {
+    if (denominator != 1) {
+        if (value % denominator != 0)
+            return set_err("inexact temporal unit conversion", IRX_ERR_INVALID);
+        value /= denominator;
+    }
+    if (numerator != 1) {
+        if (value < INT64_MIN / numerator || value > INT64_MAX / numerator)
+            return set_err("temporal unit conversion overflow", IRX_ERR_OVERFLOW);
+        value *= numerator;
+    }
+    return IRX_OK;
+}
+
+int validate_temporal_value(TemporalValueKind kind, int64_t value) {
+    if (kind == TemporalValueKind::Time) {
+        if (value < 0 || value >= micros_per_day)
+            return set_err("time value is outside a single day", IRX_ERR_INVALID);
+        return IRX_OK;
+    }
+    // Arx's Gregorian calendar spans years 0001 through 9999.
+    constexpr int64_t min_day = -719162;
+    constexpr int64_t max_day = 2932896;
+    const bool date = kind == TemporalValueKind::Date;
+    const int64_t minimum = date ? min_day : min_day * micros_per_day;
+    const int64_t maximum = date ? max_day : (max_day + 1) * micros_per_day - 1;
+    if (value < minimum || value > maximum)
+        return set_err("temporal value is outside calendar range", IRX_ERR_OVERFLOW);
+    return IRX_OK;
+}
+} // namespace
+
+int irx::append_temporal_value(IrxRbBuilder *b, int col, TemporalValueKind kind,
+                               int64_t value) {
+    GUARD(b);
+    if (col < 0 || col >= static_cast<int>(b->builders.size()))
+        return set_err("column index out of bounds", IRX_ERR_OOB);
+    TemporalScale scale;
+    int status = temporal_scale(*b->schema_ref->schema->field(col)->type(), kind, scale);
+    if (status != IRX_OK) return status;
+    status = validate_temporal_value(kind, value);
+    if (status != IRX_OK) return status;
+    status = scale_temporal_value(value, scale.denominator, scale.numerator);
+    if (status != IRX_OK) return status;
+
+    if (kind == TemporalValueKind::Date) return irx_rb_builder_append_date(b, col, value);
+    if (kind == TemporalValueKind::Time) return irx_rb_builder_append_time(b, col, value);
+    return irx_rb_builder_append_timestamp(b, col, value);
+}
+
+int irx::get_temporal_value(const IrxRbBatch *b, int col, int64_t row,
+                            TemporalValueKind kind, int64_t *out) {
+    GUARD(b);
+    GUARD(out);
+    if (check_bounds(b, col, row)) return IRX_ERR_OOB;
+    const auto &array = b->batch->column(col);
+    if (array->IsNull(row))
+        return set_err("null Arrow value: call is_null before a typed getter");
+    TemporalScale scale;
+    int status = temporal_scale(*array->type(), kind, scale);
+    if (status != IRX_OK) return status;
+
+    int64_t value;
+    if (kind == TemporalValueKind::Date) {
+        status = irx_rb_batch_get_date(b, col, row, &value);
+    } else if (kind == TemporalValueKind::Time) {
+        status = irx_rb_batch_get_time(b, col, row, &value);
+    } else {
+        status = irx_rb_batch_get_timestamp(b, col, row, &value);
+    }
+    if (status != IRX_OK) return status;
+    status = scale_temporal_value(value, scale.numerator, scale.denominator);
+    if (status != IRX_OK) return status;
+    status = validate_temporal_value(kind, value);
+    if (status != IRX_OK) return status;
+    *out = value;
+    return IRX_OK;
+}
+
 int irx_rb_batch_value_buffer(const IrxRbBatch *b, int col,
                                const void **buf, int64_t *len) {
     GUARD(b); GUARD(buf); GUARD(len);
@@ -2184,10 +2317,28 @@ int irx_rb_schema_add_named_field(IrxRbSchema *schema, const char *name, const c
         if (key == "large_utf8") key = "large_string";
         if (key == "float32") key = "float";
         if (key == "float64") key = "double";
+        std::string timezone;
+        constexpr std::string_view zone_marker = ", tz=";
+        if (key.starts_with("timestamp[") && key.back() == ']') {
+            const auto separator = key.find(zone_marker);
+            if (separator != std::string::npos) {
+                const auto start = separator + zone_marker.size();
+                timezone = key.substr(start, key.size() - start - 1);
+                if (timezone.empty())
+                    return set_err("timestamp timezone cannot be empty", IRX_ERR_TYPE);
+                key.resize(separator);
+                key += ']';
+            }
+        }
         for (int i = 0; i <= IRX_COL_TIME64_NS; ++i) {
             auto kind = static_cast<IrxColumnType>(i);
-            if (arrow_type(kind)->ToString() == key)
+            auto dt = arrow_type(kind);
+            if (dt->ToString() != key) continue;
+            if (timezone.empty())
                 return irx_rb_schema_add_field(schema, name, kind, nullable);
+            const auto unit = static_cast<const arrow::TimestampType &>(*dt).unit();
+            IrxRbType aware{arrow::timestamp(unit, timezone)};
+            return irx_rb_schema_add_field2(schema, name, &aware, nullable);
         }
         return set_err("unsupported scalar type name: " + key, IRX_ERR_TYPE);
     } catch (const std::exception &error) { return set_err(error.what(), irx::native_exception_status(error)); }

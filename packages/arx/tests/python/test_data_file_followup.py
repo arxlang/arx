@@ -197,6 +197,80 @@ fn main() -> i32:
     }
 
 
+def test_compiled_typed_temporal_ipc_roundtrip(tmp_path: Path) -> None:
+    """
+    title: Round-trip temporal scalars and raw nanoseconds through PyArrow.
+    parameters:
+      tmp_path: Temporary directory for this test.
+    """
+    schema = pa.schema(
+        [
+            pa.field("day", pa.date64(), metadata={b"unit": b"day"}),
+            pa.field("clock", pa.time64("ns")),
+            pa.field("local", pa.timestamp("ms")),
+            pa.field("utc", pa.timestamp("us", tz="UTC")),
+            pa.field("zoned", pa.timestamp("ns", tz="America/Sao_Paulo")),
+            pa.field("raw", pa.timestamp("ns", tz="UTC")),
+        ],
+        metadata={b"source": b"pyarrow"},
+    )
+    ticks = [-86400000, 1000, -1, -1, -1000, -1]
+    expected = pa.RecordBatch.from_arrays(
+        [
+            pa.array([value, None], type=field.type)
+            for value, field in zip(ticks, schema, strict=True)
+        ],
+        schema=schema,
+    )
+    with pa.ipc.new_file(str(tmp_path / "input.arrow"), schema) as writer:
+        writer.write_batch(expected)
+
+    source = """
+import (BatchBuilder, IPCReader, IPCWriter) from stdlib.arrow
+import (RecordBatch, Schema) from stdlib.arrow
+
+fn main() -> i32:
+  reader: IPCReader = IPCReader()
+  reader.open_file("input.arrow")
+  assert reader.next()
+  incoming: RecordBatch = reader.batch()
+  schema: Schema = incoming.schema()
+  builder: BatchBuilder = BatchBuilder(schema)
+  builder.append_date_value(0, incoming.get_date_value(0, 0))
+  builder.append_time_value(1, incoming.get_time_value(1, 0))
+  builder.append_datetime_value(2, incoming.get_datetime_value(2, 0))
+  builder.append_timestamp_value(3, incoming.get_timestamp_value(3, 0))
+  builder.append_timestamp_value(4, incoming.get_timestamp_value(4, 0))
+  builder.append_timestamp(5, incoming.get_timestamp(5, 0))
+  for col in range(incoming.ncols()):
+    assert incoming.is_null(col, 1)
+    builder.append_null(col)
+  output: IPCWriter = IPCWriter(schema)
+  output.open_file("output.arrow")
+  output.write(builder.finish())
+  output.close()
+  reader.close()
+  return 0
+"""
+    binary = tmp_path / "temporal_ipc"
+    compile_program(source, binary)
+    result = subprocess.run(
+        [str(binary)],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    with pa.ipc.open_file(str(tmp_path / "output.arrow")) as reader:
+        assert reader.num_record_batches == 1
+        actual = reader.get_batch(0)
+        assert actual.schema.equals(schema, check_metadata=True)
+        assert actual.equals(expected)
+        for column, value in zip(actual.columns, ticks, strict=True):
+            assert column.view(pa.int64()).to_pylist() == [value, None]
+
+
 def test_compiled_recursive_copy_with_encryption(tmp_path: Path) -> None:
     """
     title: Compiled programs copy recursive batches and use caller-configured

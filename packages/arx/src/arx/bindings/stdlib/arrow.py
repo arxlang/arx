@@ -131,6 +131,7 @@ def prepare_module(
         origin,
         native_bindings=tuple(bindings),
         lazy_declarations=True,
+        temporal_storage_casts=module_name == "stdlib.arrow",
         native_arrow_classes=tuple(
             node
             for node in module.nodes

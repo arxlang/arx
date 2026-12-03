@@ -69,6 +69,8 @@ ARROW_API_SIGNATURES: dict[str, tuple[str, tuple[str, ...]]] = {
     "irx_rb_api_get_timestamp": ("i64", ("p", "i32", "i64")),
     "irx_rb_api_append_time": ("v", ("p", "i32", "i64")),
     "irx_rb_api_get_time": ("i64", ("p", "i32", "i64")),
+    "irx_rb_api_append_temporal_value": ("v", ("p", "i32", "i32", "i64")),
+    "irx_rb_api_get_temporal_value": ("i64", ("p", "i32", "i64", "i32")),
     "irx_rb_api_append_utf8": ("v", ("p", "i32", "p")),
     "irx_rb_api_get_utf8": ("p", ("p", "i32", "i64")),
     "irx_rb_api_append_null": ("v", ("p", "i32")),

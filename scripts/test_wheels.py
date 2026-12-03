@@ -183,6 +183,7 @@ SCALAR_MODULE = """```
 title: Installed wheel scalar smoke
 ```
 import temporal from stdlib
+import (BatchBuilder, Schema) from stdlib.arrow
 import answer from support
 
 fn main() -> i32:
@@ -192,6 +193,11 @@ fn main() -> i32:
   instant: timestamp = temporal.parse_timestamp("1970-01-01T00:59:59+01:00")
   assert temporal.format_timestamp(instant) == "1969-12-31T23:59:59Z"
   assert temporal.now() > instant
+  schema: Schema = Schema()
+  schema.add("instant", "timestamp[ns, tz=UTC]")
+  builder: BatchBuilder = BatchBuilder(schema)
+  builder.append_timestamp_value(0, instant)
+  assert builder.finish().get_timestamp_value(0, 0) == instant
   return answer(value=0)
 """
 

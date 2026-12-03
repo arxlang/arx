@@ -136,6 +136,8 @@ int32_t irx_rb_api_append_timestamp(IrxRbApiBuilder *box, int32_t col, int64_t v
 int32_t irx_rb_api_get_timestamp(IrxRbApiBatch *box, int32_t col, int64_t row, int64_t* result, char* error);
 int32_t irx_rb_api_append_time(IrxRbApiBuilder *box, int32_t col, int64_t value, char* error);
 int32_t irx_rb_api_get_time(IrxRbApiBatch *box, int32_t col, int64_t row, int64_t* result, char* error);
+int32_t irx_rb_api_append_temporal_value(IrxRbApiBuilder *box, int32_t col, int32_t kind, int64_t value, char* error);
+int32_t irx_rb_api_get_temporal_value(IrxRbApiBatch *box, int32_t col, int64_t row, int32_t kind, int64_t* result, char* error);
 int32_t irx_rb_api_append_utf8(IrxRbApiBuilder *box, int32_t col, const char *value, char* error);
 int32_t irx_rb_api_get_utf8(IrxRbApiBatch *box, int32_t col, int64_t row, char ** result, char* error);
 int32_t irx_rb_api_append_null(IrxRbApiBuilder *box, int32_t col, char* error);

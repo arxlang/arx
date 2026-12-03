@@ -244,6 +244,20 @@ valid only after a successful `next()`. A reader's schema can be inspected
 before reading any batches. `equals` and `write` compare metadata as well as
 types and nullability. Close readers/writers before reopening them.
 
+The `get_*_value` and `append_*_value` methods exchange Arx temporal scalars
+with Arrow fields. `date` accepts `date32` and whole-day `date64` values, and
+`time` accepts `time32` and `time64` values within one day. Use `datetime` for
+timezone-free Arrow timestamp fields and `timestamp` for fields with timezone
+metadata. `Schema.add("instant", "timestamp[us, tz=UTC]")` creates a UTC field.
+A typed timestamp carries a UTC instant, and appending it preserves the
+destination field's timezone metadata.
+
+Typed conversions require exact units. Precision loss raises `ValueError`,
+overflow raises `OverflowError`, and an incompatible field raises `TypeError`.
+Use `is_null` and `append_null` for null cells. The raw `get_date`, `get_time`,
+and `get_timestamp` methods and their append counterparts work in the field's
+own units, including nanoseconds finer than Arx's microsecond precision.
+
 Use `open_file` for the Arrow random-access **file format**, and `open_stream`
 for **streaming format stored at a path**. Both support multiple batches.
 Zero-field builders produce zero rows; imported zero-column batches retain their

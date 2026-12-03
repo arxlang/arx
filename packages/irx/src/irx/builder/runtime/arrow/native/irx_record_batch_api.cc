@@ -1,6 +1,7 @@
 // Copyright IRx contributors.
 // Checked value-returning facade for languages without C out-parameters.
 #include "irx_record_batch_api_internal.h"
+#include "irx_record_batch_internal.h"
 #include <cstdlib>
 #include <cstring>
 #include <memory>
@@ -1194,6 +1195,24 @@ int32_t irx_rb_api_get_time(IrxRbApiBatch * arg0, int32_t arg1, int64_t arg2, in
     if (!result) return irx::api_error(error, IRX_ERR_NULLPTR, "missing result slot");
     if (!arg0) return irx::api_error(error, IRX_ERR_NULLPTR, "null argument");
     return irx::api_boundary(error, [&] { *result = irx_rb_impl_get_time(arg0, arg1, arg2); });
+}
+int32_t irx_rb_api_append_temporal_value(IrxRbApiBuilder *box, int32_t col,
+                                         int32_t kind, int64_t value, char* error) {
+    if (!box) return irx::api_error(error, IRX_ERR_NULLPTR, "null argument");
+    return irx::api_boundary(error, [&] {
+        checked(irx::append_temporal_value(
+            box->get(), col, static_cast<irx::TemporalValueKind>(kind), value));
+    });
+}
+int32_t irx_rb_api_get_temporal_value(IrxRbApiBatch *box, int32_t col, int64_t row,
+                                      int32_t kind, int64_t* result, char* error) {
+    if (result) *result = {};
+    if (!result) return irx::api_error(error, IRX_ERR_NULLPTR, "missing result slot");
+    if (!box) return irx::api_error(error, IRX_ERR_NULLPTR, "null argument");
+    return irx::api_boundary(error, [&] {
+        checked(irx::get_temporal_value(
+            box->get(), col, row, static_cast<irx::TemporalValueKind>(kind), result));
+    });
 }
 int32_t irx_rb_api_append_utf8(IrxRbApiBuilder * arg0, int32_t arg1, const char * arg2, char* error) {
     if (!arg0 || !arg2) return irx::api_error(error, IRX_ERR_NULLPTR, "null argument");

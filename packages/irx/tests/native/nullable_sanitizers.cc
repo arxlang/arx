@@ -2,6 +2,7 @@
 #include "irx_arrow_runtime.h"
 #include "irx_arrow_common.h"
 #include "irx_record_batch.h"
+#include "irx_record_batch_api.h"
 #include <arrow/c/bridge.h>
 #include <cassert>
 #include <cmath>
@@ -223,8 +224,41 @@ static void check_record_batch_type_errors() {
   irx_rb_schema_release(schema);
 }
 
+static void check_temporal_value_boundary() {
+  IrxRbApiSchema* schema = nullptr;
+  IrxRbApiBuilder* builder = nullptr;
+  IrxRbApiBatch* batch = nullptr;
+  char error[IRX_RB_API_ERROR_CAPACITY];
+  constexpr int32_t timestamp_kind = 3;
+  assert(irx_rb_api_schema_new(&schema, error) == IRX_OK);
+  assert(irx_rb_api_schema_add_name(schema, "stamp", "timestamp[ns, tz=UTC]",
+                                   0, error) == IRX_OK);
+  assert(irx_rb_api_builder_new(schema, &builder, error) == IRX_OK);
+  assert(irx_rb_api_batch_new(&batch, error) == IRX_OK);
+
+  assert(irx_rb_api_append_temporal_value(builder, 0, timestamp_kind,
+                                         -62135596800000000, error) ==
+         IRX_ERR_OVERFLOW);
+  assert(irx_rb_api_append_temporal_value(builder, 0, timestamp_kind,
+                                         -1, error) == IRX_OK);
+  assert(irx_rb_api_append_timestamp(builder, 0, INT64_MIN, error) == IRX_OK);
+  assert(irx_rb_api_builder_finish(builder, batch, error) == IRX_OK);
+
+  int64_t result = 42;
+  assert(irx_rb_api_get_temporal_value(batch, 0, 1, timestamp_kind,
+                                      &result, error) == IRX_ERR_INVALID);
+  assert(result == 0 && error[0]);
+  assert(irx_rb_api_get_temporal_value(batch, 0, 0, timestamp_kind,
+                                      &result, error) == IRX_OK);
+  assert(result == -1 && !error[0]);
+  assert(irx_rb_api_batch_destroy(batch, error) == IRX_OK);
+  assert(irx_rb_api_builder_destroy(builder, error) == IRX_OK);
+  assert(irx_rb_api_schema_destroy(schema, error) == IRX_OK);
+}
+
 int main() {
   check_record_batch_type_errors();
+  check_temporal_value_boundary();
   check_compute_abi();
   check_compute_promotion();
   check_tensor_lifetimes();
