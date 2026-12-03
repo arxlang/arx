@@ -690,6 +690,19 @@ def test_invalid_multiline_call_restores_layout(
     assert not tokens.ignore_indentation
 
 
+@pytest.mark.parametrize(
+    "call", ["f(,)", "f(1,,)", "reader.read(1,,)", "print(1,,)"]
+)
+def test_empty_call_arguments_are_rejected(call: str) -> None:
+    """
+    title: A trailing comma requires an argument and can appear only once.
+    parameters:
+      call: Source call with an empty argument.
+    """
+    with pytest.raises(ParserException):
+        _parse_module(f"fn read() -> none:\n  {call}\n")
+
+
 def test_require_explicit_list_parameter_borrow() -> None:
     """
     title: Diagnose the previous implicit list parameter spelling.

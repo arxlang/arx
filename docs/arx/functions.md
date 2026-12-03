@@ -37,6 +37,9 @@ fn add(x: i32, y: i32) -> i32:
 
 ## Calling Functions
 
+An argument list may end with a trailing comma, whether the call fits on one
+line or spans several lines.
+
 ````arx
 ```
 title: Function call example
@@ -74,9 +77,9 @@ Positional arguments must precede keywords. Names are case-sensitive and must
 match the resolved declaration. Existing ordinary function-call lookup remains
 module-visible and separate from lexical local-value lookup; builtin/class
 shadowing rules are unchanged. Duplicate names, positional/name collisions,
-unknown names, and missing required parameters are compilation errors. A named
-call may end with a trailing comma. Unpacking (`*args`, `**kwargs`) and
-keyword-only/positional-only parameter declarations are not supported.
+unknown names, and missing required parameters are compilation errors. Unpacking
+(`*args`, `**kwargs`) and keyword-only/positional-only parameter declarations
+are not supported.
 
 The receiver is evaluated first, then all explicitly supplied values exactly
 once in source order, even when their names reverse parameter order. Omitted
