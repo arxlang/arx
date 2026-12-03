@@ -69,7 +69,8 @@ Expected lexer, parser, semantic, lowering, native compilation, and linking
 failures exit with status 1. Human-readable diagnostics go to standard error by
 default. Unexpected internal failures produce `ARX-INTERNAL-001` without
 exposing exception details and exit with status 70. Compiler developers can opt
-in to the original Python exception and traceback with `--traceback`.
+in to the original Python exception with `--compiler-traceback` (also spelled
+`--traceback`).
 
 Use `--diagnostic-format json` for one versioned JSON document on standard
 error:
@@ -106,6 +107,18 @@ field semantics.
 | 1           | expected compiler/source failure     |
 | 2           | CLI usage or input-path failure      |
 | 70          | unexpected internal compiler failure |
+
+## Runtime tracebacks
+
+An unhandled Arx exception prints its recorded call sites to standard error,
+outermost first, followed by the diagnostic code, exception type, and message.
+The same output appears under `arx --run` and when you launch the compiled
+executable directly.
+
+`arx program.x --run --no-traceback` prints the exception's origin, when known,
+and the summary line. Set `ARX_TRACEBACK=0` to use the same compact output from
+a standalone executable. `--diagnostic-format` controls build diagnostics. ArxPy
+and `arx test` request structured exception records for programmatic reporting.
 
 ## Tests
 

@@ -21,7 +21,10 @@ from arx.main import FileImportResolver, inject_ambient_builtin_imports
 from arx.parser import Parser
 from irx.analysis import SemanticError, analyze
 from irx.analysis.module_interfaces import ParsedModule
-from irx.builder.runtime.exceptions import parse_exception_output
+from irx.builder.runtime.exceptions import (
+    exception_record_env,
+    parse_exception_output,
+)
 from irx.diagnostics import DiagnosticCodes
 from llvmlite import binding as llvm
 from public import private
@@ -110,6 +113,7 @@ def run_numeric(
     )
     return subprocess.run(
         [str(executable)],
+        env=exception_record_env(),
         cwd=tmp_path,
         capture_output=True,
         text=True,
@@ -332,6 +336,7 @@ else:
     ):
         result = subprocess.run(
             [str(executable)],
+            env=exception_record_env(),
             input=chr(direction) + chr(mode),
             capture_output=True,
             text=True,
@@ -394,6 +399,7 @@ def test_remainder_failures(
     """
     result = subprocess.run(
         [str(remainder_binary)],
+        env=exception_record_env(),
         input=chr(mode),
         capture_output=True,
         text=True,

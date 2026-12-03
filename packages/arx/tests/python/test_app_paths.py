@@ -217,7 +217,8 @@ def test_cli_get_args_parsing() -> None:
     assert args.show_tokens is True
     assert args.link_mode == "no-pie"
     assert args.diagnostic_format == "human"
-    assert args.traceback is False
+    assert args.compiler_traceback is False
+    assert args.no_traceback is False
     assert args.run is False
     assert not hasattr(args, "shell")
 
@@ -257,7 +258,7 @@ def test_cli_get_test_args_parsing() -> None:
     assert args.function_pattern == "check_*"
     assert args.link_mode == "no-pie"
     assert args.diagnostic_format == "human"
-    assert args.traceback is False
+    assert args.compiler_traceback is False
 
 
 def test_cli_show_version(capsys: pytest.CaptureFixture[str]) -> None:
@@ -297,7 +298,8 @@ def test_cli_app_version_branch(monkeypatch: pytest.MonkeyPatch) -> None:
                 show_tokens=False,
                 show_llvm_ir=False,
                 diagnostic_format="human",
-                traceback=False,
+                compiler_traceback=False,
+                no_traceback=False,
                 run=False,
             )
 
@@ -655,7 +657,8 @@ def test_cli_app_run_branch(
                 show_tokens=True,
                 show_llvm_ir=False,
                 diagnostic_format="human",
-                traceback=False,
+                compiler_traceback=False,
+                no_traceback=False,
                 run=False,
             )
 
@@ -727,7 +730,8 @@ def test_cli_app_run_alias(
                 show_tokens=False,
                 show_llvm_ir=False,
                 diagnostic_format="human",
-                traceback=False,
+                compiler_traceback=False,
+                no_traceback=False,
                 run=False,
             )
 
@@ -1200,8 +1204,9 @@ def test_cli_app_sanitizes_internal_failures_by_default(
     assert "internal invariant failed" not in err
     assert "Traceback" not in err
 
-    with pytest.raises(RuntimeError, match="internal invariant failed"):
-        cli_module.app([str(source), "--traceback"])
+    for flag in ("--compiler-traceback", "--traceback"):
+        with pytest.raises(RuntimeError, match="internal invariant failed"):
+            cli_module.app([str(source), flag])
 
 
 def test_cli_app_renders_sanitized_internal_failure_as_json(
@@ -1714,10 +1719,13 @@ def test_arxmain_run_branches(monkeypatch: pytest.MonkeyPatch) -> None:
         """
         called["llvm"] = True
 
-    def fake_run_binary() -> None:
+    def fake_run_binary(*, no_traceback: bool) -> None:
         """
         title: Record run_binary dispatch.
+        parameters:
+          no_traceback: Whether to omit Arx call sites.
         """
+        assert not no_traceback
         called["run_binary"] = True
 
     monkeypatch.setattr(app, "show_ast", fake_show_ast)
@@ -2258,18 +2266,20 @@ def test_arxmain_run_binary_uses_absolute_path(
     recorded: dict[str, object] = {}
 
     def fake_subprocess_run(
-        cmd: list[str], check: bool
+        cmd: list[str], check: bool, env: dict[str, str] | None
     ) -> subprocess.CompletedProcess[str]:
         """
         title: Record subprocess execution arguments.
         parameters:
           cmd: Cmd.
           check: Whether to use check.
+          env: Child process environment.
         returns: 'Result of this operation: record subprocess execution
           arguments.'
         """
         recorded["cmd"] = cmd
         recorded["check"] = check
+        recorded["env"] = env
         return subprocess.CompletedProcess(cmd, 0)
 
     monkeypatch.chdir(tmp_path)
@@ -2279,6 +2289,10 @@ def test_arxmain_run_binary_uses_absolute_path(
 
     assert recorded["check"] is False
     assert recorded["cmd"] == [str(tmp_path / "print-star")]
+    assert recorded["env"] is None
+
+    app.run_binary(no_traceback=True)
+    assert recorded["env"] == {**os.environ, "ARX_TRACEBACK": "0"}
 
 
 @pytest.mark.parametrize("returncode", [112, -signal.SIGSEGV, -99999])
@@ -2299,17 +2313,19 @@ def test_arxmain_run_binary_nonzero_exits(
     app = main_module.ArxMain(output_file="print-star")
 
     def fake_subprocess_run(
-        cmd: list[str], check: bool
+        cmd: list[str], check: bool, env: dict[str, str] | None
     ) -> subprocess.CompletedProcess[str]:
         """
         title: Return a failing subprocess result.
         parameters:
           cmd: Cmd.
           check: Whether to use check.
+          env: Child process environment.
         returns: A failing subprocess result.
         """
         del cmd
         del check
+        del env
         return subprocess.CompletedProcess(["print-star"], returncode)
 
     monkeypatch.chdir(tmp_path)

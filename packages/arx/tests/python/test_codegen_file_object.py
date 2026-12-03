@@ -20,7 +20,10 @@ from arx.lexer import Lexer
 from arx.main import FileImportResolver, get_module_name_from_file_path
 from arx.parser import Parser
 from irx.analysis.module_interfaces import ParsedModule
-from irx.builder.runtime.exceptions import parse_exception_output
+from irx.builder.runtime.exceptions import (
+    exception_record_env,
+    parse_exception_output,
+)
 from irx.builder.runtime.registry import RuntimeFeatureState
 from llvmlite import binding as llvm
 
@@ -182,6 +185,7 @@ def test_integer_division_by_zero_reports_runtime_diagnostic(
 
     result = subprocess.run(
         [str(binary)],
+        env=exception_record_env(),
         check=False,
         capture_output=True,
         text=True,

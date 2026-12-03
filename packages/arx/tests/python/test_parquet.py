@@ -10,7 +10,10 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from irx.builder.runtime.exceptions import parse_exception_output
+from irx.builder.runtime.exceptions import (
+    exception_record_env,
+    parse_exception_output,
+)
 
 from .test_arrow_interop import HAS_NATIVE, compile_program
 
@@ -125,6 +128,7 @@ def run_pipeline(
     pq.write_table(table, tmp_path / "input.parquet", row_group_size=13)
     return subprocess.run(
         [str(pipeline)],
+        env=exception_record_env(),
         cwd=tmp_path,
         capture_output=True,
         text=True,

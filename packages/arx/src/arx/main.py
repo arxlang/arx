@@ -3,6 +3,7 @@ title: Arx main module.
 """
 
 import importlib
+import os
 import signal
 import subprocess
 import sys
@@ -1098,7 +1099,7 @@ class ArxMain:
                 raise ValueError(
                     "`--run` requires `fn main` (or disable `--lib`)."
                 )
-            self.run_binary()
+            self.run_binary(no_traceback=kwargs.get("no_traceback", False))
 
     def run_tests(self, **kwargs: Any) -> int:
         """
@@ -1261,17 +1262,20 @@ class ArxMain:
 
         print(ir.translate(tree_ast))
 
-    def run_binary(self) -> None:
+    def run_binary(self, *, no_traceback: bool = False) -> None:
         """
         title: Run the generated binary.
         summary: Preserve child output and ordinary exit codes. On POSIX,
           report signal termination without inventing a source location and
           exit with 128 plus the signal number.
+        parameters:
+          no_traceback: Omit runtime call sites from an unhandled exception.
         """
         binary_path = Path(self.output_file)
         if not binary_path.is_absolute():
             binary_path = Path.cwd() / binary_path
-        result = subprocess.run([str(binary_path)], check=False)
+        env = {**os.environ, "ARX_TRACEBACK": "0"} if no_traceback else None
+        result = subprocess.run([str(binary_path)], check=False, env=env)
         if result.returncode < 0 and sys.platform != "win32":
             number = -result.returncode
             try:

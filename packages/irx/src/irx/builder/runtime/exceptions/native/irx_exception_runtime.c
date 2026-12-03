@@ -7,6 +7,7 @@
 
 #define IRX_EXCEPTION_MAX_CHAIN 32
 #define IRX_EXCEPTION_MAX_FRAMES 64
+#define IRX_EXCEPTION_DEFAULT_CODE "ARX-RUNTIME-EXCEPTION-001"
 
 typedef struct {
   char* source;
@@ -485,18 +486,12 @@ static void irx_exception_write_field(const char* text) {
   }
 }
 
-static void irx_exception_report_info(const irx_exception_info* info,
-                                    const char* role, int32_t depth, int32_t* budget) {
+static void irx_exception_write_record(const irx_exception_info* info,
+                                       const char* role) {
   int32_t index;
-  if (!info || depth > IRX_EXCEPTION_MAX_CHAIN || !*budget) return;
-  (*budget)--;
-  if (info->cause)
-    irx_exception_report_info(info->cause, "cause", depth + 1, budget);
-  else if (!info->suppress_context)
-    irx_exception_report_info(info->context, "context", depth + 1, budget);
-  irx_exception_report_info(info->cleanup, "cleanup", depth + 1, budget);
   fprintf(stderr, "ARX_EXCEPTION|%s|", role);
-  irx_exception_write_field(info->code ? info->code : "ARX-RUNTIME-EXCEPTION-001");
+  irx_exception_write_field(info->code ? info->code
+                                       : IRX_EXCEPTION_DEFAULT_CODE);
   fputc('|', stderr);
   irx_exception_write_field(info->name);
   fputc('|', stderr);
@@ -512,10 +507,72 @@ static void irx_exception_report_info(const irx_exception_info* info,
   }
 }
 
-void irx_exception_report(const irx_exception_context* context) {
-  if (context && context->pending) {
-    int32_t budget = IRX_EXCEPTION_MAX_CHAIN;
-    irx_exception_report_info(context->pending->info, "root", 0, &budget);
-    fflush(stderr);
+static void irx_exception_write_location(const char* source, int32_t line,
+                                         int32_t col) {
+  if (source && *source && line > 0 && col > 0)
+    fprintf(stderr, "  %s:%d:%d\n", source, line, col);
+}
+
+static void irx_exception_write_summary(const irx_exception_info* info) {
+  const char* name = info->name;
+  const char* separator = name ? strstr(name, "::class::") : NULL;
+  if (separator) name = separator + sizeof("::class::") - 1;
+  fprintf(stderr, "[%s] %s",
+          info->code ? info->code : IRX_EXCEPTION_DEFAULT_CODE,
+          name && *name ? name : "Exception");
+  if (info->message && *info->message)
+    fprintf(stderr, ": %s", info->message);
+  fputc('\n', stderr);
+}
+
+static void irx_exception_write_traceback(const irx_exception_info* info,
+                                          const char* role) {
+  int32_t index;
+  if (strcmp(role, "cause") == 0) fputs("Caused by:\n", stderr);
+  if (strcmp(role, "context") == 0) fputs("While handling:\n", stderr);
+  if (strcmp(role, "cleanup") == 0) fputs("During cleanup:\n", stderr);
+  if (info->frame_count > 0 || (info->line > 0 && info->col > 0))
+    fputs("Traceback (most recent call last):\n", stderr);
+  for (index = info->frame_count; index > 0; index--) {
+    const irx_exception_frame* frame = &info->frames[index - 1];
+    irx_exception_write_location(frame->source, frame->line, frame->col);
   }
+  irx_exception_write_location(info->source, info->line, info->col);
+  irx_exception_write_summary(info);
+}
+
+static void irx_exception_report_info(const irx_exception_info* info,
+                                      const char* role, int32_t* budget,
+                                      int records) {
+  if (!info || !*budget) return;
+  (*budget)--;
+  if (info->cause)
+    irx_exception_report_info(info->cause, "cause", budget, records);
+  else if (!info->suppress_context)
+    irx_exception_report_info(info->context, "context", budget, records);
+  irx_exception_report_info(info->cleanup, "cleanup", budget, records);
+  if (records)
+    irx_exception_write_record(info, role);
+  else
+    irx_exception_write_traceback(info, role);
+}
+
+void irx_exception_report(const irx_exception_context* context) {
+  const char* format;
+  const char* traceback;
+  const irx_exception_info* info;
+  int32_t budget = IRX_EXCEPTION_MAX_CHAIN;
+  if (!context || !context->pending) return;
+  info = context->pending->info;
+  format = getenv("ARX_RUNTIME_FORMAT");
+  traceback = getenv("ARX_TRACEBACK");
+  if (format && strcmp(format, "records") == 0) {
+    irx_exception_report_info(info, "root", &budget, 1);
+  } else if (traceback && strcmp(traceback, "0") == 0) {
+    irx_exception_write_location(info->source, info->line, info->col);
+    irx_exception_write_summary(info);
+  } else {
+    irx_exception_report_info(info, "root", &budget, 0);
+  }
+  fflush(stderr);
 }

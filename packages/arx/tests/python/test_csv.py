@@ -9,7 +9,10 @@ from pathlib import Path
 import pytest
 
 from irx.analysis import SemanticError
-from irx.builder.runtime.exceptions import parse_exception_output
+from irx.builder.runtime.exceptions import (
+    exception_record_env,
+    parse_exception_output,
+)
 
 from .test_arrow_interop import HAS_NATIVE, compile_program
 
@@ -118,6 +121,7 @@ def test_compiled_conversion_reports_data_errors(
     (tmp_path / "input.csv").write_text(contents)
     result = subprocess.run(
         [str(pipeline)],
+        env=exception_record_env(),
         cwd=tmp_path,
         capture_output=True,
         text=True,

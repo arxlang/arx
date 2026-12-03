@@ -19,7 +19,10 @@ from arx.lexer import Lexer
 from arx.main import FileImportResolver
 from arx.parser import Parser
 from irx.analysis.module_interfaces import ParsedModule
-from irx.builder.runtime.exceptions import parse_exception_output
+from irx.builder.runtime.exceptions import (
+    exception_record_env,
+    parse_exception_output,
+)
 from llvmlite import binding as llvm
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -146,6 +149,7 @@ def run_roundtrip(
             writer.write_batch(batch)
     return subprocess.run(
         [str(executable)],
+        env=exception_record_env(),
         cwd=tmp_path,
         check=False,
         capture_output=True,

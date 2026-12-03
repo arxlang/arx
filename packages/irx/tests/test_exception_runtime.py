@@ -17,17 +17,21 @@ NATIVE = Path(__file__).parents[1] / "src/irx/builder/runtime"
 
 
 @pytest.fixture
-def runtime(tmp_path: Path) -> Iterator[ctypes.CDLL]:
+def runtime(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[ctypes.CDLL]:
     """
     title: Build an instrumented class and exception runtime without Arrow.
     parameters:
       tmp_path: Temporary directory for this test.
+      monkeypatch: Select machine-readable exception reports.
     returns: Constructed an instrumented class and exception runtime without
       Arrow.
     """
     compiler = shutil.which("clang")
     if compiler is None:
         pytest.skip("native exception tests require clang")
+    monkeypatch.setenv("ARX_RUNTIME_FORMAT", "records")
     source = tmp_path / "runtime.c"
     source.write_text(
         """#include <stdlib.h>
@@ -218,6 +222,7 @@ def test_copied_message_nominal_match_and_dynamic_reraise(
 def test_chaining_and_suppression(
     runtime: ctypes.CDLL,
     capfd: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
     mode: int,
     role: str | None,
 ) -> None:
@@ -226,6 +231,7 @@ def test_chaining_and_suppression(
     parameters:
       runtime: Runtime.
       capfd: Fixture capturing native and Python output streams.
+      monkeypatch: Switch from record output to human tracebacks.
       mode: Selected processing mode.
       role: Role.
     """
@@ -247,6 +253,17 @@ def test_chaining_and_suppression(
     assert tuple(item.role for item in report.related) == (
         () if role is None else (role,)
     )
+    monkeypatch.delenv("ARX_RUNTIME_FORMAT")
+    monkeypatch.delenv("ARX_TRACEBACK", raising=False)
+    runtime.irx_exception_report(ctx)
+    traceback = capfd.readouterr().err
+    assert traceback.endswith("Second: two\n")
+    if role is None:
+        assert "First: one" not in traceback
+    else:
+        label = "Caused by:" if role == "cause" else "While handling:"
+        assert traceback.startswith(label + "\n")
+        assert "First: one\n" in traceback
     runtime.irx_exception_context_destroy(ctx)
     assert runtime.test_drops() == len((first, second))
 

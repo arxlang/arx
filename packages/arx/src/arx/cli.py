@@ -193,7 +193,8 @@ def report_internal_error(diagnostic_format: str = "human") -> None:
     parameters:
       diagnostic_format: Diagnostic format.
     """
-    message = "internal compiler error; rerun with --traceback to debug"
+    hint = "rerun with --compiler-traceback to debug"
+    message = f"internal compiler error; {hint}"
     if diagnostic_format == "json":
         print(
             json.dumps(
@@ -204,7 +205,7 @@ def report_internal_error(diagnostic_format: str = "human") -> None:
                             "column": None,
                             "end_column": None,
                             "end_line": None,
-                            "hint": "rerun with --traceback to debug",
+                            "hint": hint,
                             "line": None,
                             "message": "internal compiler error",
                             "module": None,
@@ -345,6 +346,12 @@ def get_args() -> argparse.ArgumentParser:
         help="Render compiler failures as human text or versioned JSON.",
     )
     parser.add_argument(
+        "--no-traceback",
+        action="store_true",
+        help="Omit Arx call sites from unhandled exceptions when running.",
+    )
+    parser.add_argument(
+        "--compiler-traceback",
         "--traceback",
         action="store_true",
         help="Show Python tracebacks for internal compiler failures.",
@@ -441,6 +448,7 @@ def get_test_args() -> argparse.ArgumentParser:
         help="Render compiler failures as human text or versioned JSON.",
     )
     parser.add_argument(
+        "--compiler-traceback",
         "--traceback",
         action="store_true",
         help="Show Python tracebacks for internal compiler failures.",
@@ -500,7 +508,7 @@ def app(argv: Sequence[str] | None = None) -> None:
         except Exception as err:
             if report_compiler_error(err, args.diagnostic_format):
                 raise SystemExit(COMPILATION_ERROR_EXIT_CODE) from None
-            if args.traceback:
+            if args.compiler_traceback:
                 raise
             report_internal_error(args.diagnostic_format)
             raise SystemExit(INTERNAL_ERROR_EXIT_CODE) from None
@@ -531,6 +539,9 @@ def app(argv: Sequence[str] | None = None) -> None:
     if args.version:
         return show_version()
 
+    if args.no_traceback and not args.run:
+        args_parser.error("--no-traceback requires running the program")
+
     if len(args.input_files) > 1:
         print(
             "arx: compiling multiple direct input files is not supported; "
@@ -556,7 +567,7 @@ def app(argv: Sequence[str] | None = None) -> None:
     except Exception as err:
         if report_compiler_error(err, args.diagnostic_format):
             raise SystemExit(COMPILATION_ERROR_EXIT_CODE) from None
-        if args.traceback:
+        if args.compiler_traceback:
             raise
         report_internal_error(args.diagnostic_format)
         raise SystemExit(INTERNAL_ERROR_EXIT_CODE) from None

@@ -4,6 +4,9 @@ title: Parse typed, escaped exception reports without guessing from messages.
 
 from __future__ import annotations
 
+import os
+
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import Literal
 
@@ -13,6 +16,23 @@ from irx.typecheck import typechecked
 
 EXCEPTION_FIELD_COUNT = 8
 FRAME_FIELD_COUNT = 4
+
+
+@public
+@typechecked
+def exception_record_env(
+    env: Mapping[str, str] | None = None,
+) -> dict[str, str]:
+    """
+    title: Request machine-readable exception reports in a child process.
+    parameters:
+      env: Explicit child environment, or None to inherit the current one.
+    returns: A copy of the child environment with record output enabled.
+    """
+    return {
+        **(os.environ if env is None else env),
+        "ARX_RUNTIME_FORMAT": "records",
+    }
 
 
 @public
