@@ -3990,9 +3990,9 @@ def test_invalid_annotation_application(use: str, message: str) -> None:
       message: Expected diagnostic text.
     """
     ArxIO.string_to_buffer(
-        "class Cell[Shape]:\n  value: item\n"
-        "class Different[Shape]:\n  value: item\n"
-        "type Shape[item: Any]\n"
+        "class Cell[Shape]:\n  value: stored_type\n"
+        "class Different[Shape]:\n  value: stored_type\n"
+        "type Shape[stored_type: Any]\n"
         f"fn main() -> i32:\n  {use}\n  return 0\n"
     )
     with pytest.raises(SemanticError, match=message):

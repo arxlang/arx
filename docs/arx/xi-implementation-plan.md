@@ -47,49 +47,11 @@ type List[item: Any]
 type Set[item: Any]
 ```
 
-```arx
-# builtins/collections.xi
-import List from stdlib.typing
-
-
-class list[List]:
-  fn append(self, value: item) -> none
-```
-
-```arx
-# acme/cells.x
-import List from stdlib.typing
-
-
-class Cell[List]:
-  value: item
-
-  fn __init__(self, value: item) -> none:
-    self.value = value
-
-  fn read(self) -> item:
-    return self.value
-```
-
-```arx
-# Consumer
-import Cell from acme.cells
-
-
-fn check_cell() -> i32:
-  cell: Cell[i32] = Cell(7)
-  assert cell.read() == 7
-  values: list[i32] = list(range(4))
-  values.append(cell.read())
-  return 0
-```
-
-The lowercase built-ins keep their public spelling. `Cell` uses its own class
-identity, fields and behavior. Sharing `List` confers no list operations or
-native capabilities. For the first source-class slice, construction obtains its
-concrete arguments from the annotated destination. Calls with insufficient
-context produce a diagnostic. The existing built-in collection constructors keep
-their own supported argument inference.
+The proposed `builtins/collections.xi` will attach `List` to the lowercase
+`list` class. For a complete milestone 2 program using the same contract on a
+user-defined class, see the
+[retry policy example](classes.md#reusable-annotation-contracts). The guide test
+compiles and runs that example directly.
 
 ## Baseline and ownership
 
@@ -282,12 +244,12 @@ M1 even if later milestones are postponed.
 ## M2. Attach a reusable contract to an ordinary Arx class
 
 **Deliver together.** A package declares `type List[item: Any]`, another file
-imports it, defines `class Cell[List]`, and an application constructs and calls
-both `Cell[i32]` and `Cell[i64]`. Use the same mechanism for a user-authored
-two-slot declaration, e.g. `type Pair[key: Any, value: Any]`. This tests ordered
-binding independently of built-in names. The slots describe the annotation
-structure. Using a slot in a field or method additionally requires the ordinary
-class implementation to support that concrete type.
+imports it, defines `class RetryPolicy[List]`, and an application constructs and
+uses policies for two concrete result types. Use the same mechanism for a
+user-authored two-slot declaration, e.g. `type Pair[key: Any, value: Any]`. This
+tests ordered binding independently of built-in names. The slots describe the
+annotation structure. Using a slot in a field or method additionally requires
+the ordinary class implementation to support that concrete type.
 
 1. **ASTx.** Extend M1's `annotations.py` with
    `AnnotationContractDecl(name, alternatives, *, loc)`,
@@ -353,8 +315,8 @@ class implementation to support that concrete type.
    fields, constructor and method signatures and bodies before checking layout,
    defaults, borrow rules and lifetime. In Arx `parser/types.py` and
    `parser/declarations.py`, preserve an omitted field initializer (ASTx
-   `Undefined`) until the concrete `item` is known. Generate or reject the same
-   default the concrete field would receive. Distinguish omission from an
+   `Undefined`) until the concrete field type is known. Generate or reject the
+   same default the concrete field would receive. Distinguish omission from an
    explicit `none`. Reuse `clone_type`, `same_type`, `is_assignable`,
    `substitute_type` and layout/dispatch generation where applicable. Generate
    distinct deterministic LLVM symbols for distinct layouts. Cache completed
@@ -365,11 +327,11 @@ class implementation to support that concrete type.
    (`resolve_call_class` and function-call visitor) and `class_lifecycle.py`
    propagate an expected specialized class through the annotated initializer.
    The checked constructor, member accesses and method calls carry concrete
-   class metadata to `builder/lowering/classes.py`. Typing a class field as
-   `item` does not override current restrictions on class-owned storage. A given
-   specialization can fail field layout even when its bracket shape was valid.
-   Ship `stdlib/typing.xi` with importable `List` and `Set` plus the contract
-   grammar in `lexer/syntax.json` in this milestone.
+   class metadata to `builder/lowering/classes.py`. Specialized fields follow
+   the existing restrictions on class-owned storage. A given specialization can
+   fail field layout even when its bracket shape was valid. Ship
+   `stdlib/typing.xi` with importable `List` and `Set` plus the contract grammar
+   in `lexer/syntax.json` in this milestone.
 
 **Proof.** Extend `packages/astx/tests/test_classes.py`,
 `packages/arx/tests/python/test_parser_classes.py`,
@@ -393,11 +355,12 @@ lowering. `bind_annotation` and `resolve_annotation` retain the signatures
 above. M3 can select a registered built-in provider after binding, at the same
 point where M2 selects an ordinary source class.
 
-The compiled class suite exercises the imported one-slot contract and a
-user-defined two-slot contract. The cross-module translation test verifies LLVM
-layouts and reuse through renamed and qualified imports. ASTx and IRx tests
-cover structure, unsupported arguments and repeated compilation of the same
-source. Contract-only packages require no native provider.
+The guide test exercises the imported one-slot contract. The compiled class
+suite checks fields and methods across specializations of user-defined one- and
+two-slot contracts. The cross-module translation test verifies LLVM layouts and
+reuse through renamed and qualified imports. ASTx and IRx tests cover structure,
+unsupported arguments and repeated compilation of the same source. Contract-only
+packages require no native provider.
 
 On Linux x86-64 with CPython 3.14.10 and developer runtime type checks disabled,
 a fixture with 64 function signatures referring to two class types produced
@@ -501,8 +464,8 @@ import List from stdlib.typing
 
 
 class Samples[List]:
-  fn __init__(self, initial: item) -> none
-  fn read(self) -> item
+  fn __init__(self, initial: i32) -> none
+  fn read(self) -> i32
 ```
 
 ```arx

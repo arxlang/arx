@@ -4,7 +4,6 @@ summary: Cover inheritance, instance methods, field access, and statics.
 ```
 
 import (copy as duplicate) from stdlib.memory
-import List as Element from stdlib.typing
 
 class BaseCounter:
   ```
@@ -196,17 +195,19 @@ fn test_class_copy() -> none:
   assert virtual.value == 15
   assert derived.value == 5
 
-class Cell[Element](BaseCounter):
+type Stored[value_type: Any]
+
+class Cell[Stored](BaseCounter):
   ```
   title: Store an item with the type supplied by the caller
   ```
-  item: item
+  item: value_type
 
-  fn __init__(self, item: item) -> none:
+  fn __init__(self, item: value_type) -> none:
     self.item = item
 
-  fn read(self) -> item:
-    stored: item = self.item
+  fn read(self) -> value_type:
+    stored: value_type = self.item
     return stored
 
 type Pair[key: Any, value: Any]

@@ -50,29 +50,38 @@ expression and binds it to that name. For example,
 `type Pair[key: Any, value: Any]` takes two arguments in that order. A nested
 class type or an unparenthesized union occupies one slot.
 
-```arx
-import List from stdlib.typing
-
-class Cell[List]:
-  value: item
-
-  fn __init__(self, value: item) -> none:
-    self.value = value
-
-  fn read(self) -> item:
-    return self.value
-
-fn read_count() -> i64:
-  count: Cell[i64] = Cell(4294967296)
-  return count.read()
+````arx
+```
+title: Retry policies for typed results
 ```
 
-`List` and `Set` in `stdlib.typing` each declare one slot named `item`. The
-destination annotation selects the concrete class for a constructor call. Arx
-checks the class fields and methods using those concrete types. Two classes that
-share a contract each retain their own identity, methods and storage rules.
-Ordinary base classes follow the contract in parentheses, as in
-`class Cell[List](Base)`.
+import List from stdlib.typing
+
+
+class RetryPolicy[List]:
+  max_attempts: i32
+
+  fn __init__(self, max_attempts: i32) -> none:
+    self.max_attempts = max_attempts
+
+  fn allows_retry(self, attempts: i32) -> bool:
+    return attempts < self.max_attempts
+
+
+fn main() -> i32:
+  text_policy: RetryPolicy[str] = RetryPolicy(3)
+  count_policy: RetryPolicy[i64] = RetryPolicy(1)
+  assert text_policy.allows_retry(2)
+  assert not text_policy.allows_retry(3)
+  assert not count_policy.allows_retry(1)
+  return 0
+````
+
+In `RetryPolicy[str]`, `str` identifies the operation’s result type. The class
+declares its retry limit and attempt count as `i32` for every result type. The
+annotated destination supplies the type argument to the constructor. Ordinary
+base classes follow the contract in parentheses, as in
+`class RetryPolicy[List](Base)`.
 
 ## Modifier Rules
 
