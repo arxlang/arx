@@ -269,6 +269,9 @@ class CompilationSession:
         except (ImportResolutionError, LookupError) as exc:
             self.diagnostics.add(
                 f"Unable to resolve module '{requested_specifier}': {exc}",
+                source=exc.source
+                if isinstance(exc, ImportResolutionError)
+                else None,
                 node=import_node,
                 module_key=requesting_module_key,
                 code=DiagnosticCodes.SEMANTIC_IMPORT_RESOLUTION,
@@ -312,6 +315,7 @@ class CompilationSession:
         except ImportResolutionError as exc:
             self.diagnostics.add(
                 f"Unable to resolve module '{requested_specifier}': {exc}",
+                source=exc.source,
                 node=import_node,
                 module_key=requesting_module_key,
                 code=DiagnosticCodes.SEMANTIC_IMPORT_RESOLUTION,

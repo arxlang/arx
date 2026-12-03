@@ -12,6 +12,8 @@ import astx
 
 from astx import SourceLocation
 from astx.types import AnyType
+from irx.typecheck import typechecked
+from public import private
 
 from arx.dataframe import (
     DataFrameBinding,
@@ -323,7 +325,40 @@ class DeclarationParserMixin(ParserMixinBase):
           template_params: Template parameters declared by the callable.
         returns: Parsed an extern declaration.
         """
-        self.tokens.get_next_token()  # eat extern
+        return self.parse_foreign_prototype(template_params, "extern")
+
+    @private
+    @typechecked
+    def parse_interface_function(
+        self, template_params: tuple[astx.TemplateParam, ...] = ()
+    ) -> astx.FunctionPrototype:
+        """
+        title: Parse one bodyless function backed by its package provider.
+        parameters:
+          template_params: Template parameters on the declaration.
+        returns: The foreign prototype requiring a provider.
+        """
+        if template_params:
+            raise ParserException(
+                "Interface functions cannot declare templates"
+            )
+        prototype = self.parse_foreign_prototype(template_params, "interface")
+        prototype.requires_native_provider = True
+        return prototype
+
+    @private
+    @typechecked
+    def parse_foreign_prototype(
+        self, template_params: tuple[astx.TemplateParam, ...], kind: str
+    ) -> astx.FunctionPrototype:
+        """
+        title: Parse the common ABI signature after its declaration keyword.
+        parameters:
+          template_params: Template parameters on the declaration.
+          kind: Declaration spelling for diagnostics.
+        returns: The parsed foreign prototype.
+        """
+        self.tokens.get_next_token()
         self._push_template_scope(template_params)
         try:
             prototype = self.parse_prototype(expect_colon=False)
@@ -333,7 +368,7 @@ class DeclarationParserMixin(ParserMixinBase):
             astx.set_template_params(prototype, template_params)
         if self._is_operator(":"):
             raise ParserException(
-                "extern function cannot define a body",
+                f"{kind} function cannot define a body",
                 self.tokens.cur_tok.location,
             )
         setattr(prototype, "is_extern", True)

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import shutil
 import tomllib
+import zipfile
 
 from pathlib import Path
 from textwrap import dedent
@@ -45,6 +46,7 @@ def test_bundled_builtin_package_data_is_present() -> None:
     )
     includes = pyproject["tool"]["poetry"]["include"]
     assert "src/arx/builtins/**/*.x" in includes
+    assert "src/arx/builtins/**/*.xi" in includes
 
 
 def test_file_import_resolver_loads_builtins_from_packaged_resources(
@@ -598,3 +600,35 @@ def test_range_builtin_rejects_zero_step_at_runtime(
     failure = summary.results[0].assertion_failure
     assert failure is not None
     assert failure.message == "range() step must not be 0"
+
+
+def test_zipped_builtin_module_sources(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    title: Discover bundled interfaces directly from zipped resources.
+    parameters:
+      tmp_path: Temporary project directory.
+      monkeypatch: Fixture for replacing package search paths.
+    """
+    archive = tmp_path / "builtins.zip"
+    doc = "```\ntitle: Resource\n```\n"
+    with zipfile.ZipFile(archive, "w") as output:
+        output.writestr("pkg/__init__.xi", doc + "type Scalar = i32\n")
+        output.writestr(
+            "pkg/__init__.x", doc + "fn size() -> Scalar:\n  return 7\n"
+        )
+        output.writestr("other.xi", doc)
+    with zipfile.ZipFile(archive) as bundle:
+        monkeypatch.setattr(
+            builtins, "_builtin_root", lambda: zipfile.Path(bundle)
+        )
+        assert builtins.list_builtin_modules() == ("other", "pkg")
+        asset = builtins.load_builtin_module("builtins.pkg")
+        assert asset.is_package and asset.companion
+        resolver = main_module.FileImportResolver(())
+        module = resolver._load_builtin_module("builtins.pkg")
+        assert module.ast.type_aliases[0].name == "Scalar"
+        assert builtins.load_builtin_module("builtins.other").origin.endswith(
+            "other.xi"
+        )

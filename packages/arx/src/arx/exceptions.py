@@ -81,6 +81,8 @@ class ParserException(ArxError):
         formatted = f"ParserError: {self.message}"
         if location is None:
             return formatted
+        if location.source_name:
+            formatted = f"{location.source_name}: {formatted}"
         return f"{formatted} at line {location.line}, col {location.col}"
 
     def attach_location(self, location: SourceLocation) -> ParserException:

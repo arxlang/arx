@@ -10,13 +10,12 @@ import fnmatch
 import sys
 import tempfile
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal
 
 import astx
 
-from irx.analysis.module_interfaces import ParsedModule
 from irx.analysis.module_symbols import qualified_class_name
 from irx.builder.base import CommandResult
 from irx.builder.runtime.exceptions import (
@@ -25,14 +24,12 @@ from irx.builder.runtime.exceptions import (
 )
 
 from arx.codegen import ArxBuilder
-from arx.io import ArxIO
-from arx.lexer import Lexer
 from arx.main import (
     FileImportResolver,
     get_module_name_from_file_path,
     inject_ambient_builtin_imports,
 )
-from arx.parser import Parser
+from arx.module_sources import parse_module_sources, sources_for_file
 
 DEFAULT_TEST_PATHS: tuple[str, ...] = ("tests",)
 DEFAULT_TEST_FILE_PATTERN = "test_*.x"
@@ -202,9 +199,8 @@ class ArxTestRunner:
         if not file.is_file():
             raise TestRunError(f"test entry file not found: {file}")
 
-        ArxIO.file_to_buffer(str(file))
         module_name = get_module_name_from_file_path(str(file))
-        module = Parser().parse(Lexer().lex(), module_name)
+        module = parse_module_sources(sources_for_file(file), module_name)
         module = inject_ambient_builtin_imports(module)
         if not isinstance(module, astx.Module):
             raise TestRunError(
@@ -264,6 +260,10 @@ class ArxTestRunner:
         for entry in self.paths:
             entry_path = Path(entry)
             if entry_path.is_file():
+                if entry_path.suffix == ".xi":
+                    raise TestRunError(
+                        "an interface cannot be run as a test file"
+                    )
                 candidates: list[Path] = [entry_path]
             elif entry_path.is_dir():
                 candidates = sorted(entry_path.rglob(self.file_pattern))
@@ -271,6 +271,8 @@ class ArxTestRunner:
                 raise TestRunError(f"test path not found: {entry}")
 
             for candidate in candidates:
+                if candidate.suffix == ".xi":
+                    continue
                 resolved = candidate.resolve()
                 if resolved in seen:
                     continue
@@ -444,6 +446,7 @@ class ArxTestRunner:
             f"{module.name}__arx_test__{_sanitize_name(function_name)}"
         )
         wrapper = astx.Module(wrapper_name)
+        wrapper.type_aliases = module.type_aliases
         selected_found = False
 
         for node in module.nodes:
@@ -531,15 +534,14 @@ class ArxTestRunner:
             suffix = ".exe" if sys.platform == "win32" else ""
             output_file = artifact_dir / f"{sanitized_name}{suffix}"
             builder = ArxBuilder()
-            root = ParsedModule(
-                key=module.name,
-                ast=module,
-                display_name=str(test_case.file),
-                origin=str(test_case.file.resolve()),
-            )
             resolver = FileImportResolver((str(test_case.file),))
+            root = resolver.prepare_module(
+                module,
+                get_module_name_from_file_path(str(test_case.file)),
+                str(test_case.file),
+            )
             builder.build_modules(
-                root,
+                replace(root, display_name=str(test_case.file)),
                 resolver,
                 output_file=str(output_file),
                 link=True,

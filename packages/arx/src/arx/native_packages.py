@@ -15,6 +15,7 @@ from irx.native import NativeArtifact, NativeBinding, NativeFeature
 from packaging.utils import canonicalize_name
 
 from arx import settings
+from arx.module_sources import ModuleSources, find_module_sources
 from arx.native_config import NativeFeatureConfig
 
 
@@ -101,6 +102,7 @@ def prepare_module(
     owner: str | None = None,
     package_name: str | None = None,
     source_root: Path | None = None,
+    sources: ModuleSources | None = None,
 ) -> ParsedModule:
     """
     title: Attach native capabilities only to a module's actual package origin.
@@ -112,6 +114,7 @@ def prepare_module(
       owner: Owner keeping the resource alive.
       package_name: Name of package.
       source_root: Source root.
+      sources: Physical sources selected together for this module.
     returns: 'Result of this operation: attach native capabilities only to
       a module''s actual package origin.'
     """
@@ -145,18 +148,31 @@ def prepare_module(
             "native source root escapes its package"
         )
     parts = key.split(".")[1:]
-    base = source_root.joinpath(*parts)
-    expected = (
-        (base.with_suffix(".x"), base / "__init__.x")
-        if parts
-        else (source_root / "__init__.x",)
-    )
-    if origin.resolve() not in tuple(path.resolve() for path in expected):
+    expected = find_module_sources(source_root, Path(*parts))
+    if expected is None or origin.absolute() not in (
+        expected.implementation,
+        expected.interface,
+    ):
         raise settings.ArxProjectError(
             f"native module '{key}' origin does not match its package mapping"
         )
-    if not origin.resolve().is_relative_to(source_root.resolve()):
-        raise settings.ArxProjectError("native module escapes its source root")
+    if sources is not None and sources != expected:
+        raise settings.ArxProjectError(
+            f"native module '{key}' source pair differs from its mapping"
+        )
+    for path in (expected.implementation, expected.interface):
+        if path is None:
+            continue
+        if not path.resolve().is_relative_to(source_root.resolve()):
+            raise settings.ArxProjectError(
+                "native module escapes its source root"
+            )
+        if path.resolve() != source_root.resolve() / path.relative_to(
+            source_root
+        ):
+            raise settings.ArxProjectError(
+                "native module origin redirects to another source"
+            )
     identity = canonicalize_name(owner or project.project.name)
     qualified = tuple(
         f"package:{identity}:{package_name}:{name}" for name in features

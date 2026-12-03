@@ -20,6 +20,7 @@ from astx import (
     symbol_table,
     types,
 )
+from astx.annotations import TypeAliasDecl
 from astx.array import (
     ArrayInt32ArrayLength,
 )
@@ -628,6 +629,7 @@ __all__ = [
     "Time",
     "Timestamp",
     "TupleType",
+    "TypeAliasDecl",
     "TypeCastExpr",
     "TypeOfExpr",
     "UInt8",

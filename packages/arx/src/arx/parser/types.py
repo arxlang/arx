@@ -707,6 +707,16 @@ class TypeParserMixin(ParserMixinBase):
                         type_name,
                         bound=template_bound,
                     )
+                elif (
+                    self.headers is not None
+                    and self.headers.alias_lookup is not None
+                    and (
+                        resolved_alias := self.headers.alias_lookup(type_name)
+                    )
+                    is not None
+                ):
+                    type_ = copy.deepcopy(resolved_alias)
+                    type_.loc = type_location
                 elif type_name in self.type_aliases:
                     type_ = self._clone_type_for_alias(type_name)
                     if isinstance(type_, astx.UnionType | astx.NoneType):

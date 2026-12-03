@@ -32,6 +32,21 @@ unnecessary. Always apply [minimal-change](../minimal-change/SKILL.md).
 7. **Risks and omissions:** Identify only immediate blockers and intentionally
    excluded work.
 
+## Mapping work across milestones
+
+For a multi-milestone change, use the
+[repository workflow](../../../AGENTS.md#milestone-implementation-workflow). Map
+every affected file and every class, function or method to the milestone that
+adds, changes, moves or removes it. Include the proposed signature for changed
+interfaces, the first real caller, later consumers and the test that proves the
+handoff. Include manifests, fixtures and other files without callables. Function
+bodies can wait for implementation.
+
+Read the map across milestones before proposing the first PR. If a later step
+would discard an earlier representation, parameter or helper, choose the durable
+contract now or defer that work until its first consumer. Record an unavoidable
+migration once, together with its completion condition.
+
 ## Timebox and milestone policy
 
 Target **one week**. Two weeks is a maximum default, only for a genuinely

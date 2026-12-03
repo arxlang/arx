@@ -10,6 +10,7 @@ from typing import Optional, cast
 
 from public import public
 
+from astx.annotations import TypeAliasDecl
 from astx.base import (
     AST,
     NO_SOURCE_LOCATION,
@@ -69,6 +70,7 @@ class Module(Block):
       kind: Kind of value or operation.
       name: Name identifying this declaration.
       block: Block of statements.
+      type_aliases: Resolved aliases declared in paired sources.
     """
 
     kind: ASTKind
@@ -87,6 +89,7 @@ class Module(Block):
           loc: Source coordinates associated with the node.
         """
         super().__init__(name=name, loc=loc)
+        self.type_aliases: tuple[TypeAliasDecl, ...] = ()
         self.kind = ASTKind.ModuleKind
 
     def __str__(self) -> str:
@@ -111,7 +114,9 @@ class Module(Block):
           simplified: Whether to request the compact representation.
         returns: Structured representation of this node.
         """
-        block_node = []
+        block_node = [
+            alias.get_struct(simplified) for alias in self.type_aliases
+        ]
 
         for node in self.nodes:
             block_node.append(node.get_struct(simplified))

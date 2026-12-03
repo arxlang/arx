@@ -367,6 +367,8 @@ class FunctionPrototype(StatementType):
       return_type: Declared result type.
       scope: Scope used to resolve names.
       visibility: Visibility.
+      requires_native_provider: Whether this declaration requires a registered
+        package feature.
     """
 
     loc: SourceLocation
@@ -377,6 +379,8 @@ class FunctionPrototype(StatementType):
     return_type: AnyType
     scope: ScopeKind
     visibility: VisibilityKind
+
+    requires_native_provider: bool = False
 
     def __init__(
         self,

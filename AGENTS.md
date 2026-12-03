@@ -64,6 +64,27 @@ Apply this approach to every implementation:
   diagnostics, or required CI gates. Report changes, executed checks, and
   remaining blockers briefly; distinguish completed work from deferred work.
 
+For work spanning several milestones, plan backward from the final public use
+case. Before implementing the first milestone, trace at least one real caller
+through the affected packages and read every remaining milestone. Record the
+following in the agreed plan, at the level of detail the change warrants:
+
+- For each shared interface, identify the owning file, existing or proposed
+  symbol, signature (including defaults and return), first producer, and later
+  consumers. Record identity, error and lifetime rules when they cross a
+  boundary. Distinguish verified behavior from design decisions.
+- Give each milestone an observable result, prerequisites, files and symbols to
+  edit, a focused verification, and the contract the next milestone can rely on.
+  Introduce an interface with its first working consumer. Keep future-only
+  arguments and temporary representations out of earlier PRs.
+- Assign each migration or deletion to one milestone. Record what evidence
+  permits retiring the old path, including downstream callers, fixtures,
+  packaging and tools. Carry earlier acceptance cases forward.
+- Before starting the next milestone, compare the merged signatures and tests
+  with the plan. If evidence requires a contract change, update its entry,
+  affected callers, later steps and verification in the same PR. State the
+  reason in the handoff so a later PR can use the revised contract directly.
+
 ## Compatibility Before Arx 2.0
 
 - Backward compatibility is not a requirement before Arx 2.0. Prefer the

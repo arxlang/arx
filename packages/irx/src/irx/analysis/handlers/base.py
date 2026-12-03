@@ -2143,6 +2143,16 @@ class SemanticAnalyzerCore(BaseVisitor):
                     continue
                 initializer = node
             if isinstance(node, astx.FunctionPrototype):
+                if node.requires_native_provider and (
+                    self.session is None
+                    or not self.session.native_bindings.get(id(node))
+                ):
+                    self.context.diagnostics.add(
+                        f"interface function '{node.name}' requires a mapped "
+                        "native provider",
+                        node=node,
+                        code=DiagnosticCodes.FFI_INVALID_SIGNATURE,
+                    )
                 setattr(node, "irx_owner_module", module)
                 function = self.registry.register_function(
                     node,

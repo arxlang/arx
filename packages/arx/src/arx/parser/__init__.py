@@ -18,6 +18,7 @@ from arx.parser.state import (
     INDENT_SIZE,
     ParsedAnnotation,
     ParsedDeclarationPrefixes,
+    SourceKind,
 )
 from arx.parser.types import TypeParserMixin
 from arx.tensor import TensorBinding
@@ -70,6 +71,7 @@ class Parser(
         module_name: str = "main",
         *,
         builtin_types: dict[str, astx.DataType] | None = None,
+        source_kind: SourceKind = SourceKind.IMPLEMENTATION,
     ) -> astx.Module:
         """
         title: Parse tokens and attach the active token location
@@ -78,12 +80,16 @@ class Parser(
           tokens: Tokens in source order.
           module_name: Module name to resolve.
           builtin_types: Types of builtin.
+          source_kind: Grammar of the physical source being parsed.
         returns: Parsed tokens and attach the active token location
           to failures.
         """
         try:
             return super().parse(
-                tokens, module_name, builtin_types=builtin_types
+                tokens,
+                module_name,
+                builtin_types=builtin_types,
+                source_kind=source_kind,
             )
         except RecursionError:
             raise ParserException(

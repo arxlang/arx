@@ -46,6 +46,7 @@ class BuiltinModuleAsset:
       origin: Origin.
       source: Source input to process.
       is_package: Whether is package.
+      companion: Optional interface resource origin and source text.
     """
 
     logical_name: str
@@ -53,6 +54,7 @@ class BuiltinModuleAsset:
     origin: str
     source: str
     is_package: bool
+    companion: tuple[str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -221,10 +223,8 @@ def resolve_builtin_resource(module_name: str) -> Traversable:
       module_name: Module name to resolve.
     returns: Resolved one builtin logical module name to a packaged resource.
     """
-    resource, _relative_path, _is_package = _resolve_builtin_module_entry(
-        module_name
-    )
-    return resource
+    entries, _ = _resolve_builtin_module_entry(module_name)
+    return entries[0][0]
 
 
 def get_builtin_source(module_name: str) -> str:
@@ -247,27 +247,29 @@ def load_builtin_module(specifier: str) -> BuiltinModuleAsset:
       specifier: Specifier.
     returns: Loaded one builtin module from packaged resources.
     """
-    if specifier == BUILTIN_NAMESPACE:
-        resource = _join_resource(_builtin_root(), "__init__.x")
-        if not resource.is_file():
-            raise LookupError(specifier)
-        relative_path = f"{_BUILTIN_RESOURCE_DIR}/__init__.x"
-        logical_name = ""
-        is_package = True
-    else:
-        if not is_builtin_module_specifier(specifier):
-            raise LookupError(specifier)
-        logical_name = specifier.removeprefix(f"{BUILTIN_NAMESPACE}.")
-        resource, relative_path, is_package = _resolve_builtin_module_entry(
-            logical_name
+    if not is_builtin_module_specifier(specifier):
+        raise LookupError(specifier)
+    logical_name = (
+        ""
+        if specifier == BUILTIN_NAMESPACE
+        else specifier.removeprefix(f"{BUILTIN_NAMESPACE}.")
+    )
+    entries, is_package = _resolve_builtin_module_entry(logical_name)
+    resources = [
+        (
+            f"{_ARX_RESOURCE_PACKAGE}:{relative}",
+            cast(str, resource.read_text(encoding="utf-8")),
         )
-
+        for resource, relative in entries
+    ]
+    origin, source = resources[0]
     return BuiltinModuleAsset(
         logical_name=logical_name,
         specifier=specifier,
-        origin=f"{_ARX_RESOURCE_PACKAGE}:{relative_path}",
-        source=cast(str, resource.read_text(encoding="utf-8")),
+        origin=origin,
+        source=source,
         is_package=is_package,
+        companion=resources[1] if len(resources) == 2 else None,
     )
 
 
@@ -317,6 +319,7 @@ def _iter_builtin_modules(
     """
     module_names: list[str] = []
 
+    stems: set[str] = set()
     for child in sorted(directory.iterdir(), key=lambda entry: entry.name):
         if child.name.startswith(".") or child.name == "__pycache__":
             continue
@@ -324,59 +327,55 @@ def _iter_builtin_modules(
         child_prefix = (*prefix, child.name)
         if child.is_dir():
             package_name = ".".join(child_prefix)
-            init_resource = child.joinpath("__init__.x")
-            if init_resource.is_file():
+            if any(
+                child.joinpath("__init__" + suffix).is_file()
+                for suffix in (".x", ".xi")
+            ):
                 module_names.append(package_name)
             module_names.extend(_iter_builtin_modules(child, child_prefix))
             continue
 
-        if child.name == "__init__.x":
+        stem, _, extension = child.name.rpartition(".")
+        if stem == "__init__" or extension not in ("x", "xi") or stem in stems:
             continue
-        if not child.name.endswith(BUILTIN_SOURCE_EXTENSION):
-            continue
-
-        module_names.append(
-            ".".join(
-                (*prefix, child.name.removesuffix(BUILTIN_SOURCE_EXTENSION))
-            )
-        )
+        stems.add(stem)
+        module_names.append(".".join((*prefix, stem)))
 
     return tuple(module_names)
 
 
 def _resolve_builtin_module_entry(
     module_name: str,
-) -> tuple[Traversable, str, bool]:
+) -> tuple[list[tuple[Traversable, str]], bool]:
     """
     title: Resolve one builtin logical module entry.
     parameters:
       module_name: Module name to resolve.
     returns: Resolved one builtin logical module entry.
     """
-    parts = _split_module_name(module_name)
-    file_parts = (*parts[:-1], f"{parts[-1]}{BUILTIN_SOURCE_EXTENSION}")
-    init_parts = (*parts, "__init__.x")
-
+    parts = _split_module_name(module_name) if module_name else ()
     root = _builtin_root()
-    file_resource = _join_resource(root, *file_parts)
-    init_resource = _join_resource(root, *init_parts)
-    file_relative = "/".join((_BUILTIN_RESOURCE_DIR, *file_parts))
-    init_relative = "/".join((_BUILTIN_RESOURCE_DIR, *init_parts))
-
-    has_file = file_resource.is_file()
-    has_init = init_resource.is_file()
-
-    if has_file and has_init:
+    candidates = []
+    for is_package, stem in ((False, parts), (True, (*parts, "__init__"))):
+        if not stem:
+            continue
+        entries = []
+        for suffix in (".x", ".xi"):
+            path = (*stem[:-1], stem[-1] + suffix)
+            resource = _join_resource(root, *path)
+            if resource.is_file():
+                entries.append(
+                    (resource, "/".join((_BUILTIN_RESOURCE_DIR, *path)))
+                )
+        if entries:
+            candidates.append((entries, is_package))
+    if len(candidates) > 1:
         raise LookupError(
-            "ambiguous builtin module "
-            f"'{module_name}': both '{file_relative}' and "
-            f"'{init_relative}' exist"
+            f"ambiguous builtin module '{module_name}' in package data"
         )
-    if has_init:
-        return init_resource, init_relative, True
-    if has_file:
-        return file_resource, file_relative, False
-    raise LookupError(module_name)
+    if not candidates:
+        raise LookupError(module_name)
+    return candidates[0]
 
 
 def _join_resource(root: Traversable, *parts: str) -> Traversable:

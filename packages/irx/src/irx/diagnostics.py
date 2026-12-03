@@ -132,12 +132,14 @@ class SourceLocation:
       col: Source column coordinate.
       end_line: End line.
       end_col: End col.
+      source_name: Physical filename or resource name when available.
     """
 
     line: int | None = None
     col: int | None = None
     end_line: int | None = None
     end_col: int | None = None
+    source_name: str | None = None
 
     def is_known(self) -> bool:
         """
@@ -194,6 +196,9 @@ def source_location_from_loc(loc: object | None) -> SourceLocation | None:
         col=col,
         end_line=end_line,
         end_col=end_col,
+        source_name=name
+        if isinstance(name := getattr(loc, "source_name", None), str)
+        else None,
     )
     if not source.is_known():
         return None
@@ -292,6 +297,8 @@ def format_source_location(
       source: Source input to process.
     returns: Formatted one module-aware source location.
     """
+    if source is not None and source.source_name:
+        module_key = source.source_name
     location_text = source.format() if source is not None else ""
     if module_key and location_text:
         return f"{module_key}:{location_text}"

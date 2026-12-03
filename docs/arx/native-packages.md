@@ -36,7 +36,7 @@ features = ["backend"]
 ```
 
 This layout contains `.arxproject.toml`, `src/demo_native/__init__.x`,
-`src/demo_native/bridge.x`, `native/shim.c`, and `native/include/`. Include all
+`src/demo_native/bridge.xi`, `native/shim.c`, and `native/include/`. Include all
 resources in the wheel/sdist, preserving manifest-relative paths. Consumers
 declare the distribution in `project.dependencies`, install it externally, then
 import its modules normally. Local development uses the same contract.
@@ -52,11 +52,15 @@ unsupported versions/features, and invalid library names are errors. Modules
 must belong to the package's actual origin. Local shadow modules cannot inherit
 installed native capabilities, and features cannot override builtins.
 
-Mappings apply to actual top-level extern declarations, not ordinary functions
-or callee spellings. C symbols must match the extern names; use unique prefixes.
-Incompatible ABI/native requirements are rejected across modules. Reachable
-extern declarations may activate features even if never called; this is not
-call-site dead-code elimination. Unrelated installed packages add no inputs.
+Mappings bind the module's bodyless `fn` declarations to the selected native
+feature. The declaration name must match the exported C symbol. A same-stem `.x`
+file can supply ordinary Arx wrappers. The two files share one module, including
+imports, type aliases and class names. Both files must come from the same
+package and directory. The package can also use `__init__.xi` for its root.
+Existing `extern` declarations in `.x` continue to work. Incompatible ABI/native
+requirements are rejected across modules. Reachable extern declarations may
+activate features even if never called; this is not call-site dead-code
+elimination. Unrelated installed packages add no inputs.
 
 ## C ABI and ownership
 
@@ -67,9 +71,9 @@ external module might declare the following functions, implemented by its shim:
 ```
 title: Example external native bridge
 ```
-extern demo_create(size: i32) -> i64
-extern demo_write(token: i64, filename: str) -> i32
-extern demo_release(token: i64) -> i32
+fn demo_create(size: i32) -> i64
+fn demo_write(token: i64, filename: str) -> i32
+fn demo_release(token: i64) -> i32
 ````
 
 Use positive checked table tokens, with `0` indicating creation failure—not

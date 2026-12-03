@@ -12,11 +12,15 @@ from typing import cast
 
 import astx
 
+from irx.typecheck import typechecked
+from public import private
+
 from arx.dataframe import DataFrameBinding
 from arx.docstrings import validate_docstring
 from arx.exceptions import ParserException
 from arx.lexer import Token, TokenKind, TokenList
 from arx.parser.base import ParserMixinBase
+from arx.parser.state import ModuleHeaders, SourceKind
 from arx.tensor import TensorBinding
 
 
@@ -39,6 +43,7 @@ class ParserCore(ParserMixinBase):
       type_aliases: Type aliases.
       value_scopes: Value scopes.
       tokens: Tokens in source order.
+      headers: Shared annotation declarations for a paired module.
     """
 
     bin_op_precedence: dict[str, int] = {}
@@ -57,12 +62,19 @@ class ParserCore(ParserMixinBase):
     value_scopes: list[set[str]]
     tokens: TokenList
 
-    def __init__(self, tokens: TokenList = TokenList([])) -> None:
+    def __init__(
+        self,
+        tokens: TokenList = TokenList([]),
+        *,
+        headers: ModuleHeaders | None = None,
+    ) -> None:
         """
         title: Instantiate the Parser object.
         parameters:
           tokens: Tokens in source order.
+          headers: Declarations shared by the physical sources.
         """
+        self.headers: ModuleHeaders | None = headers
         self.bin_op_precedence = {
             "=": 2,
             "or": 5,
@@ -126,6 +138,7 @@ class ParserCore(ParserMixinBase):
         module_name: str = "main",
         *,
         builtin_types: dict[str, astx.DataType] | None = None,
+        source_kind: SourceKind = SourceKind.IMPLEMENTATION,
     ) -> astx.Module:
         """
         title: Parse the input code.
@@ -133,13 +146,17 @@ class ParserCore(ParserMixinBase):
           tokens: Tokens in source order.
           module_name: Module name to resolve.
           builtin_types: Types of builtin.
+          source_kind: Grammar of the physical source.
         returns: Parsed the input code.
         """
         self.clean()
         self.builtin_type_bindings = dict(builtin_types or {})
         if "WeakClass" in self.builtin_type_bindings:
             self.weak_type_names.add("weak")
-        self.known_class_names = self._collect_class_names(tokens)
+        if self.headers is None:
+            self.known_class_names = self._collect_class_names(tokens)
+        else:
+            self.apply_module_headers(self.headers)
         self.tokens = tokens
 
         tree: astx.Module = astx.Module(module_name)
@@ -148,6 +165,11 @@ class ParserCore(ParserMixinBase):
         if self.tokens.cur_tok.kind == TokenKind.not_initialized:
             self.tokens.get_next_token()
 
+        interface = source_kind is SourceKind.INTERFACE
+        if interface and self.tokens.cur_tok.kind != TokenKind.docstring:
+            raise ParserException(
+                "An interface requires a module docstring at line 1"
+            )
         allow_module_docstring = True
         while True:
             if self.tokens.cur_tok.kind == TokenKind.eof:
@@ -174,6 +196,18 @@ class ParserCore(ParserMixinBase):
                     code="ARX-PARSE-DOCSTRING-001",
                 )
 
+            if (
+                interface
+                and self.tokens.cur_tok.kind
+                not in (
+                    TokenKind.kw_import,
+                    TokenKind.kw_function,
+                )
+                and not self.is_type_alias_decl_start()
+            ):
+                raise ParserException(
+                    "Interfaces accept imports, aliases and bodyless functions"
+                )
             if self._is_operator(";"):
                 self.tokens.get_next_token()
                 allow_module_docstring = False
@@ -236,31 +270,44 @@ class ParserCore(ParserMixinBase):
                 )
 
             if self.tokens.cur_tok.kind == TokenKind.kw_import:
-                import_node = self.parse_import_stmt()
+                if (
+                    self.headers is None
+                    or id(self.tokens.cur_tok) not in self.headers.imports
+                ):
+                    import_node = self.parse_import_stmt()
+                else:
+                    import_node, position = self.headers.imports[
+                        id(self.tokens.cur_tok)
+                    ]
+                    self.tokens.position = position
+                    self.tokens.get_next_token()
                 tree.nodes.append(import_node)
-                for alias in import_node.names:
-                    local = alias.asname or alias.name.split(".")[0]
-                    if isinstance(import_node, astx.ImportFromStmt):
-                        self.imported_type_names.add(local)
-                        if (
-                            import_node.module == "stdlib.memory"
-                            and import_node.level == 0
-                            and alias.name == "weak"
-                        ):
-                            self.weak_type_names.add(local)
-                    self.namespace_roots.add(local)
-                    if isinstance(import_node, astx.ImportStmt):
-                        self.namespace_roots.add(alias.asname or alias.name)
+                self.record_import_names(import_node)
                 allow_module_docstring = False
                 continue
 
             if self.is_type_alias_decl_start():
-                self.parse_type_alias_decl()
+                if self.headers is None:
+                    self.parse_type_alias_decl()
+                else:
+                    alias_end = self.headers.alias_ends.get(
+                        id(self.tokens.cur_tok)
+                    )
+                    if alias_end is None:
+                        raise ParserException(
+                            "Type aliases must begin at module scope"
+                        )
+                    self.tokens.position = alias_end
+                    self.tokens.get_next_token()
                 allow_module_docstring = False
                 continue
 
             if self.tokens.cur_tok.kind == TokenKind.kw_function:
-                tree.nodes.append(self.parse_function())
+                tree.nodes.append(
+                    self.parse_interface_function()
+                    if interface
+                    else self.parse_function()
+                )
                 allow_module_docstring = False
                 continue
 
@@ -283,6 +330,43 @@ class ParserCore(ParserMixinBase):
             allow_module_docstring = False
 
         return tree
+
+    @private
+    @typechecked
+    def apply_module_headers(self, headers: ModuleHeaders) -> None:
+        """
+        title: Use one annotation environment for all parts of the module.
+        parameters:
+          headers: Declarations shared by the physical sources.
+        """
+        self.known_class_names.update(headers.classes)
+        self.type_aliases.update(headers.aliases)
+        for node, _ in headers.imports.values():
+            self.record_import_names(node)
+
+    @private
+    @typechecked
+    def record_import_names(
+        self, import_node: astx.ImportStmt | astx.ImportFromStmt
+    ) -> None:
+        """
+        title: Register imported namespaces and type spellings.
+        parameters:
+          import_node: Parsed import declaration.
+        """
+        for alias in import_node.names:
+            local = alias.asname or alias.name.split(".")[0]
+            if isinstance(import_node, astx.ImportFromStmt):
+                self.imported_type_names.add(local)
+                if (
+                    import_node.module == "stdlib.memory"
+                    and import_node.level == 0
+                    and alias.name == "weak"
+                ):
+                    self.weak_type_names.add(local)
+            self.namespace_roots.add(local)
+            if isinstance(import_node, astx.ImportStmt):
+                self.namespace_roots.add(alias.asname or alias.name)
 
     def match_clause(self, kind: TokenKind, indentation: int) -> bool:
         """

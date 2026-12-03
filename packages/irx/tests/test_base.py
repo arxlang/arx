@@ -4,7 +4,7 @@ title: Tests for builder base helpers.
 
 import sys
 
-from typing import Any, Sequence
+from typing import Any, Mapping, Sequence
 
 import astx
 import pytest
@@ -163,8 +163,7 @@ def test_builder_run_forwards_all_kwargs(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """
-    title: Builder.run should forward command, capture_stderr, raise_on_error,
-      and debug to run_command.
+    title: Forward run options and request machine-readable child errors.
     parameters:
       monkeypatch: Fixture for temporarily replacing dependencies and settings.
     """
@@ -177,6 +176,7 @@ def test_builder_run_forwards_all_kwargs(
     def _fake_run(
         command: Sequence[str],
         *,
+        env: Mapping[str, str] | None = None,
         capture_stderr: bool = True,
         raise_on_error: bool = True,
         debug: bool = False,
@@ -185,14 +185,17 @@ def test_builder_run_forwards_all_kwargs(
         title: Fake run.
         parameters:
           command: Command.
+          env: Environment supplied to the executable.
           capture_stderr: Whether to use capture stderr.
           raise_on_error: Whether to use raise on error.
           debug: Whether to use debug.
         returns: 'Result of this operation: fake run.'
         """
+        assert env is not None
         calls.append(
             {
                 "command": list(command),
+                "runtime_format": env.get("ARX_RUNTIME_FORMAT"),
                 "capture_stderr": capture_stderr,
                 "raise_on_error": raise_on_error,
                 "debug": debug,
@@ -202,6 +205,7 @@ def test_builder_run_forwards_all_kwargs(
 
     builder = _DummyBuilder()
     builder.output_file = fake_bin
+    monkeypatch.setenv("ARX_RUNTIME_FORMAT", "human")
     monkeypatch.setattr("irx.builder.base.run_command", _fake_run)
 
     result = builder.run(
@@ -211,6 +215,7 @@ def test_builder_run_forwards_all_kwargs(
     assert calls == [
         {
             "command": [fake_bin],
+            "runtime_format": "records",
             "capture_stderr": False,
             "raise_on_error": False,
             "debug": True,

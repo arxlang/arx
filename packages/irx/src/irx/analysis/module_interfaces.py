@@ -15,6 +15,7 @@ import astx
 
 from public import private, public
 
+from irx.diagnostics import SourceLocation
 from irx.native import NativeBinding, NativeFeature, TableIOOperation
 from irx.typecheck import typechecked
 
@@ -29,7 +30,21 @@ class ImportResolutionError(LookupError):
     summary: Hosts raise this type for user-actionable import failures.
       Unexpected resolver exceptions cross the IRx boundary unchanged
       so compiler bugs are not mislabeled as source diagnostics.
+    attributes:
+      source: Optional location inside the imported source.
     """
+
+    def __init__(
+        self, message: str, *, source: SourceLocation | None = None
+    ) -> None:
+        """
+        title: Preserve the physical location of an imported declaration.
+        parameters:
+          message: Host error message.
+          source: Physical location inside the imported module.
+        """
+        super().__init__(message)
+        self.source: SourceLocation | None = source
 
 
 @public

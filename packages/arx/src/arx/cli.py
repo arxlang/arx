@@ -89,7 +89,7 @@ def _arx_error_record(error: ArxError) -> dict[str, Any]:
         "hint": None,
         "line": None if location is None else location.line,
         "message": getattr(error, "message", str(error)),
-        "module": None,
+        "module": getattr(location, "source_name", None),
         "notes": [],
         "phase": "frontend",
         "severity": "error",
@@ -107,6 +107,7 @@ def _irx_diagnostic_record(diagnostic: object) -> dict[str, Any]:
     source = source_resolver() if callable(source_resolver) else None
     module_resolver = getattr(diagnostic, "resolved_module_key", None)
     module = module_resolver() if callable(module_resolver) else None
+    module = getattr(source, "source_name", None) or module
     code_renderer = getattr(diagnostic, "rendered_code", None)
     code = code_renderer() if callable(code_renderer) else None
     return {

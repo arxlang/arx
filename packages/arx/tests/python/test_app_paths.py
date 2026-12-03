@@ -1628,51 +1628,21 @@ def test_arxmain_get_astx_uses_all_inputs(
     loaded_files: list[str] = []
     parsed_modules: list[str] = []
 
-    class DummyLexer:
+    def parse(
+        sources: main_module.ModuleSources, module_name: str
+    ) -> astx.Module:
         """
-        title: Lexer stub for CLI routing tests.
-        """
-
-        def lex(self) -> list[str]:
-            """
-            title: Return placeholder lexer tokens.
-            returns: Placeholder lexer tokens.
-            """
-            return ["TOKENS"]
-
-    class DummyParser:
-        """
-        title: Parser stub for CLI routing tests.
-        """
-
-        def parse(
-            self, tokens: list[str], module_name: str = "main"
-        ) -> astx.Module:
-            """
-            title: Return a module for the requested name.
-            parameters:
-              tokens: Tokens in source order.
-              module_name: Module name to resolve.
-            returns: A module for the requested name.
-            """
-            assert tokens == ["TOKENS"]
-            parsed_modules.append(module_name)
-            return astx.Module(module_name)
-
-    def fake_file_to_buffer(cls: type[ArxIO], filename: str) -> None:
-        """
-        title: Record file loading requests.
+        title: Record each independently selected input.
         parameters:
-          cls: Cls.
-          filename: Source or resource filename.
+          sources: Physical sources to parse.
+          module_name: Logical name.
+        returns: Module with the requested name.
         """
-        loaded_files.append(filename)
+        loaded_files.append(str(sources.primary))
+        parsed_modules.append(module_name)
+        return astx.Module(module_name)
 
-    monkeypatch.setattr(main_module, "Lexer", DummyLexer)
-    monkeypatch.setattr(main_module, "Parser", DummyParser)
-    monkeypatch.setattr(
-        ArxIO, "file_to_buffer", classmethod(fake_file_to_buffer)
-    )
+    monkeypatch.setattr(main_module, "parse_module_sources", parse)
 
     app = main_module.ArxMain(
         input_files=[".tmp/tests/demo/a.x", ".tmp/tests/demo/b.x"],
@@ -2633,7 +2603,7 @@ def test_file_import_resolver_honors_build_src_dir(tmp_path: Path) -> None:
 
     assert src_dir.resolve() in roots
     resolved = resolver._resolve_module_file("mypkg")
-    assert resolved == (src_dir / "mypkg" / "__init__.x").resolve()
+    assert resolved.primary == (src_dir / "mypkg" / "__init__.x").resolve()
 
 
 def test_file_import_resolver_resolves_direct_installed_arx_dependency(
@@ -2729,7 +2699,7 @@ def test_file_import_resolver_resolves_transitive_installed_arx_dependency(
     resolver = main_module.FileImportResolver((str(source),))
     resolved = resolver._resolve_module_file("project_b.tools")
 
-    assert resolved == (package_b_dir / "tools.x").resolve()
+    assert resolved.primary == (package_b_dir / "tools.x").resolve()
 
 
 def test_file_import_resolver_skips_inactive_transitive_requirements(
@@ -2826,7 +2796,7 @@ def test_file_import_resolver_honors_installed_package_src_dir(
     resolver = main_module.FileImportResolver((str(source),))
     resolved = resolver._resolve_module_file("local_lib.stats")
 
-    assert resolved == (package_dir / "stats.x").resolve()
+    assert resolved.primary == (package_dir / "stats.x").resolve()
 
 
 def test_file_import_resolver_local_source_shadows_installed_package(
@@ -2870,7 +2840,7 @@ def test_file_import_resolver_local_source_shadows_installed_package(
     resolver = main_module.FileImportResolver((str(source),))
     resolved = resolver._resolve_module_file("local_lib.stats")
 
-    assert resolved == local_stats.resolve()
+    assert resolved.primary == local_stats.resolve()
 
 
 def test_file_import_resolver_ignores_python_only_dependency(
@@ -3021,7 +2991,7 @@ def test_file_import_resolver_keeps_reserved_namespaces_bundled(
     resolved = resolver._resolve_module_file("stdlib.math")
 
     assert (
-        resolved
+        resolved.primary
         == (main_module.get_bundled_stdlib_root() / "math.x").resolve()
     )
 
@@ -3194,3 +3164,53 @@ def test_file_import_resolver_normalizes_relative_imports(
 
     with pytest.raises(LookupError, match="top-level package"):
         resolver("samplepkg.core", relative_stats, "..stats")
+
+
+def test_interface_package_ambiguity_and_cache(tmp_path: Path) -> None:
+    """
+    title: Cache valid interfaces and report ambiguous module paths.
+    parameters:
+      tmp_path: Temporary project directory.
+    """
+    doc = "```\ntitle: Package\n```\n"
+    root = tmp_path / "main.x"
+    root.write_text(doc)
+    package = tmp_path / "parts"
+    package.mkdir()
+    interface = package / "__init__.xi"
+    interface.write_text(doc + "assert true\n")
+    resolver = main_module.FileImportResolver((str(root),))
+    node = astx.ImportStmt([astx.AliasExpr("parts")])
+    with pytest.raises(ParserException):
+        resolver.resolve("main", node, "parts")
+    assert "parts" not in resolver.cache
+    interface.write_text(doc + "import child from .helpers\n")
+    (package / "helpers.x").write_text(
+        doc + "fn child() -> i32:\n  return 1\n"
+    )
+    module = resolver.resolve("main", node, "parts")
+    assert module is resolver.resolve("main", node, "parts")
+    assert resolver._current_package_parts("parts") == ("parts",)
+    (tmp_path / "parts.x").write_text(doc)
+    with pytest.raises(LookupError, match="ambiguous module"):
+        resolver._resolve_module_file("parts")
+
+
+@pytest.mark.parametrize("specifier", ["stdlib.math", "builtins.files"])
+def test_interface_cannot_shadow_reserved_modules(
+    tmp_path: Path, specifier: str
+) -> None:
+    """
+    title: Protect bundled capabilities against an interface-only local shadow.
+    parameters:
+      tmp_path: Temporary project directory.
+      specifier: Reserved module name.
+    """
+    root = tmp_path / "main.x"
+    source = tmp_path.joinpath(*specifier.split(".")).with_suffix(".xi")
+    source.parent.mkdir()
+    source.write_text("```\ntitle: Local\n```\n")
+    resolver = main_module.FileImportResolver((str(root),))
+    node = astx.ImportStmt([astx.AliasExpr(specifier)])
+    with pytest.raises(ValueError, match="cannot be shadowed"):
+        resolver.resolve("main", node, specifier)
