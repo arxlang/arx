@@ -66,15 +66,15 @@ AnnotationArgument = DataType
 @dataclass(frozen=True)
 class AnnotationSlot:
     """
-    title: Describe one named argument in an annotation contract.
+    title: Describe a required position and its optional name.
     attributes:
-      name: Source declaration name.
+      name: Optional source label for the position.
       kind: Node or slot kind.
       cardinality: Number of arguments the slot accepts.
       loc: Physical source coordinates.
     """
 
-    name: str
+    name: str | None
     kind: Literal["Any"]
     cardinality: Literal["required"]
     loc: SourceLocation
@@ -87,7 +87,7 @@ class AnnotationPattern:
     """
     title: Preserve the positional order of contract slots.
     attributes:
-      slots: Named type slots in declaration order.
+      slots: Required positions in declaration order.
     """
 
     slots: tuple[AnnotationSlot, ...]
@@ -133,7 +133,10 @@ class AnnotationContractDecl(StatementType):
         return self._prepare_struct(
             f"AnnotationContract[{self.name}]",
             [
-                [f"{slot.name}: {slot.kind}" for slot in pattern.slots]
+                [
+                    f"{slot.name}: {slot.kind}" if slot.name else slot.kind
+                    for slot in pattern.slots
+                ]
                 for pattern in self.alternatives
             ],
             simplified,

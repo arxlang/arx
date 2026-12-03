@@ -918,6 +918,7 @@ class SemanticClass:
       is_resolved: Whether is resolved.
       is_abstract: Whether is abstract.
       exception_type: Exception class being handled.
+      type_def: Effective source declaration defining the class annotation.
     """
 
     symbol_id: str
@@ -957,6 +958,7 @@ class SemanticClass:
     is_resolved: bool = False
     is_abstract: bool = False
     exception_type: ResolvedExceptionType | None = None
+    type_def: astx.AnnotationContractDecl | None = None
 
 
 @public
@@ -1328,6 +1330,7 @@ class SemanticBinding:
       struct: Struct.
       class_: Class being processed.
       module: Module to process.
+      type_def: Effective source declaration defining the class annotation.
     """
 
     kind: str
@@ -1337,6 +1340,7 @@ class SemanticBinding:
     struct: SemanticStruct | None = None
     class_: SemanticClass | None = None
     module: SemanticModule | None = None
+    type_def: astx.AnnotationContractDecl | None = None
 
 
 @public

@@ -10,9 +10,11 @@ import copy
 import hashlib
 import json
 
+from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from enum import Enum
+from graphlib import CycleError, TopologicalSorter
 from typing import cast
 
 import astx
@@ -71,7 +73,7 @@ class BoundAnnotation(SemanticFact):
 
     contract_key: Key
     alternative_index: int
-    arguments: tuple[tuple[str, astx.DataType], ...]
+    arguments: tuple[tuple[str | None, astx.DataType], ...]
 
     def validate(self) -> None:
         """
@@ -79,8 +81,12 @@ class BoundAnnotation(SemanticFact):
         """
         if not all(self.contract_key) or self.alternative_index < 0:
             raise ValueError("invalid annotation contract identity or pattern")
-        names = [name for name, _ in self.arguments]
-        if not names or not all(names) or len(names) != len(set(names)):
+        names = [name for name, _ in self.arguments if name is not None]
+        if (
+            not self.arguments
+            or not all(names)
+            or len(names) != len(set(names))
+        ):
             raise ValueError(
                 "annotation bindings require distinct named slots"
             )
@@ -220,6 +226,27 @@ def identity(value: object) -> object:
 
 @private
 @typechecked
+def compatible_type_defs(
+    left: astx.AnnotationContractDecl, right: astx.AnnotationContractDecl
+) -> bool:
+    """
+    title: Compare positional constraints independently of their local labels.
+    parameters:
+      left: Selected class definition.
+      right: Definition inherited from a base.
+    returns: Whether both accept the same ordered argument structure.
+    """
+
+    left_slots = left.alternatives[0].slots
+    right_slots = right.alternatives[0].slots
+    return len(left_slots) == len(right_slots) and all(
+        a.kind == b.kind and a.cardinality == b.cardinality
+        for a, b in zip(left_slots, right_slots, strict=True)
+    )
+
+
+@private
+@typechecked
 @dataclass
 class AnnotationResolver:
     """
@@ -286,6 +313,128 @@ class AnnotationResolver:
         local = (module, parts[-1])
         return self.aliases.get(local, local)
 
+    def base_key(self, module: str, base: astx.ClassType) -> Key:
+        """
+        title: Resolve a base in its declaring module.
+        parameters:
+          module: Module containing the derived class.
+          base: Base class reference.
+        returns: Canonical class key.
+        """
+        if base.module_key is not None:
+            return base.module_key, base.resolved_name or base.name
+        return self.lookup(module, (base.name,))
+
+    def register_type_defs(self, bindings: VisibleBindings) -> set[str]:
+        """
+        title: Compute effective class contracts in dependency order.
+        parameters:
+          bindings: Module bindings that expose unspecialized classes.
+        returns: Modules that contain classes with effective contracts.
+        """
+        children: dict[Key, list[Key]] = defaultdict(list)
+        targets: dict[Key, Key] = {}
+        for key, cls in self.classes.items():
+            if cls.annotation_contract is not None:
+                targets[key] = self.lookup(
+                    key[0], cls.annotation_contract.parts
+                )
+            for base in cls.bases.nodes:
+                children[self.base_key(key[0], base)].append(key)
+
+        # Leave ordinary classes and their inheritance diagnostics to the
+        # existing nominal analysis. Only contract users need elaboration.
+        candidates = dict.fromkeys(targets)
+        pending = list(targets)
+        while pending:
+            for child in children.get(pending.pop(), ()):
+                if child not in candidates:
+                    candidates[child] = None
+                    pending.append(child)
+
+        order: TopologicalSorter[Key] = TopologicalSorter()
+        for key in candidates:
+            deps = [
+                self.base_key(key[0], base)
+                for base in self.classes[key].bases.nodes
+            ]
+            if key in targets:
+                deps.append(targets[key])
+            order.add(key, *(dep for dep in deps if dep in candidates))
+        try:
+            for key in order.static_order():
+                self.register_class_type_def(key, targets.get(key), bindings)
+        except CycleError as error:
+            cycle = cast(list[Key], error.args[1])
+            key = cycle[0]
+            cls = self.classes[key]
+            self.context.diagnostics.add(
+                "cyclic class type definition or inheritance: "
+                + " -> ".join(name for _, name in cycle),
+                node=cls.annotation_contract or cls,
+                module_key=key[0],
+            )
+        return {module for module, _ in self.contracts_for_class}
+
+    def register_class_type_def(
+        self, key: Key, target: Key | None, bindings: VisibleBindings
+    ) -> None:
+        """
+        title: Select a definition and validate it against the resolved bases.
+        parameters:
+          key: Class being checked.
+          target: Explicit bracket selection in its declaration scope.
+          bindings: Module-visible type definition metadata.
+        """
+        cls = self.classes[key]
+        selected = None
+        if target is not None:
+            selected = self.contracts.get(
+                target
+            ) or self.contracts_for_class.get(target)
+            if selected is None:
+                ref = cls.annotation_contract
+                assert ref is not None
+                self.context.diagnostics.add(
+                    f"'{'.'.join(ref.parts)}' must name an annotation "
+                    "contract or a class with a type definition",
+                    node=ref,
+                    module_key=key[0],
+                    related=self.related(target),
+                )
+                return
+        for base in cls.bases.nodes:
+            base_key = self.base_key(key[0], base)
+            inherited = self.contracts_for_class.get(base_key)
+            if inherited is None:
+                continue
+            if selected is None:
+                selected = inherited
+            elif selected is not inherited and not compatible_type_defs(
+                selected, inherited
+            ):
+                self.context.diagnostics.add(
+                    f"incompatible type definitions '{selected.name}' and "
+                    f"'{inherited.name}' for class '{cls.name}'",
+                    node=cls.annotation_contract or base,
+                    module_key=key[0],
+                    related=self.related(base_key),
+                )
+                return
+        if selected is not None:
+            self.contracts_for_class[key] = selected
+            bindings.bind(
+                cls.name,
+                SemanticBinding(
+                    "annotation_class",
+                    key[0],
+                    qualified_class_name(*key),
+                    type_def=selected,
+                ),
+                node=cls,
+                module_key=key[0],
+            )
+
     def specialize(
         self,
         key: Key,
@@ -321,7 +470,31 @@ class AnnotationResolver:
                 declaration.name = name
                 declaration.annotation_contract = None
                 with self.context.in_module(key[0]):
-                    tree = AnnotationTree(self, key[0], dict(bound.arguments))
+                    for index, base in enumerate(declaration.bases):
+                        base_key = self.base_key(key[0], base)
+                        type_def = self.contracts_for_class.get(base_key)
+                        if type_def is None:
+                            continue
+                        base_bound = bind_annotation(
+                            type_def, use, self.context
+                        )
+                        if base_bound is None:
+                            return None
+                        concrete_base = self.specialize(
+                            base_key, base_bound, use
+                        )
+                        if concrete_base is None:
+                            return None
+                        declaration.bases.nodes[index] = concrete_base
+                    tree = AnnotationTree(
+                        self,
+                        key[0],
+                        {
+                            label: value
+                            for label, value in bound.arguments
+                            if label is not None
+                        },
+                    )
                     prepared = cast(
                         astx.ClassDefStmt, tree.rewrite(declaration)
                     )
@@ -596,59 +769,44 @@ def prepare_annotations(
                 )
                 continue
             resolver.declarations[key] = node
-            if not isinstance(
-                node, (astx.AnnotationContractDecl, astx.ClassDefStmt)
-            ):
-                continue
             if isinstance(node, astx.ClassDefStmt):
                 resolver.classes[key] = node
-                if node.annotation_contract is None:
+                continue
+            if not isinstance(node, astx.AnnotationContractDecl):
+                continue
+            resolver.contracts[key] = node
+            resolver.contract_keys[id(node)] = key
+            if len(node.alternatives) != 1 or not node.alternatives[0].slots:
+                context.diagnostics.add(
+                    "a contract requires a nonempty type pattern",
+                    node=node,
+                )
+                continue
+            names: set[str] = set()
+            for slot in node.alternatives[0].slots:
+                if slot.name is None:
                     continue
-                kind = "annotation_class"
-            else:
-                resolver.contracts[key] = node
-                resolver.contract_keys[id(node)] = key
-                if (
-                    len(node.alternatives) != 1
-                    or not node.alternatives[0].slots
-                ):
+                if slot.name in names:
                     context.diagnostics.add(
-                        "a contract requires a nonempty type pattern",
+                        f"duplicate annotation slot '{slot.name}'",
                         node=node,
+                        source=source_location_from_loc(slot.loc),
                     )
-                    continue
-                names: set[str] = set()
-                for slot in node.alternatives[0].slots:
-                    if slot.name in names:
-                        context.diagnostics.add(
-                            f"duplicate annotation slot '{slot.name}'",
-                            node=node,
-                            source=source_location_from_loc(slot.loc),
-                        )
-                    names.add(slot.name)
-                kind = "annotation_contract"
+                names.add(slot.name)
             bindings.bind(
                 node.name,
-                SemanticBinding(kind, module.key, qualified_class_name(*key)),
+                SemanticBinding(
+                    "annotation_contract",
+                    module.key,
+                    qualified_class_name(*key),
+                ),
                 node=node,
                 module_key=module.key,
             )
         if session is not None:
             collect_imports(module, resolver, session)
-    for key, cls in resolver.classes.items():
-        reference = cls.annotation_contract
-        if reference is None:
-            continue
-        target = resolver.lookup(key[0], reference.parts)
-        if target not in resolver.contracts:
-            context.diagnostics.add(
-                f"'{'.'.join(reference.parts)}' must name an "
-                "annotation contract",
-                node=reference,
-                related=resolver.related(target),
-            )
-        else:
-            resolver.contracts_for_class[key] = resolver.contracts[target]
+    context.diagnostics.raise_if_errors()
+    affected = affected | resolver.register_type_defs(bindings)
     context.diagnostics.raise_if_errors()
     views: dict[str, ParsedModule] = {}
     for module in modules:
@@ -666,7 +824,7 @@ def prepare_annotations(
                 if not isinstance(node, astx.AnnotationContractDecl)
                 and not (
                     isinstance(node, astx.ClassDefStmt)
-                    and node.annotation_contract is not None
+                    and (module.key, node.name) in resolver.contracts_for_class
                 )
             ]
         # Native capabilities are attached to declaration identity. An Arx

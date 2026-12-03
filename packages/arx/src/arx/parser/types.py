@@ -250,14 +250,18 @@ class TypeParserMixin(ParserMixinBase):
                 slot = self.tokens.cur_tok
                 if slot.kind != TokenKind.identifier:
                     raise ParserException(
-                        "Expected a slot name", slot.location
+                        "Expected an annotation constraint or a position name",
+                        slot.location,
                     )
-                self.tokens.get_next_token()
-                self._consume_operator(":")
+                label = None
+                if self._peek_token().value == ":":
+                    label = str(slot.value)
+                    self.tokens.get_next_token()
+                    self._consume_operator(":")
                 self._consume_identifier_value("Any")
                 slots.append(
                     astx.AnnotationSlot(
-                        str(slot.value), "Any", "required", slot.location
+                        label, "Any", "required", slot.location
                     )
                 )
                 if self._is_operator("]"):
@@ -812,7 +816,11 @@ class TypeParserMixin(ParserMixinBase):
                         type_name,
                         bound=template_bound,
                     )
-                elif self.in_annotation_class:
+                elif (
+                    self.in_annotation_class
+                    and type_name != builtins.BUILTIN_FILE
+                    and type_name not in builtins.EXCEPTION_BUILTIN_NAMES
+                ):
                     type_ = astx.AnnotationName(
                         (type_name,), loc=type_location
                     )

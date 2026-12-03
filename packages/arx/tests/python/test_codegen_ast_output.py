@@ -18,6 +18,7 @@ from arx.io import ArxIO
 from arx.lexer import Lexer
 from arx.main import FileImportResolver, inject_ambient_builtin_imports
 from arx.parser import Parser
+from irx.analysis import analyze_modules
 from irx.analysis.module_interfaces import ParsedModule
 from irx.analysis.resolved_nodes import OwnershipTransferKind, SemanticInfo
 from irx.analysis.types import same_type
@@ -3934,7 +3935,7 @@ def test_annotation_class_import_identity(tmp_path: Path) -> None:
     """
     (tmp_path / "shapes.xi").write_text(
         "```\ntitle: User annotation contract\n```\n"
-        "type Pair[key: Any, value: Any]\n",
+        "type Pair[Any, value: Any]\n",
         encoding="utf-8",
     )
     (tmp_path / "cells.x").write_text(
@@ -3943,11 +3944,26 @@ def test_annotation_class_import_identity(tmp_path: Path) -> None:
         "  fn read(self) -> value:\n    return self.value\n",
         encoding="utf-8",
     )
+    (tmp_path / "derived.xi").write_text(
+        "```\ntitle: Shared class import\n```\n"
+        "import Cell as Parent from cells\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "derived.x").write_text(
+        "```\ntitle: Inherited definition\n```\n"
+        "class Derived(Parent):\n  visits: i32\n",
+        encoding="utf-8",
+    )
     source = (
         "import cells as c\nimport Cell as C from cells\n"
+        "import Derived from derived\n"
+        "class Selected[c.Cell]:\n  calls: i32\n"
         "fn read(x: c.Cell[list[i32], Wide]) -> i64:\n  return x.read()\n"
         "type Wide = i64\n"
         "fn main() -> i32:\n"
+        "  child: Derived[list[i32], i64] = Derived()\n"
+        "  assert read(child) == 0\n"
+        "  independent: Selected[i32, i64] = Selected()\n"
         "  first: C[list[i32], i64] = c.Cell()\n"
         "  other: c.Cell[i32 | none, i32] = C()\n"
         "  other.value = 3\n  assert read(first) == 0\n"
@@ -3957,6 +3973,11 @@ def test_annotation_class_import_identity(tmp_path: Path) -> None:
     entry.write_text(source, encoding="utf-8")
     ArxIO.string_to_buffer(source)
     root = ParsedModule("main", Parser().parse(Lexer().lex()), str(entry))
+    session = analyze_modules(root, FileImportResolver((str(entry),)))
+    type_def = session.visible_bindings["cells"]["Cell"].type_def
+    assert type_def is not None and type_def.name == "Pair"
+    assert session.visible_bindings["derived"]["Derived"].type_def is type_def
+    assert session.visible_bindings["main"]["Selected"].type_def is type_def
     builder = ArxBuilder()
     text = builder.translate_modules(root, FileImportResolver((str(entry),)))
     module = llvm.parse_assembly(text)
@@ -3996,4 +4017,31 @@ def test_invalid_annotation_application(use: str, message: str) -> None:
         f"fn main() -> i32:\n  {use}\n  return 0\n"
     )
     with pytest.raises(SemanticError, match=message):
+        ArxBuilder().translate(Parser().parse(Lexer().lex()))
+
+
+@pytest.mark.parametrize(
+    ("header", "diagnostic"),
+    [
+        ("class Bad[Two](Parent):", "incompatible type definitions"),
+        ("class Bad(Parent, Other):", "incompatible type definitions"),
+        ("class Bad[Plain]:", "class with a type definition"),
+        ("class Bad[Bad]:", "cyclic class type definition"),
+    ],
+)
+def test_invalid_class_type_definition(header: str, diagnostic: str) -> None:
+    """
+    title: Validate definitions even when a class has no instantiations.
+    parameters:
+      header: Header under test.
+      diagnostic: Expected analysis error.
+    """
+    ArxIO.string_to_buffer(
+        "type One[Any]\ntype Two[Any, Any]\n"
+        "class Parent[One]:\n  x: i32\n"
+        "class Other[Two]:\n  y: i32\n"
+        "class Plain:\n  z: i32\n"
+        f"{header}\n  count: i32\n"
+    )
+    with pytest.raises(SemanticError, match=diagnostic):
         ArxBuilder().translate(Parser().parse(Lexer().lex()))

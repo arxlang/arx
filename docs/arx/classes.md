@@ -44,11 +44,11 @@ class Math:
 ## Reusable annotation contracts
 
 A class can specify how callers write its type arguments. Declare a contract at
-module scope in an `.x` or `.xi` file, or import one from another module. Give
-each position a lowercase name. The constraint `Any` accepts one complete type
-expression and binds it to that name. For example,
-`type Pair[key: Any, value: Any]` takes two arguments in that order. A nested
-class type or an unparenthesized union occupies one slot.
+module scope in an `.x` or `.xi` file, or import one from another module. Each
+position requires a constraint. `type List[Any]` accepts one complete type
+expression. `type List[element: Any]` also names that position. A nested type or
+union occupies one position. `type Pair[key: Any, value: Any]` requires two. The
+argument is still required where the class is used as an annotation.
 
 ````arx
 ```
@@ -68,20 +68,36 @@ class RetryPolicy[List]:
     return attempts < self.max_attempts
 
 
+class RetryStats[RetryPolicy]:
+  attempts: i32
+
+
+class DetailedStats(RetryStats):
+  failures: i32
+
+
 fn main() -> i32:
   text_policy: RetryPolicy[str] = RetryPolicy(3)
   count_policy: RetryPolicy[i64] = RetryPolicy(1)
   assert text_policy.allows_retry(2)
   assert not text_policy.allows_retry(3)
   assert not count_policy.allows_retry(1)
+  stats: DetailedStats[str] = DetailedStats()
+  stats.attempts = 2
+  stats.failures = 1
+  assert stats.attempts == 2
   return 0
 ````
 
 In `RetryPolicy[str]`, `str` identifies the operation’s result type. The class
 declares its retry limit and attempt count as `i32` for every result type. The
-annotated destination supplies the type argument to the constructor. Ordinary
-base classes follow the contract in parentheses, as in
-`class RetryPolicy[List](Base)`.
+annotated destination supplies the type argument to the constructor.
+`RetryStats[RetryPolicy]` selects the definition provided by `RetryPolicy`.
+`DetailedStats(RetryStats)` inherits the definition and members of its base. A
+class can use both forms, as in `class Derived[RetryPolicy](OtherBase)`. If
+several bases supply a definition, their ordered constraints must agree. The
+explicit selection, or otherwise the first such base, supplies the position
+names.
 
 ## Modifier Rules
 

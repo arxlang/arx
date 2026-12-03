@@ -4,6 +4,7 @@ summary: Cover inheritance, instance methods, field access, and statics.
 ```
 
 import (copy as duplicate) from stdlib.memory
+import List from stdlib.typing
 
 class BaseCounter:
   ```
@@ -210,6 +211,29 @@ class Cell[Stored](BaseCounter):
     stored: value_type = self.item
     return stored
 
+class Reading[Stored](BaseCounter):
+  measurement: value_type
+
+  fn measure(self) -> value_type:
+    return self.measurement
+
+class CountedCell[List](Reading):
+  ```
+  title: Count reads while retaining the typed base storage
+  ```
+  reads: i32
+
+class WideCell(CountedCell):
+  ```
+  title: Inherit both the definition and ordinary members
+  ```
+
+class Meter[WideCell](BaseCounter):
+  ```
+  title: Reuse the definition independently of the base class
+  ```
+  ticks: i32
+
 type Pair[key: Any, value: Any]
 
 class Entry[Pair]:
@@ -232,3 +256,13 @@ fn test_annotation_contracts() -> none:
   assert wide.value == 41
   assert pair.key
   assert pair.value == 4294967296
+  inherited: WideCell[i64] = WideCell()
+  inherited.measurement = 4294967296
+  inherited.reads = 2
+  assert inherited.measure() == 4294967296
+  assert inherited.value == 41
+  assert inherited.reads == 2
+  selected: Meter[str] = Meter()
+  selected.ticks = 7
+  assert selected.value == 41
+  assert selected.ticks == 7

@@ -418,9 +418,9 @@ class DeclarationParserMixin(ParserMixinBase):
             while True:
                 if self.tokens.cur_tok.kind != TokenKind.identifier:
                     raise ParserException("Parser: Expected base class name.")
-                bases.append(
-                    astx.ClassType(cast(str, self.tokens.cur_tok.value))
-                )
+                base = astx.ClassType(cast(str, self.tokens.cur_tok.value))
+                base.loc = self.tokens.cur_tok.location
+                bases.append(base)
                 self.tokens.get_next_token()
 
                 if self._is_operator(")"):
@@ -431,7 +431,7 @@ class DeclarationParserMixin(ParserMixinBase):
             self._consume_operator(")")
 
         self._consume_operator(":")
-        self.in_annotation_class = contract is not None
+        self.in_annotation_class = contract is not None or bool(bases)
         try:
             attributes, methods = self.parse_class_body()
         finally:

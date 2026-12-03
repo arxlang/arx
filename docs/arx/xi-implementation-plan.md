@@ -26,25 +26,26 @@ issue is [#286](https://github.com/arxlang/arx/issues/286).
 
 | Example                                    | Meaning                                                        | Who resolves it                                      |
 | ------------------------------------------ | -------------------------------------------------------------- | ---------------------------------------------------- |
-| `Any` in `type List[item: Any]`            | One complete type argument                                     | The annotation-contract grammar                      |
+| `Any` in `type List[Any]`                  | One complete type argument                                     | The annotation-contract grammar                      |
 | `List` in `class list[List]`               | The importable declaration describing the bracket structure    | IRx in the class's declaration scope                 |
 | `list` in `list[i32]` and `list(range(4))` | The same public class in annotation and constructor positions  | Ordinary name lookup, then the appropriate operation |
 | `irx_list_append`                          | A C ABI entry point used by the registered list implementation | The implementation binding and native linker         |
 
 `type Alias = ...`, the expression `type(value)`, template declarations
 `@<...>`, and class bases `(Base)` keep their own meanings. Brackets on a class
-declaration select **one named annotation contract**. Brackets in an annotation
-supply that contract's arguments. Parentheses retain their existing use for
-grouping and constructor calls. Multiline brackets admit layout and a trailing
-comma.
+declaration select one definition, by contract name or by the name of a class
+that provides it. Classes inherit the definition through their ordinary bases.
+Brackets in an annotation supply that contract's arguments. Parentheses retain
+their existing use for grouping and constructor calls. Multiline brackets admit
+layout and a trailing comma.
 
 These are excerpts from the proposed language. Each physical `.x` and `.xi`
 source in executable fixtures starts with its own Douki module docstring.
 
 ```arx
 # stdlib/typing.xi
-type List[item: Any]
-type Set[item: Any]
+type List[Any]
+type Set[Any]
 ```
 
 The proposed `builtins/collections.xi` will attach `List` to the lowercase
@@ -243,9 +244,9 @@ M1 even if later milestones are postponed.
 
 ## M2. Attach a reusable contract to an ordinary Arx class
 
-**Deliver together.** A package declares `type List[item: Any]`, another file
-imports it, defines `class RetryPolicy[List]`, and an application constructs and
-uses policies for two concrete result types. Use the same mechanism for a
+**Deliver together.** A package declares `type List[Any]`, another file imports
+it, defines `class RetryPolicy[List]`, and an application constructs and uses
+policies for two concrete result types. Use the same mechanism for a
 user-authored two-slot declaration, e.g. `type Pair[key: Any, value: Any]`. This
 tests ordered binding independently of built-in names. The slots describe the
 annotation structure. Using a slot in a field or method additionally requires
@@ -260,10 +261,10 @@ the ordinary class implementation to support that concrete type.
    `alternatives` and `slots` are ordered tuples. `AnnotationApply` and
    `AnnotationName` are type-expression nodes compatible with the existing
    `astx.DataType` annotation fields. Preserve raw argument nodes and locations.
-   In M2 each pattern has one or more distinct, required `Any` slots and each
-   argument is a type expression. Introduce additional slot kinds and argument
-   node variants only with their first consumer in M5. Extend the exported ASTx
-   `classes_ext.ClassDefStmt` with keyword-only
+   In M2 each pattern has one or more required `Any` slots with optional,
+   distinct labels and each argument is a type expression. Introduce additional
+   slot kinds and argument node variants only with their first consumer in M5.
+   Extend the exported ASTx `classes_ext.ClassDefStmt` with keyword-only
    `annotation_contract: AnnotationName | None = None`. Preserve `bases`,
    fields, methods and existing constructor defaults. Update ASTx `__init__.py`,
    structural representations, and `ASTKind` where a new node is introduced.
@@ -374,9 +375,28 @@ following wall times.
 | M2, the same two explicit classes         | 36.1 ms | 34.1–36.7 ms |
 | M2, one contract class used at two widths | 36.6 ms | 35.1–41.8 ms |
 
-The class declaration's semantic facts expose the selected contract and ordered
-slot bindings through `BOUND_ANNOTATION`. The next milestone can consume this
-record without reconstructing a type from the class symbol.
+**Class metadata and milestone handoff.** M1 already loads declaration-only
+`.xi` modules and preserves their source locations. M2 owns both anonymous and
+named positions and the class metadata they need. An ASTx `AnnotationSlot.name`
+is optional. IRx stores the resolved declaration as `type_def` on the class's
+visible binding and on each concrete `SemanticClass`. `BOUND_ANNOTATION` retains
+the actual ordered arguments per specialization.
+
+A class header may select a definition directly or through another class.
+Parentheses alone confer base membership. If the selection is omitted, the first
+base with a definition supplies it. Each other base that provides a definition
+must accept the same argument structure. Labels belong to their declaring
+contract. IRx specializes each base with the corresponding positional arguments
+and preserves nominal inheritance and the usual constructor rules. A class's
+default definition still requires concrete arguments at use sites.
+`type List[element]` and an unparameterized `counts: list` are invalid.
+
+M3 must reuse `type_def` when registering the actual lowercase native classes.
+Verify both `class Derived[list](MyBaseList)` and `class Derived(list)` after
+registration. The former selects the bracket definition only. The latter
+inherits native collection behavior, so its allocation, layout, and release must
+be validated against the existing runtime. M5 extends compatibility checks with
+each structured constraint and alternative it introduces.
 
 ## M3. Move list and set annotation and constructor identity onto declarations
 

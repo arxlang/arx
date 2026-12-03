@@ -636,7 +636,7 @@ def test_annotation_arguments_preserve_shape_and_location() -> None:
     title: Keep a union inside one slot and separate class bases.
     """
     tree = _parse_module(
-        "type Pair[first: Any, second: Any]\n"
+        "type Pair[Any, second: Any]\n"
         "class Sample[shapes.Pair,](Parent):\n  value: second\n"
         "fn read(x: Sample[\n  list[i32],\n  i64 | none,\n]) -> i32:\n"
         "  return 0\n"
@@ -644,7 +644,7 @@ def test_annotation_arguments_preserve_shape_and_location() -> None:
     contract, cls, fn = tree.nodes
     assert isinstance(contract, astx.AnnotationContractDecl)
     assert [(s.name, s.kind) for s in contract.alternatives[0].slots] == [
-        ("first", "Any"),
+        (None, "Any"),
         ("second", "Any"),
     ]
     assert isinstance(cls, astx.ClassDefStmt)
@@ -657,3 +657,11 @@ def test_annotation_arguments_preserve_shape_and_location() -> None:
     assert isinstance(use.arguments[0], astx.ListType)
     assert isinstance(use.arguments[1], astx.UnionType)
     assert (use.arguments[1].loc.line, use.arguments[1].loc.col) == (6, 3)
+
+
+def test_contract_label_requires_a_constraint() -> None:
+    """
+    title: Reject an untyped annotation position.
+    """
+    with pytest.raises(ParserException, match="Any"):
+        _parse_module("type Shape[element]\n")

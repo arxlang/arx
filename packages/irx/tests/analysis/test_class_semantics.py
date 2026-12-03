@@ -1227,6 +1227,8 @@ def test_annotation_specialization_isolated_across_analyses() -> None:
         assert field_types.count(astx.Int64) == 1
         assert set(field_types) == {astx.Int32, astx.Int64}
         for concrete in classes:
+            resolved = _semantic(concrete).resolved_class
+            assert resolved is not None and resolved.type_def is shape
             binding = _semantic(concrete).facts.require(BOUND_ANNOTATION)
             assert binding.contract_key == ("model", "Shape")
             assert binding.arguments[0][0] == "item"
