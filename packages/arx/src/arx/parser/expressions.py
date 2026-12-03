@@ -1175,6 +1175,10 @@ class ExpressionParserMixin(ParserMixinBase):
             raise ParserException(
                 f"Operator '{op_code}' requires a left operand.", op_loc
             )
+        if op_code not in {"+", "-", "++", "--", "!", "~", "not"}:
+            raise ParserException(
+                f"Expected an expression, got '{op_code}'.", op_loc
+            )
         if op_code == "not" and min_precedence > NOT_PRECEDENCE:
             raise ParserException(
                 "Parenthesize 'not' in this operator's operand.", op_loc

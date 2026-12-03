@@ -224,8 +224,6 @@ OpCodeAugAssign: TypeAlias = Literal[
     "&=",
     "|=",
     "^=",
-    "<<=",
-    ">>=",
 ]
 
 

@@ -270,6 +270,14 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
             return
         if resolve_column_unary(cast(SemanticAnalyzerCore, self), node):
             return
+        if node.op_code not in {"+", "-", "++", "--", "!", "~"}:
+            self.context.diagnostics.add(
+                f"unsupported unary operator '{node.op_code}'",
+                node=node,
+                code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+            )
+            self._set_type(node, FailedInferenceType())
+            return
         if node.op_code in {"+", "-"} and not is_numeric_type(operand_type):
             self.context.diagnostics.add(
                 "unary sign requires a numeric operand",

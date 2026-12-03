@@ -163,8 +163,6 @@ def test_not_op() -> None:
         ("&=", 6),
         ("|=", 3),
         ("^=", 1),
-        ("<<=", 1),
-        (">>=", 2),
     ],
 )
 def test_aug_assign_operations(operator: OpCodeAugAssign, value: int) -> None:

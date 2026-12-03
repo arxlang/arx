@@ -136,9 +136,7 @@ def test_compound_rejects_lossy_or_non_numeric_operands(
         analyze(module)
 
 
-@pytest.mark.parametrize(
-    "operator", ["//=", "**=", "&=", "|=", "^=", "<<=", ">>="]
-)
+@pytest.mark.parametrize("operator", ["//=", "**=", "&=", "|=", "^="])
 def test_compound_rejects_unimplemented_ast_opcodes(
     operator: OpCodeAugAssign,
 ) -> None:

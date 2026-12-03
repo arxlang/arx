@@ -1041,6 +1041,34 @@ def test_cli_app_renders_all_semantic_diagnostics_as_json(
     ]
 
 
+@pytest.mark.parametrize("spelling", ["<<=", ">>="])
+def test_cli_rejects_compound_shift(
+    spelling: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """
+    title: Reject compound shifts as syntax errors through the compiler CLI.
+    parameters:
+      spelling: Compound shift spelling.
+      tmp_path: Directory for the input source.
+      capsys: Fixture capturing standard output and error streams.
+    """
+    source = tmp_path / "shift.x"
+    source.write_text(
+        "```\ntitle: Compound shift\n```\n"
+        f"fn main() -> i32:\n  x: i32 = 4\n  x {spelling} 1\n  return x\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(SystemExit) as exc_info:
+        cli_module.app(
+            [str(source), "--show-llvm-ir", "--diagnostic-format", "json"]
+        )
+
+    assert exc_info.value.code == 1
+    [diagnostic] = json.loads(capsys.readouterr().err)["diagnostics"]
+    assert diagnostic["code"] == "ARX-PARSE-001"
+    assert (diagnostic["line"], diagnostic["column"]) == (6, 7)
+
+
 def test_cli_app_sanitizes_internal_failures_by_default(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

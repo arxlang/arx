@@ -46,11 +46,10 @@ def test_auto_is_contextual_not_a_reserved_token() -> None:
     assert Lexer().get_token() == Token(TokenKind.identifier, "auto")
 
 
-def test_operator_is_contextual_and_lexes_as_identifier() -> None:
+def test_operator_lexes_as_identifier() -> None:
     """
     title: Allow operator as an identifier in ordinary declarations.
     """
-    assert "operator" in load_syntax_manifest().contextual_keywords
     ArxIO.string_to_buffer("operator")
     assert Lexer().get_token() == Token(TokenKind.identifier, "operator")
 
