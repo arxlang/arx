@@ -1282,18 +1282,12 @@ def test_nullable_annotation_requires_non_nullable_payload(
     assert location.line == 5 + alias.count("\n")
 
 
-@pytest.mark.parametrize(
-    "argument,anchor",
-    [("none", "(none"), ('"text"', "sqrt")],
-)
-def test_compute_shape_error_has_a_source_location(
-    argument: str, anchor: str
-) -> None:
+@pytest.mark.parametrize("argument", ["none", '"text"'])
+def test_compute_shape_error_has_a_source_location(argument: str) -> None:
     """
-    title: Point compute shape errors to the operand or its located call.
+    title: Point compute shape errors to the invalid argument.
     parameters:
       argument: Operand with an unsupported compute shape.
-      anchor: Source spelling identifying the start of the diagnostic.
     """
     line = f"  a: nullable[f64] = math.sqrt<nullable[f64]>({argument})"
     ArxIO.string_to_buffer(
@@ -1310,10 +1304,7 @@ def test_compute_shape_error_has_a_source_location(
     assert diagnostic.message.startswith("compute call requires")
     location = diagnostic.resolved_source()
     assert location is not None
-    column = line.index(anchor) + 1
-    if anchor == "(none":
-        column += 1
-    assert (location.line, location.col) == (6, column)
+    assert (location.line, location.col) == (6, line.index(argument) + 1)
 
 
 def test_class_equality_compares_identity() -> None:
