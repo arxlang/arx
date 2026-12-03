@@ -28,7 +28,7 @@
       <a class="site-brand" href="../../../index.html">
         <img class="brand-logo" src="../../../images/arx-logo-terracotta.png" alt="ArxLang">
         <span class="brand-name">ArxLang</span>
-        <span class="version badge rounded-pill">1.33.0</span>
+        <span class="version badge rounded-pill">1.34.0</span>
       </a>
       
       <nav class="site-navbar" aria-label="Primary">
@@ -40,6 +40,12 @@
           <li>
             
             <a href="../../../index.html"><span class="nav-label">Home</span></a>
+            
+          </li>
+          
+          <li>
+            
+            <a href="../../../blog/index.html"><span class="nav-label">Blog</span></a>
             
           </li>
           
@@ -1893,6 +1899,30 @@
           
           
           <details class="api-module" name="doukimd-api-sidebar-5">
+            <summary><span class="nav-label">analysis.temporal</span></summary>
+            <ul class="api-members">
+              <li class="api-overview"><a href="irx.analysis.temporal.html" aria-label="analysis.temporal module overview">Module overview</a></li>
+              
+              <li><a href="irx.analysis.temporal.EPOCH.html"><span class="nav-label">EPOCH</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              
+              <li><a href="irx.analysis.temporal.ISO_DATE.html"><span class="nav-label">ISO_DATE</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              
+              <li><a href="irx.analysis.temporal.ISO_DATETIME.html"><span class="nav-label">ISO_DATETIME</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              
+              <li><a href="irx.analysis.temporal.ISO_TIME.html"><span class="nav-label">ISO_TIME</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              
+              <li><a href="irx.analysis.temporal.ISO_TIMESTAMP.html"><span class="nav-label">ISO_TIMESTAMP</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              
+              <li><a href="irx.analysis.temporal.MICROS_PER_SECOND.html"><span class="nav-label">MICROS_PER_SECOND</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              
+              <li><a href="irx.analysis.temporal.SECONDS_PER_DAY.html"><span class="nav-label">SECONDS_PER_DAY</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              
+            </ul>
+          </details>
+        
+          
+          
+          <details class="api-module" name="doukimd-api-sidebar-5">
             <summary><span class="nav-label">analysis.text</span></summary>
             <ul class="api-members">
               <li class="api-overview"><a href="irx.analysis.text.html" aria-label="analysis.text module overview">Module overview</a></li>
@@ -2605,6 +2635,8 @@
             <ul class="api-members">
               <li class="api-overview"><a href="irx.builder.lowering.ranges.html" aria-label="builder.lowering.ranges module overview">Module overview</a></li>
               
+              <li><a href="irx.builder.lowering.ranges.WIDE_RANGE_BITS.html"><span class="nav-label">WIDE_RANGE_BITS</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              
             </ul>
           </details>
         
@@ -3134,6 +3166,8 @@
               <li><a href="irx.builder.runtime.linking.MAX_COMMAND_OUTPUT_LINES.html"><span class="nav-label">MAX_COMMAND_OUTPUT_LINES</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
               
               <li><a href="irx.builder.runtime.linking.NativeLinkInputs.html"><span class="nav-label">NativeLinkInputs</span><span class="api-kind api-kind--class">class</span></a></li>
+              
+              <li><a href="irx.builder.runtime.linking.WINDOWS_STACK_RESERVE.html"><span class="nav-label">WINDOWS_STACK_RESERVE</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
               
               <li><a href="irx.builder.runtime.linking._command_excerpt.html"><span class="nav-label">_command_excerpt</span><span class="api-kind api-kind--function">function</span></a></li>
               
@@ -3918,7 +3952,7 @@
         
         
         <h1 id="parsedmodule"><span class="api-kind api-kind--class">class</span> ParsedModule</h1>
-<pre class="highlight"><code><span class="n">ParsedModule</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="n">ModuleKey</span><span class="p">,</span> <span class="n">ast</span><span class="p">:</span> <span class="n">astx</span><span class="o">.</span><span class="n">Module</span><span class="p">,</span> <span class="n">display_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">origin</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">native_file_class</span><span class="p">:</span> <span class="n">astx</span><span class="o">.</span><span class="n">ClassDefStmt</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">native_features</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">NativeFeature</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span> <span class="n">native_bindings</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">NativeBinding</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span> <span class="n">native_record_batch_class</span><span class="p">:</span> <span class="n">astx</span><span class="o">.</span><span class="n">ClassDefStmt</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">lazy_declarations</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span> <span class="n">native_arrow_classes</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">astx</span><span class="o">.</span><span class="n">ClassDefStmt</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span> <span class="n">exception_classes</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">astx</span><span class="o">.</span><span class="n">ClassDefStmt</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span> <span class="n">weak_class_type</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span>
+<pre class="highlight"><code><span class="n">ParsedModule</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="n">ModuleKey</span><span class="p">,</span> <span class="n">ast</span><span class="p">:</span> <span class="n">astx</span><span class="o">.</span><span class="n">Module</span><span class="p">,</span> <span class="n">display_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">origin</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">native_file_class</span><span class="p">:</span> <span class="n">astx</span><span class="o">.</span><span class="n">ClassDefStmt</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">native_features</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">NativeFeature</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span> <span class="n">native_bindings</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">NativeBinding</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span> <span class="n">native_record_batch_class</span><span class="p">:</span> <span class="n">astx</span><span class="o">.</span><span class="n">ClassDefStmt</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">lazy_declarations</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span> <span class="n">native_arrow_classes</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">astx</span><span class="o">.</span><span class="n">ClassDefStmt</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span> <span class="n">exception_classes</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">astx</span><span class="o">.</span><span class="n">ClassDefStmt</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span> <span class="n">weak_class_type</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span> <span class="n">temporal_storage_casts</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span>
 </code></pre>
 <p>Source: packages/irx/src/irx/analysis/module_interfaces.py:35</p>
 <p>Declared as: python:irx:irx.analysis.module_interfaces.ParsedModule</p>
@@ -3955,6 +3989,9 @@
 </li>
 <li>
 <p><strong>lazy_declarations</strong> — Whether to use lazy declarations.; <strong>Type:</strong> bool</p>
+</li>
+<li>
+<p><strong>temporal_storage_casts</strong> — Allow the bundled implementation to convert between validated temporal values and their physical integers.; <strong>Type:</strong> bool</p>
 </li>
 <li>
 <p><strong>native_arrow_classes</strong> — Native arrow classes.; <strong>Type:</strong> tuple[astx.ClassDefStmt, ...]</p>
@@ -4006,6 +4043,9 @@
 </li>
 <li>
 <p><a href="irx.analysis.ParsedModule.origin.html">origin</a> —</p>
+</li>
+<li>
+<p><a href="irx.analysis.ParsedModule.temporal_storage_casts.html">temporal_storage_casts</a> —</p>
 </li>
 <li>
 <p><a href="irx.analysis.ParsedModule.weak_class_type.html">weak_class_type</a> —</p>

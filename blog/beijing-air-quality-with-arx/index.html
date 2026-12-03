@@ -1,0 +1,402 @@
+
+        
+        
+        
+        
+<!doctype html>
+<html lang="en" data-color-mode="auto" data-bs-theme="light" data-preference-key="doukimd:arx:color-mode" data-palette="terracotta" data-palettes="terracotta,ocean,forest,violet,slate">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Five years of Beijing air quality with Arx · ArxLang</title>
+    <script src="../../theme.js"></script>
+    <script src="../../search.js" defer></script>
+    
+    <link rel="stylesheet" href="../../_doukimd/bootstrap/bootstrap.min.css">
+    
+    <link rel="stylesheet" href="../../theme.css">
+    <link rel="stylesheet" href="../../styles.css">
+    <meta name="description" content="A statically typed compiler ecosystem with LLVM and native Apache Arrow support.">
+    <link rel="icon" href="../../favicon.ico">
+    
+  </head>
+  <body class="page-layout-docs">
+    <a class="skip-link" href="#content">Skip to content</a>
+    
+    <header class="site-header">
+      <a class="site-brand" href="../../index.html">
+        <img class="brand-logo" src="../../images/arx-logo-terracotta.png" alt="ArxLang">
+        <span class="brand-name">ArxLang</span>
+        <span class="version badge rounded-pill">1.34.0</span>
+      </a>
+      
+      <nav class="site-navbar" aria-label="Primary">
+        <details class="navbar-panel" open>
+          <summary class="navbar-toggle">Menu</summary>
+          
+        <ul>
+          
+          <li>
+            
+            <a href="../../index.html"><span class="nav-label">Home</span></a>
+            
+          </li>
+          
+          <li class="nav-active">
+            
+            <a href="../index.html"><span class="nav-label">Blog</span></a>
+            
+          </li>
+          
+          <li>
+            
+            <a href="../../arx/index.html"><span class="nav-label">Arx</span></a>
+            
+          </li>
+          
+          <li>
+            
+            <a href="../../astx/index.html"><span class="nav-label">ASTx</span></a>
+            
+          </li>
+          
+          <li>
+            
+            <a href="../../irx/index.html"><span class="nav-label">IRx</span></a>
+            
+          </li>
+          
+          <li>
+            
+            <a href="../../arxpy/index.html"><span class="nav-label">ArxPy</span></a>
+            
+          </li>
+          
+          <li>
+            
+            <a href="../../arxjit/index.html"><span class="nav-label">ArxJIT</span></a>
+            
+          </li>
+          
+          <li>
+            
+            <a href="../../tools/arxpm.html"><span class="nav-label">ArxPM</span></a>
+            
+          </li>
+          
+          <li>
+            
+            <a href="../../tools/vscode.html"><span class="nav-label">VS Code</span></a>
+            
+          </li>
+          
+          <li>
+            
+            <a href="../../tools/jupyter.html"><span class="nav-label">Jupyter Kernel</span></a>
+            
+          </li>
+          
+          <li>
+            
+            <a href="../../tools/douki.html"><span class="nav-label">Douki</span></a>
+            
+          </li>
+          
+          <li>
+            
+            <a href="https://github.com/arxlang/arx"><span class="nav-label">GitHub</span></a>
+            
+          </li>
+          
+        </ul>
+        
+        </details>
+      </nav>
+      
+      <div class="header-tools">
+        
+        <button class="search-open" id="search-open" type="button" aria-haspopup="dialog" aria-controls="search-dialog" aria-keyshortcuts="/ Control+k Meta+k" hidden>Search <kbd>/</kbd></button>
+        
+        <div class="palette-picker appearance-picker" hidden>
+          <label for="color-palette">Palette</label>
+          <select id="color-palette" class="form-select form-select-sm" aria-label="Color palette">
+            
+            <option value="terracotta">Terracotta</option>
+            
+            <option value="ocean">Ocean</option>
+            
+            <option value="forest">Forest</option>
+            
+            <option value="violet">Violet</option>
+            
+            <option value="slate">Slate</option>
+            
+          </select>
+        </div>
+        <div class="mode-picker appearance-picker" hidden>
+          <label for="color-mode">Appearance</label>
+          <select id="color-mode" class="form-select form-select-sm" aria-label="Color mode">
+            <option value="auto">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </div>
+      </div>
+    </header>
+    
+    <div class="layout">
+      
+      <nav aria-label="Documentation">
+        <details class="navigation-panel" id="docs-navigation" open>
+          <summary class="navigation-toggle">Browse documentation</summary>
+          <div class="navigation-content">
+            <p class="sidebar-caption">Blog</p>
+            
+        <ul class="sidebar-list">
+          
+          
+          
+          <li class="nav-active">
+            
+            <a href="../index.html"><span class="nav-label">All posts</span></a>
+            
+          </li>
+          
+          
+          <li class="nav-active">
+            
+            <a href="index.html" aria-current="page"><span class="nav-label">Five years of Beijing air quality</span></a>
+            
+          </li>
+          
+        </ul>
+        
+          </div>
+        </details>
+      </nav>
+      
+      <main id="content">
+        
+        
+        
+        <h1 id="five-years-of-beijing-air-quality-with-arx">Five years of Beijing air quality with Arx</h1>
+<p>December 2, 2026</p>
+<p><em>How much can you learn from a 2 MB CSV? Follow five years of hourly PM2.5
+records from download to analysis to Parquet with Arx 1.33.0.</em></p>
+<p>The Beijing air-quality CSV has a row for every hour from 2010 through 2014.
+Some hours have no PM2.5 reading, and a row count alone gives no hint of how
+many are missing. Before asking how much fine particulate matter was recorded,
+we need to know which hours actually have a measurement.</p>
+<p>The dataset pairs PM2.5 readings from the U.S. embassy in Beijing with airport
+weather observations. We’ll open it in Arx, a statically typed language that
+uses LLVM to build native programs and Apache Arrow for columnar data.
+<a href="https://doi.org/10.24432/C5JS49">Beijing PM2.5, Song Chen (2015)</a> ·
+<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> ·
+<a href="https://github.com/arxlang/arx/blob/1.33.0/docs/changelog.md">Arx 1.33.0 release notes</a></p>
+<h2 id="start-with-the-csv">Start with the CSV</h2>
+<p>Install Arx 1.33.0 and download the original CSV. The examples need a native
+toolchain with Clang and a C++ compiler for Arrow.
+<a href="../../arx/getting-started.html">Installation and toolchain guide</a></p>
+<pre class="highlight"><code>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="nv">arxlang</span><span class="o">==</span><span class="m">1</span>.33.0
+curl<span class="w"> </span>-fL<span class="w"> </span>-o<span class="w"> </span>beijing-pm25.csv<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span><span class="s1">'https://archive.ics.uci.edu/ml/machine-learning-databases/00381/PRSA_data_2010.1.1-2014.12.31.csv'</span>
+</code></pre>
+<p>Save the loader as <code>readings.x</code> next to the CSV. It names the input fields so we
+can refer to the original <code>pm2.5</code> column as <code>pm25</code> in Arx, and it keeps the four
+calendar fields with that measurement. The source uses <code>NA</code> for missing values.
+A 4 MiB read block lets type inference see decimal weather values that first
+appear late in the file. The reader validates the CSV before selecting the
+requested columns. <a href="../../arx/csv.html">CSV parsing guide</a></p>
+<pre class="highlight"><code>```
+title: Load hourly Beijing PM2.5 readings
+```
+
+import read_csv from stdlib.csv
+
+
+fn load_readings() -&gt; dataframe[...]:
+  return read_csv(
+    "beijing-pm25.csv",
+    header=false,
+    skiprows=1,
+    names=[
+      "id", "year", "month", "day", "hour", "pm25", "dew_point",
+      "temperature", "pressure", "wind_direction", "wind_speed",
+      "snow_hours", "rain_hours",
+    ],
+    columns=["year", "month", "day", "hour", "pm25"],
+    null_values=["NA"],
+    block_size=4194304
+  )
+</code></pre>
+<h2 id="count-the-hours-that-have-a-measurement">Count the hours that have a measurement</h2>
+<p>The CSV reader returns a DataFrame whose schema comes from the file. To work
+with a named Series, the code checks that the table has the expected names,
+types, and nullability. Save this as <code>summary.x</code> in the same directory.</p>
+<pre class="highlight"><code>```
+title: Summarize the recorded PM2.5 concentrations
+```
+
+import load_readings from readings
+
+
+fn main() -&gt; i32:
+  readings: auto = load_readings()
+  table: auto = cast(readings, dataframe[
+    year: i64 | none, month: i64 | none, day: i64 | none,
+    hour: i64 | none, pm25: i64 | none
+  ])
+  pm25: auto = table.pm25
+  count: i64 = series_count(pm25)
+  assert count &gt; 0
+  print(count)
+  print(table.nrows() - count)
+  print(fill_null(series_mean(pm25), cast(0.0, f64)))
+  print(fill_null(series_max(pm25), cast(0, i64)))
+  return 0
+</code></pre>
+<p>Run <code>arx run summary.x</code>. Of the <strong>43,824</strong> hourly records, <strong>41,757</strong> contain a
+PM2.5 reading and <strong>2,067</strong> are missing it. The observed mean is about <strong>98.61
+µg/m³</strong>, and the maximum is <strong>994 µg/m³</strong>. The mean and maximum skip nulls. A
+recorded zero still counts as a measurement.</p>
+<p>The whole-period maximum answers one question. If you want to see which years
+had the highest recorded readings, the benchmark’s annual-peaks program slices
+the chronological Series into five calendar years and takes a maximum for each
+slice. It accounts for the extra day in 2012. The resulting peaks for 2010
+through 2014 are <strong>980, 595, 994, 886, and 671 µg/m³</strong>.
+<a href="../../arx/collections.html#dataframes-and-series">Arx DataFrames and nullable Series</a>
+· <a href="annual-peaks.x">Annual peaks example</a></p>
+<h2 id="share-the-selected-columns-as-parquet">Share the selected columns as Parquet</h2>
+<p>Once the columns and missing values are accounted for, a colleague can use the
+same selection without repeating the CSV parsing choices. The writer stores the
+column types and nulls in a compressed Parquet file. Save this as <code>archive.x</code>
+and run <code>arx run archive.x</code>.</p>
+<pre class="highlight"><code>```
+title: Archive five years of Beijing air-quality readings
+```
+
+import write_parquet from stdlib.parquet
+
+import load_readings from readings
+
+
+fn main() -&gt; i32:
+  readings: auto = load_readings()
+  write_parquet(readings, "beijing-pm25.parquet", compression="zstd")
+  print(readings.nrows())
+  return 0
+</code></pre>
+<p>The output contains the same <strong>43,824</strong> rows and preserves all <strong>2,067</strong> missing
+PM2.5 measurements. A colleague can open it with PyArrow or another Parquet
+reader. For a larger archive, Arx also offers explicit batch readers for CSV and
+Parquet. <a href="../../arx/parquet.html">Parquet guide</a></p>
+<h2 id="time-the-whole-command">Time the whole command</h2>
+<p>Every command starts from the same downloaded CSV. Each parses it, selects the
+same five columns, and then does the task in the first column. Hyperfine
+measures the entire process, including startup, Python imports, and warm-cache
+CSV I/O. The download and compilation happen before timing.</p>
+<table>
+<thead>
+<tr>
+<th>Task from the CSV</th>
+<th style="text-align:right">Arx 1.33.0</th>
+<th style="text-align:right">CPython 3.14.10 with PyArrow</th>
+<th style="text-align:right">C++ at <code>-O2</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Load and count rows</td>
+<td style="text-align:right">15.1 ms</td>
+<td style="text-align:right">59.5 ms</td>
+<td style="text-align:right">19.2 ms</td>
+</tr>
+<tr>
+<td>Load and summarize PM2.5</td>
+<td style="text-align:right">21.5 ms</td>
+<td style="text-align:right">81.0 ms</td>
+<td style="text-align:right">17.2 ms</td>
+</tr>
+<tr>
+<td>Load and find five annual peaks</td>
+<td style="text-align:right">18.4 ms</td>
+<td style="text-align:right">77.7 ms</td>
+<td style="text-align:right">16.8 ms</td>
+</tr>
+<tr>
+<td>Load and write Zstandard Parquet</td>
+<td style="text-align:right">19.7 ms</td>
+<td style="text-align:right">64.0 ms</td>
+<td style="text-align:right">18.0 ms</td>
+</tr>
+</tbody>
+</table>
+<p>The timings are medians of 30 runs after five warmups on one Linux x86-64 host
+with an AMD EPYC 9V45. All three implementations use Arrow 26.0.1 and
+single-threaded CSV parsing. The outputs agreed, including the Parquet rows,
+column types, and nulls. The inventory is a baseline for a complete command.
+Each row reports the total elapsed time for its own command.
+<a href="benchmarks.html">Benchmark sources and reproduction commands</a></p>
+<h2 id="where-to-take-the-dataset-next">Where to take the dataset next</h2>
+<p>The same CSV is small enough to explore in JupyterLab with the <strong>ArxLang
+kernel</strong> or edit in VS Code with the early <strong>Arx extension</strong>. <strong>Vizx</strong> can draw
+a line chart of the five annual peaks, and <strong>ArxPM</strong> can manage the project when
+you start keeping the loader, analyses, and exports together. The source titles
+use <strong>Douki</strong> YAML docstrings. <strong>DoukiMD</strong> renders this post and the project’s
+API documentation.
+<a href="https://github.com/arxlang/arxlang-jupyter-kernel">Jupyter kernel</a> ·
+<a href="https://github.com/arxlang/vscode-arx">VS Code</a> ·
+<a href="https://github.com/arxlang/vizx">Vizx</a> ·
+<a href="https://github.com/arxlang/arxpm">ArxPM</a> ·
+<a href="https://github.com/arxlang/douki">Douki</a> ·
+<a href="https://github.com/arxlang/doukimd">DoukiMD</a></p>
+<p>Arx is pre-production. This workflow uses an explicit schema for typed Series
+access and known calendar boundaries for the yearly analysis. Easier access to
+runtime schemas, more Arrow operations, and finer control over batch streams
+would make other analyses on the same data easier to express. The compiler
+roadmap also proposes a verified boundary between semantic analysis and code
+generation, giving future optimizations a clearer place to work.
+<a href="https://github.com/arxlang/arx/issues/142">Language and data API milestones</a> ·
+<a href="../../irx/architecture.html#arrow-first-decision-m0">Arrow integration plan</a> ·
+<a href="https://github.com/arxlang/arx/issues/215">Compiler architecture plan</a></p>
+<p>If you try the dataset, pull out a month or compare annual peaks with annual
+means. A small example on the issue tracker is welcome when you run into a rough
+edge. If you’d like to help sustain the compiler and its documentation,
+<strong><a href="https://opencollective.com/osl/projects/arxlang/donate">donate directly to ArxLang through Open Collective</a></strong>.
+<a href="https://github.com/arxlang/arx/issues">Arx issue tracker</a></p>
+
+      </main>
+      
+      <aside aria-label="On this page">
+        <div class="toc-panel">
+          <strong>On this page</strong>
+          <ul>
+            
+            <li class="toc-h2"><a href="#start-with-the-csv">Start with the CSV</a></li>
+            
+            <li class="toc-h2"><a href="#count-the-hours-that-have-a-measurement">Count the hours that have a measurement</a></li>
+            
+            <li class="toc-h2"><a href="#share-the-selected-columns-as-parquet">Share the selected columns as Parquet</a></li>
+            
+            <li class="toc-h2"><a href="#time-the-whole-command">Time the whole command</a></li>
+            
+            <li class="toc-h2"><a href="#where-to-take-the-dataset-next">Where to take the dataset next</a></li>
+            
+          </ul>
+        </div>
+      </aside>
+      
+    </div>
+    
+    <dialog class="search-dialog" id="search-dialog" aria-labelledby="search-title" data-index-url="../../search.json" data-limit="8" data-min-length="2">
+      <div class="search-heading"><h2 id="search-title">Search documentation</h2><form method="dialog"><button type="submit" class="search-close" aria-label="Close search">Close <kbd>Esc</kbd></button></form></div>
+      <label for="search-input">Search guides, notebooks, and API docs</label>
+      <input id="search-input" type="search" autocomplete="off" spellcheck="false" aria-describedby="search-status" autofocus>
+      <p id="search-status" role="status" aria-live="polite">Type to search.</p>
+      <ol id="search-results" aria-label="Search results" aria-busy="false"></ol>
+    </dialog>
+    
+    <footer><span>arx</span><span>Built with <strong>DoukiMD</strong></span></footer>
+  </body>
+</html>

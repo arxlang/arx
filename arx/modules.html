@@ -28,7 +28,7 @@
       <a class="site-brand" href="../index.html">
         <img class="brand-logo" src="../images/arx-logo-terracotta.png" alt="ArxLang">
         <span class="brand-name">ArxLang</span>
-        <span class="version badge rounded-pill">1.33.0</span>
+        <span class="version badge rounded-pill">1.34.0</span>
       </a>
       
       <nav class="site-navbar" aria-label="Primary">
@@ -40,6 +40,12 @@
           <li>
             
             <a href="../index.html"><span class="nav-label">Home</span></a>
+            
+          </li>
+          
+          <li>
+            
+            <a href="../blog/index.html"><span class="nav-label">Blog</span></a>
             
           </li>
           
@@ -422,6 +428,16 @@
             <summary><span class="nav-label">bindings.stdlib.socket</span></summary>
             <ul class="api-members">
               <li class="api-overview"><a href="../api/python/arx/arx.bindings.stdlib.socket.html" aria-label="bindings.stdlib.socket module overview">Module overview</a></li>
+              
+            </ul>
+          </details>
+        
+          
+          
+          <details class="api-module" name="doukimd-api-sidebar-5">
+            <summary><span class="nav-label">bindings.stdlib.temporal</span></summary>
+            <ul class="api-members">
+              <li class="api-overview"><a href="../api/python/arx/arx.bindings.stdlib.temporal.html" aria-label="bindings.stdlib.temporal module overview">Module overview</a></li>
               
             </ul>
           </details>
@@ -1284,8 +1300,8 @@ initializer.</p>
 variable declared later in the file. Function calls share that module's state. A
 local declaration shadows it without changing the module binding. Assignment to
 a resolved module variable needs no <code>global</code> statement. Same-named variables in
-different modules have independent storage. Variables are accessed across modules
-through functions.</p>
+different modules have independent storage. Variables are accessed across
+modules through functions.</p>
 <h2 id="module-initialization">Module initialization</h2>
 <p>A mutable module scalar with an explicit type may be initialized by an
 expression, including a function call. These expressions and named function
@@ -1304,10 +1320,11 @@ fn main() -&gt; i32:
   assert port == 8080
   return 0
 </code></pre>
-<p>Literal-initialized values are available throughout startup. A runtime-initialized
-scalar holds its default value until its expression completes. An uncaught
-exception stops the remaining startup actions and prevents <code>main</code> from running.
-A linked root with <code>main</code> provides the startup entry point for its imports.</p>
+<p>Literal-initialized values are available throughout startup. A
+runtime-initialized scalar holds its default value until its expression
+completes. An uncaught exception stops the remaining startup actions and
+prevents <code>main</code> from running. A linked root with <code>main</code> provides the startup
+entry point for its imports.</p>
 <p>Declare strings, containers, and other resource-owning values inside functions.</p>
 <h2 id="package-layout">Package Layout</h2>
 <p>When a project uses the default <code>src/</code> source root, or declares

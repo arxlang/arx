@@ -28,7 +28,7 @@
       <a class="site-brand" href="../index.html">
         <img class="brand-logo" src="../images/arx-logo-terracotta.png" alt="ArxLang">
         <span class="brand-name">ArxLang</span>
-        <span class="version badge rounded-pill">1.33.0</span>
+        <span class="version badge rounded-pill">1.34.0</span>
       </a>
       
       <nav class="site-navbar" aria-label="Primary">
@@ -40,6 +40,12 @@
           <li>
             
             <a href="../index.html"><span class="nav-label">Home</span></a>
+            
+          </li>
+          
+          <li>
+            
+            <a href="../blog/index.html"><span class="nav-label">Blog</span></a>
             
           </li>
           
@@ -422,6 +428,16 @@
             <summary><span class="nav-label">bindings.stdlib.socket</span></summary>
             <ul class="api-members">
               <li class="api-overview"><a href="../api/python/arx/arx.bindings.stdlib.socket.html" aria-label="bindings.stdlib.socket module overview">Module overview</a></li>
+              
+            </ul>
+          </details>
+        
+          
+          
+          <details class="api-module" name="doukimd-api-sidebar-5">
+            <summary><span class="nav-label">bindings.stdlib.temporal</span></summary>
+            <ul class="api-members">
+              <li class="api-overview"><a href="../api/python/arx/arx.bindings.stdlib.temporal.html" aria-label="bindings.stdlib.temporal module overview">Module overview</a></li>
               
             </ul>
           </details>
@@ -1326,12 +1342,34 @@ transfer ownership. Implicit local aliases are rejected: use <code>bytes(existin
 for a copy. Byte buffers in class/struct fields, nested containers, globals,
 extern signatures, and generator-owned storage are not supported. Independent
 <a href="file-io.html#bounded-binary-workflow">binary reads</a> can outlive their File.</p>
+<h2 id="temporal-scalars">Temporal scalars</h2>
+<p><code>date</code>, <code>time</code>, <code>datetime</code>, and <code>timestamp</code> are distinct scalar types. Values
+can be passed to functions, returned, stored in locals, and compared with values
+of the same type. <code>date</code> represents a Gregorian calendar day, <code>time</code> represents
+a time of day, and <code>datetime</code> represents calendar fields without a timezone.
+<code>timestamp</code> represents a UTC instant to microsecond precision. A timezone-free
+<code>timestamp(...)</code> literal denotes UTC.</p>
+<p>The literal constructors accept string literals. Use <code>stdlib.temporal</code> to parse
+strings at runtime and format values back to ISO text. Timestamp text passed to
+<code>temporal.parse_timestamp</code> requires <code>Z</code> or a numeric UTC offset. The
+corresponding formatter emits UTC with <code>Z</code>. Use <code>from_unix_us</code> and <code>to_unix_us</code>
+for signed Unix microseconds. Dates and timestamps support years 0001
+through 9999. Invalid input text raises <code>ValueError</code>, and an instant outside
+that calendar range raises <code>OverflowError</code>.</p>
+<pre class="highlight"><code>import temporal from stdlib
+
+fn normalize_event_time(text: str) -&gt; str:
+  return temporal.format_timestamp(temporal.parse_timestamp(text))
+</code></pre>
+<p>Use <code>temporal.now()</code> to record a UTC timestamp and <code>temporal.today_utc()</code> to get
+the current UTC date. For elapsed time, subtract two readings from
+<code>temporal.monotonic_ns()</code>. Use <code>temporal.sleep(seconds)</code> to block the calling
+thread for a finite nonnegative duration.</p>
 <h2 id="collections-and-nullable-values">Collections and nullable values</h2>
 <p><a href="collections.html">Collections and Apache Arrow</a> owns the list, tensor, DataFrame,
 and Series storage rules. In particular, runtime-schema DataFrames support
-locals and returns, while runtime-shaped tensors remain parameter-only. Temporal
-and rich Arrow column schemas do not imply general temporal or nested scalar
-operations.</p>
+locals and returns, while runtime-shaped tensors remain parameter-only. Arrow
+schema types and temporal scalar types have different conversion rules.</p>
 <p><a href="collections.html#nullable-scalars-and-series-expressions">Nullable expressions</a>
 carry explicit validity, propagate nulls, and use checked arithmetic. They are
 not interchangeable with non-nullable scalar arithmetic or Boolean conditions.</p>
@@ -1354,6 +1392,8 @@ owned.</p>
             <li class="toc-h2"><a href="#parsing-text">Parsing text</a></li>
             
             <li class="toc-h2"><a href="#byte-values">Byte values</a></li>
+            
+            <li class="toc-h2"><a href="#temporal-scalars">Temporal scalars</a></li>
             
             <li class="toc-h2"><a href="#collections-and-nullable-values">Collections and nullable values</a></li>
             

@@ -28,7 +28,7 @@
       <a class="site-brand" href="index.html">
         <img class="brand-logo" src="images/arx-logo-terracotta.png" alt="ArxLang">
         <span class="brand-name">ArxLang</span>
-        <span class="version badge rounded-pill">1.33.0</span>
+        <span class="version badge rounded-pill">1.34.0</span>
       </a>
       
       <nav class="site-navbar" aria-label="Primary">
@@ -40,6 +40,12 @@
           <li>
             
             <a href="index.html"><span class="nav-label">Home</span></a>
+            
+          </li>
+          
+          <li>
+            
+            <a href="blog/index.html"><span class="nav-label">Blog</span></a>
             
           </li>
           
@@ -884,6 +890,16 @@
             <summary><span class="nav-label">arx / arx.bindings.stdlib.socket</span></summary>
             <ul class="api-members">
               <li class="api-overview"><a href="api/python/arx/arx.bindings.stdlib.socket.html" aria-label="arx / arx.bindings.stdlib.socket module overview">Module overview</a></li>
+              
+            </ul>
+          </details>
+        
+          
+          
+          <details class="api-module" name="doukimd-api-sidebar-2-4">
+            <summary><span class="nav-label">arx / arx.bindings.stdlib.temporal</span></summary>
+            <ul class="api-members">
+              <li class="api-overview"><a href="api/python/arx/arx.bindings.stdlib.temporal.html" aria-label="arx / arx.bindings.stdlib.temporal module overview">Module overview</a></li>
               
             </ul>
           </details>
@@ -5647,6 +5663,30 @@
           
           
           <details class="api-module" name="doukimd-api-sidebar-2-4">
+            <summary><span class="nav-label">irx / irx.analysis.temporal</span></summary>
+            <ul class="api-members">
+              <li class="api-overview"><a href="api/python/irx/irx.analysis.temporal.html" aria-label="irx / irx.analysis.temporal module overview">Module overview</a></li>
+              
+              <li><a href="api/python/irx/irx.analysis.temporal.EPOCH.html"><span class="nav-label">EPOCH</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              
+              <li><a href="api/python/irx/irx.analysis.temporal.ISO_DATE.html"><span class="nav-label">ISO_DATE</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              
+              <li><a href="api/python/irx/irx.analysis.temporal.ISO_DATETIME.html"><span class="nav-label">ISO_DATETIME</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              
+              <li><a href="api/python/irx/irx.analysis.temporal.ISO_TIME.html"><span class="nav-label">ISO_TIME</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              
+              <li><a href="api/python/irx/irx.analysis.temporal.ISO_TIMESTAMP.html"><span class="nav-label">ISO_TIMESTAMP</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              
+              <li><a href="api/python/irx/irx.analysis.temporal.MICROS_PER_SECOND.html"><span class="nav-label">MICROS_PER_SECOND</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              
+              <li><a href="api/python/irx/irx.analysis.temporal.SECONDS_PER_DAY.html"><span class="nav-label">SECONDS_PER_DAY</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              
+            </ul>
+          </details>
+        
+          
+          
+          <details class="api-module" name="doukimd-api-sidebar-2-4">
             <summary><span class="nav-label">irx / irx.analysis.text</span></summary>
             <ul class="api-members">
               <li class="api-overview"><a href="api/python/irx/irx.analysis.text.html" aria-label="irx / irx.analysis.text module overview">Module overview</a></li>
@@ -6359,6 +6399,8 @@
             <ul class="api-members">
               <li class="api-overview"><a href="api/python/irx/irx.builder.lowering.ranges.html" aria-label="irx / irx.builder.lowering.ranges module overview">Module overview</a></li>
               
+              <li><a href="api/python/irx/irx.builder.lowering.ranges.WIDE_RANGE_BITS.html"><span class="nav-label">WIDE_RANGE_BITS</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              
             </ul>
           </details>
         
@@ -6888,6 +6930,8 @@
               <li><a href="api/python/irx/irx.builder.runtime.linking.MAX_COMMAND_OUTPUT_LINES.html"><span class="nav-label">MAX_COMMAND_OUTPUT_LINES</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
               
               <li><a href="api/python/irx/irx.builder.runtime.linking.NativeLinkInputs.html"><span class="nav-label">NativeLinkInputs</span><span class="api-kind api-kind--class">class</span></a></li>
+              
+              <li><a href="api/python/irx/irx.builder.runtime.linking.WINDOWS_STACK_RESERVE.html"><span class="nav-label">WINDOWS_STACK_RESERVE</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
               
               <li><a href="api/python/irx/irx.builder.runtime.linking._command_excerpt.html"><span class="nav-label">_command_excerpt</span><span class="api-kind api-kind--function">function</span></a></li>
               
@@ -7736,8 +7780,15 @@
         
         <h1 id="release-notes">Release Notes</h1>
 <hr />
-<h1 id="1-33-0-https-github-com-arxlang-arx-compare-1-32-0-1-33-0-2026-12-01"><a href="https://github.com/arxlang/arx/compare/1.32.0...1.33.0">1.33.0</a> (2026-12-01)</h1>
+<h1 id="1-34-0-https-github-com-arxlang-arx-compare-1-33-0-1-34-0-2026-12-03"><a href="https://github.com/arxlang/arx/compare/1.33.0...1.34.0">1.34.0</a> (2026-12-03)</h1>
 <h3 id="features">Features</h3>
+<ul>
+<li><strong>arx:</strong> add temporal clocks and blocking sleep (<a href="https://github.com/arxlang/arx/issues/280">#280</a>) (<a href="https://github.com/arxlang/arx/commit/ecdaf9f2572bbeccc298c649ad5895945c40f1e1">ecdaf9f</a>)</li>
+<li><strong>arx:</strong> add typed Arrow temporal values (<a href="https://github.com/arxlang/arx/issues/281">#281</a>) (<a href="https://github.com/arxlang/arx/commit/97f9bccc0a75fb0a0a40eb933c4934a69501e5bb">97f9bcc</a>)</li>
+<li><strong>arx:</strong> add typed temporal parsing and formatting (<a href="https://github.com/arxlang/arx/issues/279">#279</a>) (<a href="https://github.com/arxlang/arx/commit/efaea2d494dec63ce35ec9a6d0c1123e00873ffc">efaea2d</a>)</li>
+</ul>
+<h1 id="1-33-0-https-github-com-arxlang-arx-compare-1-32-0-1-33-0-2026-12-01"><a href="https://github.com/arxlang/arx/compare/1.32.0...1.33.0">1.33.0</a> (2026-12-01)</h1>
+<h3 id="features-1">Features</h3>
 <ul>
 <li><strong>arx:</strong> add a pure Arx TOML standard library (<a href="https://github.com/arxlang/arx/issues/273">#273</a>) (<a href="https://github.com/arxlang/arx/commit/fcdba77555044c9ca08fef1a4d9a2fbd94e9ed20">fcdba77</a>)</li>
 <li><strong>arx:</strong> add a pure Arx YAML standard library (<a href="https://github.com/arxlang/arx/issues/272">#272</a>) (<a href="https://github.com/arxlang/arx/commit/5ed0bee3da459f81c3e49c19f6158c05e1fc8520">5ed0bee</a>)</li>
@@ -7761,7 +7812,7 @@
 <li><strong>irx:</strong> reject unsupported RecordBatch column types safely (<a href="https://github.com/arxlang/arx/issues/250">#250</a>) (<a href="https://github.com/arxlang/arx/commit/13f90c90aaaca0876dea1fd4b3cff2dfaf61bd2c">13f90c9</a>)</li>
 <li><strong>irx:</strong> release short-circuit temporaries on the evaluated branch (<a href="https://github.com/arxlang/arx/issues/253">#253</a>) (<a href="https://github.com/arxlang/arx/commit/6cd16b138c63c6a167be20c6a6e4f0de679f37ca">6cd16b1</a>)</li>
 </ul>
-<h3 id="features-1">Features</h3>
+<h3 id="features-2">Features</h3>
 <ul>
 <li><strong>arx:</strong> add native set collections (<a href="https://github.com/arxlang/arx/issues/265">#265</a>) (<a href="https://github.com/arxlang/arx/commit/9d08b26a119f963a7dd9dadabe2b5e172141e669">9d08b26</a>)</li>
 <li><strong>arx:</strong> support += on indexed list elements (<a href="https://github.com/arxlang/arx/issues/263">#263</a>) (<a href="https://github.com/arxlang/arx/commit/774f1dcc30726a9702b052cc7da696e7af378177">774f1dc</a>)</li>
@@ -7789,7 +7840,7 @@
 <li><strong>irx:</strong> suppress cascading for-in inference diagnostics (<a href="https://github.com/arxlang/arx/issues/243">#243</a>) (<a href="https://github.com/arxlang/arx/commit/12ef348007f67dfaf1132e38549940da0109a74a">12ef348</a>)</li>
 <li><strong>irx:</strong> validate comparison operand types (<a href="https://github.com/arxlang/arx/issues/220">#220</a>) (<a href="https://github.com/arxlang/arx/commit/bb3442d4b645650c5c7e75d29e5f99bdeb96666b">bb3442d</a>)</li>
 </ul>
-<h3 id="features-2">Features</h3>
+<h3 id="features-3">Features</h3>
 <ul>
 <li><strong>arx:</strong> add call-scoped list borrows (<a href="https://github.com/arxlang/arx/issues/226">#226</a>) (<a href="https://github.com/arxlang/arx/commit/2e8c6f74d77d2519f83c887d65052e1ee7d2b1a8">2e8c6f7</a>)</li>
 <li><strong>arx:</strong> add direct lexical borrow aliases (<a href="https://github.com/arxlang/arx/issues/225">#225</a>) (<a href="https://github.com/arxlang/arx/commit/2545394e1ea6b52c20765f50e0da0d9fca6651d4">2545394</a>)</li>
@@ -7816,7 +7867,7 @@
 <li><strong>irx:</strong> support nullable lifting in explicit generic calls (<a href="https://github.com/arxlang/arx/issues/213">#213</a>) (<a href="https://github.com/arxlang/arx/commit/b725721af35dc6bc051d2c05a743d047b968b611">b725721</a>)</li>
 <li><strong>irx:</strong> unify contextual literal inference for generic calls (<a href="https://github.com/arxlang/arx/issues/214">#214</a>) (<a href="https://github.com/arxlang/arx/commit/99e9431d7a0748fdcbb308a68e9b13a1e1ffdb67">99e9431</a>)</li>
 </ul>
-<h3 id="features-3">Features</h3>
+<h3 id="features-4">Features</h3>
 <ul>
 <li><strong>arx:</strong> support multiline type annotations and aliases (<a href="https://github.com/arxlang/arx/issues/211">#211</a>) (<a href="https://github.com/arxlang/arx/commit/f61922a71f09c702ed05317b48c8af34110ad2a6">f61922a</a>)</li>
 <li><strong>arx:</strong> support scientific notation in floating-point literals (<a href="https://github.com/arxlang/arx/issues/208">#208</a>) (<a href="https://github.com/arxlang/arx/commit/b8698ab0d404edc0a1e6d28cfc741b20e7204fb6">b8698ab</a>)</li>
@@ -7828,7 +7879,7 @@
 <li><strong>irx:</strong> enforce lexical statement-body scopes (<a href="https://github.com/arxlang/arx/issues/196">#196</a>) (<a href="https://github.com/arxlang/arx/commit/b631d9075569b78ed9fac5b336b6a9aaf2726e35">b631d90</a>)</li>
 <li>Update douki (<a href="https://github.com/arxlang/arx/issues/205">#205</a>) (<a href="https://github.com/arxlang/arx/commit/6fd2147b775be324943e497177a4a3980c6c39d5">6fd2147</a>)</li>
 </ul>
-<h3 id="features-4">Features</h3>
+<h3 id="features-5">Features</h3>
 <ul>
 <li><strong>arx:</strong> add checked resource scopes (<a href="https://github.com/arxlang/arx/issues/189">#189</a>) (<a href="https://github.com/arxlang/arx/commit/3c8cd6e88e15299fac013862ec3f269ed7ad00bb">3c8cd6e</a>)</li>
 <li><strong>arx:</strong> add lazy integer ranges and closed cursors (<a href="https://github.com/arxlang/arx/issues/190">#190</a>) (<a href="https://github.com/arxlang/arx/commit/11ea32f89e0e60a13a6e3308d5da3936d447cc4f">11ea32f</a>)</li>
@@ -7845,7 +7896,7 @@
 <ul>
 <li><strong>irx:</strong> support scalar module variables end to end (<a href="https://github.com/arxlang/arx/issues/182">#182</a>) (<a href="https://github.com/arxlang/arx/commit/8ec6a3a2c1b0a5fb34b0d08378dade9e2a6afb41">8ec6a3a</a>)</li>
 </ul>
-<h3 id="features-5">Features</h3>
+<h3 id="features-6">Features</h3>
 <ul>
 <li><strong>arx:</strong> adopt name-first declarations with const and auto (<a href="https://github.com/arxlang/arx/issues/183">#183</a>) (<a href="https://github.com/arxlang/arx/commit/ef36a8babb1f28f27ab14bf9c3067db3c0340ff5">ef36a8b</a>)</li>
 </ul>
@@ -7923,7 +7974,7 @@ without changing body indentation. Private functions are module-local.</p>
 <li><strong>lexer:</strong> ignore trailing whitespace and comments at EOF (<a href="https://github.com/arxlang/arx/issues/160">#160</a>) (<a href="https://github.com/arxlang/arx/commit/556e0cba96b41146999228f944b7022e92166f61">556e0cb</a>)</li>
 <li><strong>parser:</strong> clarify unsupported postfix mutation (<a href="https://github.com/arxlang/arx/issues/162">#162</a>) (<a href="https://github.com/arxlang/arx/commit/78b8f66ba6a51d49a2fde23a27113363b818cd59">78b8f66</a>)</li>
 </ul>
-<h3 id="features-6">Features</h3>
+<h3 id="features-7">Features</h3>
 <ul>
 <li><strong>compiler:</strong> add checked scalar compound assignment (<a href="https://github.com/arxlang/arx/issues/165">#165</a>) (<a href="https://github.com/arxlang/arx/commit/871ec344155fc91de6bf2979ac1de69c08d7b0f4">871ec34</a>)</li>
 <li><strong>io:</strong> add immutable bytes and bounded binary file operations (<a href="https://github.com/arxlang/arx/issues/159">#159</a>) (<a href="https://github.com/arxlang/arx/commit/7398616f8502e736c772aa23935d7dced73a99c4">7398616</a>)</li>
@@ -7934,7 +7985,7 @@ without changing body indentation. Private functions are module-local.</p>
 <ul>
 <li>bound collection loop storage and report runtime failures (<a href="https://github.com/arxlang/arx/issues/150">#150</a>) (<a href="https://github.com/arxlang/arx/commit/20c84aceca654a9838f50faf116d15fe6320cad9">20c84ac</a>)</li>
 </ul>
-<h3 id="features-7">Features</h3>
+<h3 id="features-8">Features</h3>
 <ul>
 <li>add remainder and word negation with CI adjustments (<a href="https://github.com/arxlang/arx/issues/151">#151</a>) (<a href="https://github.com/arxlang/arx/commit/c457c2d109531170a7a9eaef1361e552bdaa1b05">c457c2d</a>)</li>
 <li><strong>collections:</strong> add owned list expressions and i64 length (<a href="https://github.com/arxlang/arx/issues/152">#152</a>) (<a href="https://github.com/arxlang/arx/commit/4777303e1c26f43629616280adffae0f917649ba">4777303</a>)</li>
@@ -8027,7 +8078,7 @@ field; rebuild native producers and consumers together.</p>
 <li><strong>stdlib:</strong> validate integer helper boundaries (<a href="https://github.com/arxlang/arx/issues/137">#137</a>) (<a href="https://github.com/arxlang/arx/commit/3695ef648c9d61aeac1f45f81dc29b229f148d63">3695ef6</a>)</li>
 <li>Update AGENTS.md (<a href="https://github.com/arxlang/arx/issues/113">#113</a>) (<a href="https://github.com/arxlang/arx/commit/641eb1a59708f33d662dff31e18671c190bf6995">641eb1a</a>)</li>
 </ul>
-<h3 id="features-8">Features</h3>
+<h3 id="features-9">Features</h3>
 <ul>
 <li>add Arrow-backed CSV I/O and checked DataFrame conversion (<a href="https://github.com/arxlang/arx/issues/130">#130</a>) (<a href="https://github.com/arxlang/arx/commit/ca935877b503720726f747474db1d41e45c941f2">ca93587</a>)</li>
 <li>add nullable Series operations and rich DataFrame schemas (<a href="https://github.com/arxlang/arx/issues/133">#133</a>) (<a href="https://github.com/arxlang/arx/commit/7ee36fc64a2dbeb6f32bdc85fbfc011842cae22d">7ee36fc</a>)</li>
@@ -8146,7 +8197,7 @@ unsigned, Boolean, and nullable specializations remain unsupported.</li>
 <ul>
 <li>Improve the syntax.json definition (<a href="https://github.com/arxlang/arx/issues/83">#83</a>) (<a href="https://github.com/arxlang/arx/commit/7e2ecccd4202953dd3397427152170a5be253b31">7e2eccc</a>)</li>
 </ul>
-<h3 id="features-9">Features</h3>
+<h3 id="features-10">Features</h3>
 <ul>
 <li>Add initial version of aix (<a href="https://github.com/arxlang/arx/issues/84">#84</a>) (<a href="https://github.com/arxlang/arx/commit/008a7dd70b831769c2f8a9c440bbd73976efc311">008a7dd</a>)</li>
 <li><strong>arxjit:</strong> add clear errors when source extraction is unavailable (<a href="https://github.com/arxlang/arx/issues/98">#98</a>) (<a href="https://github.com/arxlang/arx/commit/0cc3c128f9c8f1923247dc224df8f6edf44701c2">0cc3c12</a>)</li>
@@ -8168,22 +8219,22 @@ unsigned, Boolean, and nullable specializations remain unsupported.</li>
 <li>Fix the config dependencies format (<a href="https://github.com/arxlang/arx/issues/81">#81</a>) (<a href="https://github.com/arxlang/arx/commit/309091a37fe30a654696ced2a512f7aebfc5956a">309091a</a>)</li>
 </ul>
 <h1 id="1-23-0-https-github-com-arxlang-arx-compare-1-22-0-1-23-0-2026-04-28"><a href="https://github.com/arxlang/arx/compare/1.22.0...1.23.0">1.23.0</a> (2026-04-28)</h1>
-<h3 id="features-10">Features</h3>
+<h3 id="features-11">Features</h3>
 <ul>
 <li><strong>config:</strong> Add support for requires-arx in the .arxproject.toml (<a href="https://github.com/arxlang/arx/issues/79">#79</a>) (<a href="https://github.com/arxlang/arx/commit/d0ab51327d329649003a1df55dc35035dc20200b">d0ab513</a>)</li>
 </ul>
 <h1 id="1-22-0-https-github-com-arxlang-arx-compare-1-21-0-1-22-0-2026-04-28"><a href="https://github.com/arxlang/arx/compare/1.21.0...1.22.0">1.22.0</a> (2026-04-28)</h1>
-<h3 id="features-11">Features</h3>
+<h3 id="features-12">Features</h3>
 <ul>
 <li>Improve the discovery of installed libraries (<a href="https://github.com/arxlang/arx/issues/78">#78</a>) (<a href="https://github.com/arxlang/arx/commit/c00776d76e2d7e8e0040da88bcbadeed315763bc">c00776d</a>)</li>
 </ul>
 <h1 id="1-21-0-https-github-com-arxlang-arx-compare-1-20-0-1-21-0-2026-04-28"><a href="https://github.com/arxlang/arx/compare/1.20.0...1.21.0">1.21.0</a> (2026-04-28)</h1>
-<h3 id="features-12">Features</h3>
+<h3 id="features-13">Features</h3>
 <ul>
 <li>Add type alias, builtin functions about typing (<a href="https://github.com/arxlang/arx/issues/77">#77</a>) (<a href="https://github.com/arxlang/arx/commit/87b7e2817df3b4360c163ce7efea16c83e35289e">87b7e28</a>)</li>
 </ul>
 <h1 id="1-20-0-https-github-com-arxlang-arx-compare-1-19-2-1-20-0-2026-04-27"><a href="https://github.com/arxlang/arx/compare/1.19.2...1.20.0">1.20.0</a> (2026-04-27)</h1>
-<h3 id="features-13">Features</h3>
+<h3 id="features-14">Features</h3>
 <ul>
 <li>Add support for dataframes/series (<a href="https://github.com/arxlang/arx/issues/75">#75</a>) (<a href="https://github.com/arxlang/arx/commit/bbc76e44070dcf03b25bf5b0b78948fd151c2d0a">bbc76e4</a>)</li>
 <li>Standardize unsize types for collections/tensors/dataframes etc (<a href="https://github.com/arxlang/arx/issues/76">#76</a>) (<a href="https://github.com/arxlang/arx/commit/99bf4f2b7d60c2ecff0288ece0b198a5b0f85e6b">99bf4f2</a>)</li>
@@ -8199,12 +8250,12 @@ unsigned, Boolean, and nullable specializations remain unsupported.</li>
 <li>Fix readme files (<a href="https://github.com/arxlang/arx/issues/73">#73</a>) (<a href="https://github.com/arxlang/arx/commit/48df1fe7637ee8f66ce92b6b239d5093d48fc6cc">48df1fe</a>)</li>
 </ul>
 <h1 id="1-19-0-https-github-com-arxlang-arx-compare-1-18-1-1-19-0-2026-04-26"><a href="https://github.com/arxlang/arx/compare/1.18.1...1.19.0">1.19.0</a> (2026-04-26)</h1>
-<h3 id="features-14">Features</h3>
+<h3 id="features-15">Features</h3>
 <ul>
 <li>Add initial version for monorepo for Arx, IRx, and ASTx (<a href="https://github.com/arxlang/arx/issues/72">#72</a>) (<a href="https://github.com/arxlang/arx/commit/d7a6bcfb99302fd9c0f8eef9763257aeca1a874c">d7a6bcf</a>)</li>
 </ul>
 <h1 id="0-16-0-https-github-com-arxlang-arx-compare-0-15-0-0-16-0-2026-04-25"><a href="https://github.com/arxlang/arx/compare/0.15.0...0.16.0">0.16.0</a> (2026-04-25)</h1>
-<h3 id="features-15">Features</h3>
+<h3 id="features-16">Features</h3>
 <ul>
 <li>Add initial stdlib (<a href="https://github.com/arxlang/arx/issues/67">#67</a>) (<a href="https://github.com/arxlang/arx/commit/3e74ca7ae858533865f9139c6310bdd9c68aed35">3e74ca7</a>)</li>
 <li>Add support for NDArray (<a href="https://github.com/arxlang/arx/issues/66">#66</a>) (<a href="https://github.com/arxlang/arx/commit/d473ae3ef572549cf7095da0decf4f8fc5a5e806">d473ae3</a>)</li>
@@ -8212,12 +8263,12 @@ unsigned, Boolean, and nullable specializations remain unsupported.</li>
 <li>Move from ndarray to tensors with arrow c++ (<a href="https://github.com/arxlang/arx/issues/70">#70</a>) (<a href="https://github.com/arxlang/arx/commit/c2f68e87b788efe9b0a9e539283bdd94c7d8ae8e">c2f68e8</a>)</li>
 </ul>
 <h1 id="unreleased-3">Unreleased</h1>
-<h3 id="features-16">Features</h3>
+<h3 id="features-17">Features</h3>
 <ul>
 <li>migrate Arx tensor syntax to IRx Tensor APIs and Arrow C++ runtime terminology</li>
 </ul>
 <h1 id="0-15-0-https-github-com-arxlang-arx-compare-0-14-0-0-15-0-2026-04-22"><a href="https://github.com/arxlang/arx/compare/0.14.0...0.15.0">0.15.0</a> (2026-04-22)</h1>
-<h3 id="features-17">Features</h3>
+<h3 id="features-18">Features</h3>
 <ul>
 <li>align Arx surface syntax with IRx array-first naming (<a href="https://github.com/arxlang/arx/issues/65">#65</a>) (<a href="https://github.com/arxlang/arx/commit/b7ae1b1b8996cfbff908f24e133acbf509301cfa">b7ae1b1</a>)</li>
 <li>Improve lexer layout; Update syntax.json (<a href="https://github.com/arxlang/arx/issues/64">#64</a>) (<a href="https://github.com/arxlang/arx/commit/a3e6285c4b74fceb377cd24552ece09a3e5ca519">a3e6285</a>)</li>
@@ -8227,43 +8278,43 @@ unsigned, Boolean, and nullable specializations remain unsupported.</li>
 <ul>
 <li><strong>parser:</strong> harden template call parsing (<a href="https://github.com/arxlang/arx/issues/62">#62</a>) (<a href="https://github.com/arxlang/arx/commit/8f1a5ff263cd6cb42578c96f07d6eb929c50fb32">8f1a5ff</a>)</li>
 </ul>
-<h3 id="features-18">Features</h3>
+<h3 id="features-19">Features</h3>
 <ul>
 <li>Split Parser into multiple files with mixin (<a href="https://github.com/arxlang/arx/issues/63">#63</a>) (<a href="https://github.com/arxlang/arx/commit/e704fb6e03aecdbc62d6aa36b6ea79f53f46561c">e704fb6</a>)</li>
 </ul>
 <h1 id="0-13-0-https-github-com-arxlang-arx-compare-0-12-0-0-13-0-2026-04-20"><a href="https://github.com/arxlang/arx/compare/0.12.0...0.13.0">0.13.0</a> (2026-04-20)</h1>
-<h3 id="features-19">Features</h3>
+<h3 id="features-20">Features</h3>
 <ul>
 <li>Improve arx settings for build (<a href="https://github.com/arxlang/arx/issues/61">#61</a>) (<a href="https://github.com/arxlang/arx/commit/fba708aba980e2e7e2cf6a6bb40403a516132237">fba708a</a>)</li>
 </ul>
 <h1 id="0-12-0-https-github-com-arxlang-arx-compare-0-11-0-0-12-0-2026-04-20"><a href="https://github.com/arxlang/arx/compare/0.11.0...0.12.0">0.12.0</a> (2026-04-20)</h1>
-<h3 id="features-20">Features</h3>
+<h3 id="features-21">Features</h3>
 <ul>
 <li>Improve the import statement (<a href="https://github.com/arxlang/arx/issues/59">#59</a>) (<a href="https://github.com/arxlang/arx/commit/7199c83558d0f6fe0ed55de2b2161c5995b31401">7199c83</a>)</li>
 </ul>
 <h1 id="0-11-0-https-github-com-arxlang-arx-compare-0-10-0-0-11-0-2026-04-19"><a href="https://github.com/arxlang/arx/compare/0.10.0...0.11.0">0.11.0</a> (2026-04-19)</h1>
-<h3 id="features-21">Features</h3>
+<h3 id="features-22">Features</h3>
 <ul>
 <li>Improve usage of none type; fix tests (<a href="https://github.com/arxlang/arx/issues/58">#58</a>) (<a href="https://github.com/arxlang/arx/commit/3e52e6e8c44f25601de264479ae15beaf159e728">3e52e6e</a>)</li>
 </ul>
 <h1 id="0-10-0-https-github-com-arxlang-arx-compare-0-9-0-0-10-0-2026-04-18"><a href="https://github.com/arxlang/arx/compare/0.9.0...0.10.0">0.10.0</a> (2026-04-18)</h1>
-<h3 id="features-22">Features</h3>
+<h3 id="features-23">Features</h3>
 <ul>
 <li><strong>settings:</strong> Add support for dependency-groups (<a href="https://github.com/arxlang/arx/issues/57">#57</a>) (<a href="https://github.com/arxlang/arx/commit/926084b69de8b7e640140af60fc9735d8609ad58">926084b</a>)</li>
 </ul>
 <h1 id="0-9-0-https-github-com-arxlang-arx-compare-0-8-0-0-9-0-2026-04-18"><a href="https://github.com/arxlang/arx/compare/0.8.0...0.9.0">0.9.0</a> (2026-04-18)</h1>
-<h3 id="features-23">Features</h3>
+<h3 id="features-24">Features</h3>
 <ul>
 <li>Add typing support with py.typed (<a href="https://github.com/arxlang/arx/issues/56">#56</a>) (<a href="https://github.com/arxlang/arx/commit/4045c41a0e9a6d7ff7bc6d8df8db820d066afc75">4045c41</a>)</li>
 </ul>
 <h1 id="0-8-0-https-github-com-arxlang-arx-compare-0-7-0-0-8-0-2026-04-18"><a href="https://github.com/arxlang/arx/compare/0.7.0...0.8.0">0.8.0</a> (2026-04-18)</h1>
-<h3 id="features-24">Features</h3>
+<h3 id="features-25">Features</h3>
 <ul>
 <li>Improve arx.settings to handle requirements fro arxpm (<a href="https://github.com/arxlang/arx/issues/55">#55</a>) (<a href="https://github.com/arxlang/arx/commit/c18d52e499e9c51fc1a5460161864e46f0c309b7">c18d52e</a>)</li>
 <li>Improve test configuration (<a href="https://github.com/arxlang/arx/issues/54">#54</a>) (<a href="https://github.com/arxlang/arx/commit/b97c9eb6dc3287988b99f01b451e55dc06e1c3e0">b97c9eb</a>)</li>
 </ul>
 <h1 id="0-7-0-https-github-com-arxlang-arx-compare-0-6-1-0-7-0-2026-04-18"><a href="https://github.com/arxlang/arx/compare/0.6.1...0.7.0">0.7.0</a> (2026-04-18)</h1>
-<h3 id="features-25">Features</h3>
+<h3 id="features-26">Features</h3>
 <ul>
 <li>Improve unknown subcommand handling; add settings API (<a href="https://github.com/arxlang/arx/issues/53">#53</a>) (<a href="https://github.com/arxlang/arx/commit/701bd7874f42081cc8adbffa76f5978b940af12f">701bd78</a>)</li>
 </ul>
@@ -8273,17 +8324,17 @@ unsigned, Boolean, and nullable specializations remain unsupported.</li>
 <li>Fix arx test implementation (<a href="https://github.com/arxlang/arx/issues/52">#52</a>) (<a href="https://github.com/arxlang/arx/commit/4fe9e85c160fa1fd997b2e0a099a98d67b9dc174">4fe9e85</a>)</li>
 </ul>
 <h1 id="0-6-0-https-github-com-arxlang-arx-compare-0-5-0-0-6-0-2026-04-18"><a href="https://github.com/arxlang/arx/compare/0.5.0...0.6.0">0.6.0</a> (2026-04-18)</h1>
-<h3 id="features-26">Features</h3>
+<h3 id="features-27">Features</h3>
 <ul>
 <li><strong>testing:</strong> preserve shared top-level declarations in arx test wrappers; Add assert statement (<a href="https://github.com/arxlang/arx/issues/51">#51</a>) (<a href="https://github.com/arxlang/arx/commit/83a6591c2317dc6d6ea52d12ad4a95096a5a8443">83a6591</a>)</li>
 </ul>
 <h1 id="0-5-0-https-github-com-arxlang-arx-compare-0-4-0-0-5-0-2026-04-16"><a href="https://github.com/arxlang/arx/compare/0.4.0...0.5.0">0.5.0</a> (2026-04-16)</h1>
-<h3 id="features-27">Features</h3>
+<h3 id="features-28">Features</h3>
 <ul>
 <li>Add support for import/import-from (<a href="https://github.com/arxlang/arx/issues/50">#50</a>) (<a href="https://github.com/arxlang/arx/commit/08c53ab1aed5c21399193f9387f9cd93f8bb91ae">08c53ab</a>)</li>
 </ul>
 <h1 id="0-4-0-https-github-com-arxlang-arx-compare-0-3-4-0-4-0-2026-04-16"><a href="https://github.com/arxlang/arx/compare/0.3.4...0.4.0">0.4.0</a> (2026-04-16)</h1>
-<h3 id="features-28">Features</h3>
+<h3 id="features-29">Features</h3>
 <ul>
 <li>Add support for  classes (<a href="https://github.com/arxlang/arx/issues/49">#49</a>) (<a href="https://github.com/arxlang/arx/commit/7c8b073a2aeb780b3601f683478c0a6b17511477">7c8b073</a>)</li>
 </ul>
@@ -8310,7 +8361,7 @@ unsigned, Boolean, and nullable specializations remain unsupported.</li>
 <li>Fix typing, tests, print, system; add more tests (<a href="https://github.com/arxlang/arx/issues/32">#32</a>) (<a href="https://github.com/arxlang/arx/commit/21e4639c416666f3cf09a345350c1da9ab5e090e">21e4639</a>)</li>
 </ul>
 <h1 id="0-3-0-https-github-com-arxlang-arx-compare-0-2-0-0-3-0-2026-03-06"><a href="https://github.com/arxlang/arx/compare/0.2.0...0.3.0">0.3.0</a> (2026-03-06)</h1>
-<h3 id="features-29">Features</h3>
+<h3 id="features-30">Features</h3>
 <ul>
 <li>Add support for loops, cast, print, datatypes, etc (<a href="https://github.com/arxlang/arx/issues/31">#31</a>) (<a href="https://github.com/arxlang/arx/commit/3b9b27ab068ed5cd8eeafbae79d5d11372bc63c3">3b9b27a</a>)</li>
 <li><strong>syntax:</strong> Support for Docstring syntax (<a href="https://github.com/arxlang/arx/issues/29">#29</a>) (<a href="https://github.com/arxlang/arx/commit/2bb1f8b0a784efe221d2ad890edc0a55014e741e">2bb1f8b</a>)</li>
@@ -8320,7 +8371,7 @@ unsigned, Boolean, and nullable specializations remain unsupported.</li>
 <ul>
 <li>Fix usage of FunctionCall (<a href="https://github.com/arxlang/arx/issues/15">#15</a>) (<a href="https://github.com/arxlang/arx/commit/f7f61c014cc7f400ae6af2e89cbbf9f3907f9b3a">f7f61c0</a>)</li>
 </ul>
-<h3 id="features-30">Features</h3>
+<h3 id="features-31">Features</h3>
 <ul>
 <li>Add support for blocks of nodes (<a href="https://github.com/arxlang/arx/issues/6">#6</a>) (<a href="https://github.com/arxlang/arx/commit/1fd099fa7b505998e853b867039c6041005afe87">1fd099f</a>)</li>
 <li>Move the AST output to YAML format (<a href="https://github.com/arxlang/arx/issues/7">#7</a>) (<a href="https://github.com/arxlang/arx/commit/6a8e10f8a3a7d49af466342483cc42849b263153">6a8e10f</a>)</li>
@@ -8345,27 +8396,29 @@ unsigned, Boolean, and nullable specializations remain unsupported.</li>
             
             <li class="toc-h3"><a href="#features">Features</a></li>
             
+            <li class="toc-h3"><a href="#features-1">Features</a></li>
+            
             <li class="toc-h3"><a href="#bug-fixes">Bug Fixes</a></li>
             
-            <li class="toc-h3"><a href="#features-1">Features</a></li>
+            <li class="toc-h3"><a href="#features-2">Features</a></li>
             
             <li class="toc-h3"><a href="#bug-fixes-1">Bug Fixes</a></li>
             
-            <li class="toc-h3"><a href="#features-2">Features</a></li>
+            <li class="toc-h3"><a href="#features-3">Features</a></li>
             
             <li class="toc-h3"><a href="#performance-improvements">Performance Improvements</a></li>
             
             <li class="toc-h3"><a href="#bug-fixes-2">Bug Fixes</a></li>
             
-            <li class="toc-h3"><a href="#features-3">Features</a></li>
+            <li class="toc-h3"><a href="#features-4">Features</a></li>
             
             <li class="toc-h3"><a href="#bug-fixes-3">Bug Fixes</a></li>
             
-            <li class="toc-h3"><a href="#features-4">Features</a></li>
+            <li class="toc-h3"><a href="#features-5">Features</a></li>
             
             <li class="toc-h3"><a href="#bug-fixes-4">Bug Fixes</a></li>
             
-            <li class="toc-h3"><a href="#features-5">Features</a></li>
+            <li class="toc-h3"><a href="#features-6">Features</a></li>
             
             <li class="toc-h2"><a href="#unreleased">Unreleased</a></li>
             
@@ -8375,17 +8428,17 @@ unsigned, Boolean, and nullable specializations remain unsupported.</li>
             
             <li class="toc-h3"><a href="#bug-fixes-6">Bug Fixes</a></li>
             
-            <li class="toc-h3"><a href="#features-6">Features</a></li>
+            <li class="toc-h3"><a href="#features-7">Features</a></li>
             
             <li class="toc-h3"><a href="#bug-fixes-7">Bug Fixes</a></li>
             
-            <li class="toc-h3"><a href="#features-7">Features</a></li>
+            <li class="toc-h3"><a href="#features-8">Features</a></li>
             
             <li class="toc-h2"><a href="#unreleased-1">Unreleased</a></li>
             
             <li class="toc-h3"><a href="#bug-fixes-8">Bug Fixes</a></li>
             
-            <li class="toc-h3"><a href="#features-8">Features</a></li>
+            <li class="toc-h3"><a href="#features-9">Features</a></li>
             
             <li class="toc-h2"><a href="#unreleased-2">Unreleased</a></li>
             
@@ -8407,19 +8460,19 @@ unsigned, Boolean, and nullable specializations remain unsupported.</li>
             
             <li class="toc-h3"><a href="#bug-fixes-10">Bug Fixes</a></li>
             
-            <li class="toc-h3"><a href="#features-9">Features</a></li>
+            <li class="toc-h3"><a href="#features-10">Features</a></li>
             
             <li class="toc-h2"><a href="#1-23-1-https-github-com-arxlang-arx-compare-1-23-0-1-23-1-2026-04-29">1.23.1 (2026-04-29)</a></li>
             
             <li class="toc-h3"><a href="#bug-fixes-11">Bug Fixes</a></li>
-            
-            <li class="toc-h3"><a href="#features-10">Features</a></li>
             
             <li class="toc-h3"><a href="#features-11">Features</a></li>
             
             <li class="toc-h3"><a href="#features-12">Features</a></li>
             
             <li class="toc-h3"><a href="#features-13">Features</a></li>
+            
+            <li class="toc-h3"><a href="#features-14">Features</a></li>
             
             <li class="toc-h2"><a href="#1-19-2-https-github-com-arxlang-arx-compare-1-19-1-1-19-2-2026-04-27">1.19.2 (2026-04-27)</a></li>
             
@@ -8429,17 +8482,15 @@ unsigned, Boolean, and nullable specializations remain unsupported.</li>
             
             <li class="toc-h3"><a href="#bug-fixes-13">Bug Fixes</a></li>
             
-            <li class="toc-h3"><a href="#features-14">Features</a></li>
-            
             <li class="toc-h3"><a href="#features-15">Features</a></li>
             
             <li class="toc-h3"><a href="#features-16">Features</a></li>
             
             <li class="toc-h3"><a href="#features-17">Features</a></li>
             
-            <li class="toc-h3"><a href="#bug-fixes-14">Bug Fixes</a></li>
-            
             <li class="toc-h3"><a href="#features-18">Features</a></li>
+            
+            <li class="toc-h3"><a href="#bug-fixes-14">Bug Fixes</a></li>
             
             <li class="toc-h3"><a href="#features-19">Features</a></li>
             
@@ -8455,15 +8506,17 @@ unsigned, Boolean, and nullable specializations remain unsupported.</li>
             
             <li class="toc-h3"><a href="#features-25">Features</a></li>
             
+            <li class="toc-h3"><a href="#features-26">Features</a></li>
+            
             <li class="toc-h2"><a href="#0-6-1-https-github-com-arxlang-arx-compare-0-6-0-0-6-1-2026-04-18">0.6.1 (2026-04-18)</a></li>
             
             <li class="toc-h3"><a href="#bug-fixes-15">Bug Fixes</a></li>
             
-            <li class="toc-h3"><a href="#features-26">Features</a></li>
-            
             <li class="toc-h3"><a href="#features-27">Features</a></li>
             
             <li class="toc-h3"><a href="#features-28">Features</a></li>
+            
+            <li class="toc-h3"><a href="#features-29">Features</a></li>
             
             <li class="toc-h2"><a href="#0-3-4-https-github-com-arxlang-arx-compare-0-3-3-0-3-4-2026-04-02">0.3.4 (2026-04-02)</a></li>
             
@@ -8481,11 +8534,11 @@ unsigned, Boolean, and nullable specializations remain unsupported.</li>
             
             <li class="toc-h3"><a href="#bug-fixes-19">Bug Fixes</a></li>
             
-            <li class="toc-h3"><a href="#features-29">Features</a></li>
+            <li class="toc-h3"><a href="#features-30">Features</a></li>
             
             <li class="toc-h3"><a href="#bug-fixes-20">Bug Fixes</a></li>
             
-            <li class="toc-h3"><a href="#features-30">Features</a></li>
+            <li class="toc-h3"><a href="#features-31">Features</a></li>
             
             <li class="toc-h2"><a href="#0-1-1-https-github-com-arxlang-arx-compare-0-1-0-0-1-1-2023-06-26">0.1.1 (2023-06-26)</a></li>
             

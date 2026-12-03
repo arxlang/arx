@@ -28,7 +28,7 @@
       <a class="site-brand" href="../../../index.html">
         <img class="brand-logo" src="../../../images/arx-logo-terracotta.png" alt="ArxLang">
         <span class="brand-name">ArxLang</span>
-        <span class="version badge rounded-pill">1.33.0</span>
+        <span class="version badge rounded-pill">1.34.0</span>
       </a>
       
       <nav class="site-navbar" aria-label="Primary">
@@ -40,6 +40,12 @@
           <li>
             
             <a href="../../../index.html"><span class="nav-label">Home</span></a>
+            
+          </li>
+          
+          <li>
+            
+            <a href="../../../blog/index.html"><span class="nav-label">Blog</span></a>
             
           </li>
           
@@ -1893,6 +1899,30 @@
           
           
           <details class="api-module" name="doukimd-api-sidebar-5">
+            <summary><span class="nav-label">analysis.temporal</span></summary>
+            <ul class="api-members">
+              <li class="api-overview"><a href="irx.analysis.temporal.html" aria-label="analysis.temporal module overview">Module overview</a></li>
+              
+              <li><a href="irx.analysis.temporal.EPOCH.html"><span class="nav-label">EPOCH</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              
+              <li><a href="irx.analysis.temporal.ISO_DATE.html"><span class="nav-label">ISO_DATE</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              
+              <li><a href="irx.analysis.temporal.ISO_DATETIME.html"><span class="nav-label">ISO_DATETIME</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              
+              <li><a href="irx.analysis.temporal.ISO_TIME.html"><span class="nav-label">ISO_TIME</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              
+              <li><a href="irx.analysis.temporal.ISO_TIMESTAMP.html"><span class="nav-label">ISO_TIMESTAMP</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              
+              <li><a href="irx.analysis.temporal.MICROS_PER_SECOND.html"><span class="nav-label">MICROS_PER_SECOND</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              
+              <li><a href="irx.analysis.temporal.SECONDS_PER_DAY.html"><span class="nav-label">SECONDS_PER_DAY</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              
+            </ul>
+          </details>
+        
+          
+          
+          <details class="api-module" name="doukimd-api-sidebar-5">
             <summary><span class="nav-label">analysis.text</span></summary>
             <ul class="api-members">
               <li class="api-overview"><a href="irx.analysis.text.html" aria-label="analysis.text module overview">Module overview</a></li>
@@ -2605,6 +2635,8 @@
             <ul class="api-members">
               <li class="api-overview"><a href="irx.builder.lowering.ranges.html" aria-label="builder.lowering.ranges module overview">Module overview</a></li>
               
+              <li><a href="irx.builder.lowering.ranges.WIDE_RANGE_BITS.html"><span class="nav-label">WIDE_RANGE_BITS</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
+              
             </ul>
           </details>
         
@@ -3134,6 +3166,8 @@
               <li><a href="irx.builder.runtime.linking.MAX_COMMAND_OUTPUT_LINES.html"><span class="nav-label">MAX_COMMAND_OUTPUT_LINES</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
               
               <li><a href="irx.builder.runtime.linking.NativeLinkInputs.html"><span class="nav-label">NativeLinkInputs</span><span class="api-kind api-kind--class">class</span></a></li>
+              
+              <li><a href="irx.builder.runtime.linking.WINDOWS_STACK_RESERVE.html"><span class="nav-label">WINDOWS_STACK_RESERVE</span><span class="api-kind api-kind--attribute">attribute</span></a></li>
               
               <li><a href="irx.builder.runtime.linking._command_excerpt.html"><span class="nav-label">_command_excerpt</span><span class="api-kind api-kind--function">function</span></a></li>
               
@@ -3918,47 +3952,16 @@
         
         
         <h1 id="visit"><span class="api-kind api-kind--method">method</span> visit</h1>
-<h3 id="variant-1">Variant 1</h3>
-<pre class="highlight"><code><span class="n">visit</span><span class="p">(</span><span class="n">node</span><span class="p">:</span> <span class="n">astx</span><span class="o">.</span><span class="n">LiteralDate</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span>
+<pre class="highlight"><code><span class="n">visit</span><span class="p">(</span><span class="n">node</span><span class="p">:</span> <span class="n">astx</span><span class="o">.</span><span class="n">LiteralDate</span> <span class="o">|</span> <span class="n">astx</span><span class="o">.</span><span class="n">LiteralTime</span> <span class="o">|</span> <span class="n">astx</span><span class="o">.</span><span class="n">LiteralDateTime</span> <span class="o">|</span> <span class="n">astx</span><span class="o">.</span><span class="n">LiteralTimestamp</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span>
 </code></pre>
-<p>Lower a semantically validated date as epoch days.</p>
+<p>Source: packages/irx/src/irx/builder/lowering/temporal.py:27</p>
+<p>Materialize the analyzed temporal literal.</p>
 <h3 id="parameters">Parameters</h3>
 <ul>
-<li><strong>node</strong> — Syntax node to process.; <strong>Type:</strong> astx.LiteralDate</li>
+<li><strong>node</strong> — Temporal literal to lower.; <strong>Type:</strong> astx.LiteralDate | astx.LiteralTime | astx.LiteralDateTime | astx.LiteralTimestamp</li>
 </ul>
 <h3 id="returns">Returns</h3>
 <p><strong>Type:</strong> None</p>
-<h3 id="variant-2">Variant 2</h3>
-<pre class="highlight"><code><span class="n">visit</span><span class="p">(</span><span class="n">node</span><span class="p">:</span> <span class="n">astx</span><span class="o">.</span><span class="n">LiteralTime</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span>
-</code></pre>
-<p>Visit LiteralTime nodes.</p>
-<h3 id="parameters-1">Parameters</h3>
-<ul>
-<li><strong>node</strong> — Syntax node to process.; <strong>Type:</strong> astx.LiteralTime</li>
-</ul>
-<h3 id="returns-1">Returns</h3>
-<p><strong>Type:</strong> None</p>
-<h3 id="variant-3">Variant 3</h3>
-<pre class="highlight"><code><span class="n">visit</span><span class="p">(</span><span class="n">node</span><span class="p">:</span> <span class="n">astx</span><span class="o">.</span><span class="n">LiteralTimestamp</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span>
-</code></pre>
-<p>Visit LiteralTimestamp nodes.</p>
-<h3 id="parameters-2">Parameters</h3>
-<ul>
-<li><strong>node</strong> — Syntax node to process.; <strong>Type:</strong> astx.LiteralTimestamp</li>
-</ul>
-<h3 id="returns-2">Returns</h3>
-<p><strong>Type:</strong> None</p>
-<h3 id="variant-4">Variant 4</h3>
-<pre class="highlight"><code><span class="n">visit</span><span class="p">(</span><span class="n">node</span><span class="p">:</span> <span class="n">astx</span><span class="o">.</span><span class="n">LiteralDateTime</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span>
-</code></pre>
-<p>Visit LiteralDateTime nodes.</p>
-<h3 id="parameters-3">Parameters</h3>
-<ul>
-<li><strong>node</strong> — Syntax node to process.; <strong>Type:</strong> astx.LiteralDateTime</li>
-</ul>
-<h3 id="returns-3">Returns</h3>
-<p><strong>Type:</strong> None</p>
-<p>Source: packages/irx/src/irx/builder/lowering/temporal.py:28</p>
 
       </main>
       
@@ -3967,29 +3970,9 @@
           <strong>On this page</strong>
           <ul>
             
-            <li class="toc-h3"><a href="#variant-1">Variant 1</a></li>
-            
             <li class="toc-h3"><a href="#parameters">Parameters</a></li>
             
             <li class="toc-h3"><a href="#returns">Returns</a></li>
-            
-            <li class="toc-h3"><a href="#variant-2">Variant 2</a></li>
-            
-            <li class="toc-h3"><a href="#parameters-1">Parameters</a></li>
-            
-            <li class="toc-h3"><a href="#returns-1">Returns</a></li>
-            
-            <li class="toc-h3"><a href="#variant-3">Variant 3</a></li>
-            
-            <li class="toc-h3"><a href="#parameters-2">Parameters</a></li>
-            
-            <li class="toc-h3"><a href="#returns-2">Returns</a></li>
-            
-            <li class="toc-h3"><a href="#variant-4">Variant 4</a></li>
-            
-            <li class="toc-h3"><a href="#parameters-3">Parameters</a></li>
-            
-            <li class="toc-h3"><a href="#returns-3">Returns</a></li>
             
           </ul>
         </div>
