@@ -21,6 +21,7 @@ from irx.analysis.ownership import (
     symbol_resource_ownership,
 )
 from irx.analysis.resolved_nodes import (
+    FailedInferenceType,
     OwnershipKind,
     ResolvedSetOperation,
     SetAction,
@@ -468,10 +469,7 @@ def resolve_set_binary(
     left_key, right_key = set_element_type(first), set_element_type(second)
     if op in {"in", "not in"}:
         plan = resolve_set_membership(analyzer, node, op, node.lhs, node.rhs)
-        if plan is not None:
-            attach_set_plan(analyzer, node, plan)
-        return True
-    if (
+    elif (
         left_key is None
         or right_key is None
         or not same_type(left_key, right_key)
@@ -479,8 +477,8 @@ def resolve_set_binary(
         set_error(
             analyzer, node, "set operators require matching set key types"
         )
-        return True
-    if op in SET_OPERATORS:
+        plan = None
+    elif op in SET_OPERATORS:
         plan = ResolvedSetOperation(
             SetAction.COMBINE,
             astx.RuntimeSetType(left_key),
@@ -492,8 +490,11 @@ def resolve_set_binary(
         plan = set_comparison(op, left_key, node.lhs, node.rhs)
     else:
         set_error(analyzer, node, f"'{op}' is not a set operator")
-        return True
-    attach_set_plan(analyzer, node, plan)
+        plan = None
+    if plan is None:
+        analyzer._set_type(node, FailedInferenceType())
+    else:
+        attach_set_plan(analyzer, node, plan)
     return True
 
 
@@ -514,19 +515,23 @@ def resolve_set_membership(
       spelling: Membership operator spelling.
       left: Probe expression.
       right: Analyzed set expression.
-    returns: Checked membership plan when the right operand is a set.
+    returns: Checked membership plan for valid operands.
     """
     key = set_element_type(analyzer._expr_type(right))
     if key is None:
         set_error(analyzer, node, "membership requires a set on the right")
         return None
+    diagnostics = analyzer.context.diagnostics
+    checkpoint = diagnostics.checkpoint()
     validate_assignment(
-        analyzer.context.diagnostics,
+        diagnostics,
         target_name="set membership key",
         target_type=key,
         value_type=analyzer._expr_type(left),
         node=left,
     )
+    if diagnostics.has_errors_since(checkpoint):
+        return None
     return ResolvedSetOperation(
         SetAction.CONTAINS,
         astx.Boolean(),

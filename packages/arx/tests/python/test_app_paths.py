@@ -1041,6 +1041,96 @@ def test_cli_app_renders_all_semantic_diagnostics_as_json(
     ]
 
 
+@pytest.mark.parametrize(
+    ("prelude", "body", "expected"),
+    [
+        (
+            "",
+            "  s: set[i64] = {1}\n"
+            "  r: &set[i64] = &s\n"
+            "  assert len(r) == 1\n"
+            "  print(r)\n",
+            [("IRX-S013", 6, 19)],
+        ),
+        (
+            "",
+            "  x: const :: i32 = 1\n"
+            "  r: &&i32 = &&x\n"
+            "  r = &&x\n"
+            "  alias: auto = &r\n"
+            "  print(alias)\n"
+            "  for i in range(r, true):\n"
+            "    print(i)\n",
+            [("IRX-S013", 6, 16), ("IRX-S010", 10, 21)],
+        ),
+        (
+            "class Box:\n  value: i32 = 1\n",
+            "  obj: Box = Box()\n  r: &i32 = &obj.value\n  print(r)\n",
+            [("IRX-S013", 8, 18)],
+        ),
+        (
+            "",
+            "  for i in range(false, true):\n    print(i)\n",
+            [("IRX-S010", 5, 18), ("IRX-S010", 5, 25)],
+        ),
+        (
+            "import weak from stdlib.memory\n",
+            "  a: weak[i32]\n  b: weak[list[i32]]\n  print(a)\n  print(b)\n",
+            [("IRX-S010", 6, 6), ("IRX-S010", 7, 6)],
+        ),
+        (
+            "",
+            "  a: set[i64] = {1}\n"
+            "  b: set[i32] = {2}\n"
+            "  c: set[i64] = a | b\n"
+            "  assert a <= b\n"
+            '  assert "a" in a\n',
+            [("IRX-S010", 7, 19), ("IRX-S010", 8, 12), ("IRX-S010", 9, 10)],
+        ),
+    ],
+    ids=[
+        "set-borrow",
+        "constant-borrow",
+        "field-borrow",
+        "range",
+        "weak",
+        "set",
+    ],
+)
+def test_cli_source_error_recovery(
+    prelude: str,
+    body: str,
+    expected: list[tuple[str, int, int]],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """
+    title: Report independent semantic errors at their source locations.
+    parameters:
+      prelude: Module declarations before the entry point.
+      body: Indented source statements to analyze.
+      expected: Diagnostic codes and locations in reporting order.
+      tmp_path: Directory for the input source.
+      capsys: Fixture capturing standard output and error streams.
+    """
+    source = tmp_path / "diagnostic_recovery.x"
+    source.write_text(
+        "```\ntitle: Diagnostic recovery\n```\n"
+        f"{prelude}fn main() -> i32:\n{body}  return 0\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(SystemExit) as exc_info:
+        cli_module.app(
+            [str(source), "--show-llvm-ir", "--diagnostic-format", "json"]
+        )
+
+    assert exc_info.value.code == 1
+    diagnostics = json.loads(capsys.readouterr().err)["diagnostics"]
+    assert [
+        (item["code"], item["line"], item["column"]) for item in diagnostics
+    ] == expected
+
+
 @pytest.mark.parametrize("spelling", ["<<=", ">>="])
 def test_cli_rejects_compound_shift(
     spelling: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]

@@ -436,6 +436,7 @@ class TypeParserMixin(ParserMixinBase):
                 )
                 self._consume_operator("]")
                 type_ = astx.WeakClassType(target, constructor=type_name)
+                type_.loc = type_location
             elif type_name in COLUMN_TYPE_NAMES or (
                 type_name in {"timestamp", "time"}
                 and self._peek_token().value == "["
