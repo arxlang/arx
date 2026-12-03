@@ -42,8 +42,13 @@ class ParserMixinBase:
       value_scopes: Value scopes.
       tokens: Tokens in source order.
       headers: '...'
+      in_annotation_class: Whether unresolved names may refer to contract
+        slots.
+      forward_aliases: Alias names visible before their definitions.
     """
 
+    forward_aliases: set[str]
+    in_annotation_class: bool = False
     bin_op_precedence: dict[str, int]
     indent_level: int
     list_scopes: list[set[str]]
@@ -503,6 +508,35 @@ class ParserMixinBase:
         """
         title: Return whether the current token starts a type alias.
         returns: Whether the current token starts a type alias.
+        """
+        raise NotImplementedError
+
+    @private
+    @typechecked
+    def parse_annotation_name(self) -> astx.AnnotationName:
+        """
+        title: Read a qualified annotation name.
+        returns: Located annotation path.
+        """
+        raise NotImplementedError
+
+    @private
+    @typechecked
+    def parse_annotation_arguments(
+        self,
+    ) -> tuple[astx.AnnotationArgument, ...]:
+        """
+        title: Parse complete type arguments between brackets.
+        returns: Located type arguments in source order.
+        """
+        raise NotImplementedError
+
+    @private
+    @typechecked
+    def parse_annotation_contract(self) -> astx.AnnotationContractDecl:
+        """
+        title: Read an annotation contract declaration.
+        returns: Contract declaration with ordered slots.
         """
         raise NotImplementedError
 

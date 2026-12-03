@@ -17,6 +17,7 @@ from irx.analysis import (
     SemanticError,
     analyze,
 )
+from irx.analysis.annotations import BOUND_ANNOTATION
 from irx.analysis.module_symbols import (
     mangle_class_dispatch_name,
     mangle_class_name,
@@ -1179,3 +1180,58 @@ def test_analyze_rejects_direct_abstract_method_call() -> None:
         match=r"abstract method 'Shape\.area' cannot be called directly",
     ):
         analyze(make_module("app.main", node, main))
+
+
+def test_annotation_specialization_isolated_across_analyses() -> None:
+    """
+    title: Keep source fields intact when reusing a parsed module.
+    """
+    loc = astx.SourceLocation(2, 7)
+    name = astx.AnnotationName(("Item",), loc=loc)
+    shape = astx.AnnotationContractDecl(
+        "Shape",
+        (
+            astx.AnnotationPattern(
+                (astx.AnnotationSlot("Item", "Type", "required", loc),)
+            ),
+        ),
+        loc=loc,
+    )
+    cls = astx.ClassDefStmt(
+        "Cell",
+        annotation_contract=astx.AnnotationName(("Shape",), loc=loc),
+        attributes=[
+            astx.VariableDeclaration(
+                "item", name, mutability=astx.MutabilityKind.mutable
+            )
+        ],
+    )
+    target = astx.AnnotationName(("Cell",), loc=loc)
+    module = make_module("model", cls, shape)
+    module.type_aliases = tuple(
+        astx.TypeAliasDecl(
+            alias, astx.AnnotationApply(target, (arg,), loc=loc), loc=loc
+        )
+        for alias, arg in [
+            ("Small", astx.Int32()),
+            ("Wide", astx.Int64()),
+            ("Again", astx.Int32()),
+        ]
+    )
+    for _ in range(2):
+        view = analyze(module)
+        assert isinstance(view, astx.Module)
+        classes = [n for n in view.nodes if isinstance(n, astx.ClassDefStmt)]
+        field_types = [type(n.attributes[0].type_) for n in classes]
+        assert field_types.count(astx.Int32) == 1
+        assert field_types.count(astx.Int64) == 1
+        assert set(field_types) == {astx.Int32, astx.Int64}
+        for concrete in classes:
+            binding = _semantic(concrete).facts.require(BOUND_ANNOTATION)
+            assert binding.contract_key == ("model", "Shape")
+            assert binding.arguments[0][0] == "Item"
+        assert cls.attributes[0].type_ is name
+    bad = astx.AnnotationApply(target, (astx.LiteralInt32(1),), loc=loc)
+    module.type_aliases = (astx.TypeAliasDecl("Bad", bad, loc=loc),)
+    with pytest.raises(SemanticError, match="argument must be a type"):
+        analyze(module)

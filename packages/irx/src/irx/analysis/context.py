@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import Iterator
+from typing import TYPE_CHECKING, Iterator
 
 import astx
 
@@ -26,6 +26,9 @@ from irx.analysis.scopes import Scope, ScopeStack
 from irx.diagnostics import DiagnosticBag
 from irx.native import ComputeKernel, MemoryOperation, TableIOOperation
 from irx.typecheck import typechecked
+
+if TYPE_CHECKING:
+    from irx.analysis.annotations import AnnotationResolver
 
 
 @private
@@ -89,6 +92,9 @@ class SemanticContext:
       runtime_exception_types: Types of runtime exception.
       _symbol_counter: Symbol counter.
       _method_slot_counter: Method slot counter.
+      annotations: Annotation resolver for the current compilation.
+      annotation_constructors: Expected concrete types keyed by initializer
+        identity.
     """
 
     scopes: ScopeStack = field(default_factory=ScopeStack)
@@ -100,6 +106,10 @@ class SemanticContext:
         default_factory=dict
     )
     classes: dict[tuple[ModuleKey, str], SemanticClass] = field(
+        default_factory=dict
+    )
+    annotations: AnnotationResolver | None = None
+    annotation_constructors: dict[int, tuple[str, astx.ClassType]] = field(
         default_factory=dict
     )
     current_function: SemanticFunction | None = None

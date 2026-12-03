@@ -14,6 +14,7 @@ from typing import cast
 
 import astx
 
+from irx.analysis.types import normalize_nullable_shorthand
 from irx.builtins.collections.column_types import column_arrow_type
 from irx.typecheck import typechecked
 from public import private
@@ -177,6 +178,97 @@ class TypeParserMixin(ParserMixinBase):
             raise ParserException(
                 f"Parser: Type alias '{alias_name}' shadows a class."
             )
+
+    @private
+    @typechecked
+    def parse_annotation_name(self) -> astx.AnnotationName:
+        """
+        title: Read a qualified annotation name.
+        returns: Located annotation path.
+        """
+        loc = self.tokens.cur_tok.location
+        parts: list[str] = []
+        while True:
+            if self.tokens.cur_tok.kind != TokenKind.identifier:
+                raise ParserException(
+                    "Expected an annotation name", self.tokens.cur_tok.location
+                )
+            parts.append(str(self.tokens.cur_tok.value))
+            self.tokens.get_next_token()
+            if not self._is_operator("."):
+                return astx.AnnotationName(tuple(parts), loc=loc)
+            self._consume_operator(".")
+
+    @private
+    @typechecked
+    def parse_annotation_arguments(
+        self,
+    ) -> tuple[astx.AnnotationArgument, ...]:
+        """
+        title: Parse complete type arguments between brackets.
+        returns: Located type arguments in source order.
+        """
+        previous = self.tokens.ignore_indentation
+        self.tokens.ignore_indentation = True
+        arguments: list[astx.DataType] = []
+        try:
+            self._consume_operator("[")
+            while not self._is_operator("]"):
+                location = self.tokens.cur_tok.location
+                item = self.parse_type(
+                    allow_union=True, type_context=TypeUseContext.NESTED
+                )
+                item.loc = location
+                arguments.append(item)
+                if self._is_operator("]"):
+                    break
+                self._consume_operator(",")
+        finally:
+            self.tokens.ignore_indentation = previous
+        self._consume_operator("]")
+        return tuple(arguments)
+
+    @private
+    @typechecked
+    def parse_annotation_contract(self) -> astx.AnnotationContractDecl:
+        """
+        title: Read an annotation contract declaration.
+        returns: Contract declaration with ordered slots.
+        """
+        loc = self.tokens.cur_tok.location
+        self._consume_identifier_value("type")
+        self.validate_type_declaration_name("annotation contract")
+        name = str(self.tokens.cur_tok.value)
+        self._validate_type_alias_name(name)
+        self.tokens.get_next_token()
+        slots: list[astx.AnnotationSlot] = []
+        previous = self.tokens.ignore_indentation
+        self.tokens.ignore_indentation = True
+        try:
+            self._consume_operator("[")
+            while not self._is_operator("]"):
+                slot = self.tokens.cur_tok
+                if slot.kind != TokenKind.identifier:
+                    raise ParserException(
+                        "Expected a slot name", slot.location
+                    )
+                self.tokens.get_next_token()
+                self._consume_operator(":")
+                self._consume_identifier_value("Type")
+                slots.append(
+                    astx.AnnotationSlot(
+                        str(slot.value), "Type", "required", slot.location
+                    )
+                )
+                if self._is_operator("]"):
+                    break
+                self._consume_operator(",")
+        finally:
+            self.tokens.ignore_indentation = previous
+        self._consume_operator("]")
+        return astx.AnnotationContractDecl(
+            name, (astx.AnnotationPattern(tuple(slots)),), loc=loc
+        )
 
     def parse_type_alias_decl(self) -> None:
         """
@@ -694,6 +786,19 @@ class TypeParserMixin(ParserMixinBase):
                         type_ = dataframe_type(tuple(columns))
                     except ValueError as err:
                         raise ParserException(str(err)) from err
+            elif (
+                self._peek_token().value in ("[", ".")
+                and type_name not in _BUILTIN_TYPE_NAMES
+            ):
+                target = self.parse_annotation_name()
+                if self._is_operator("["):
+                    type_ = astx.AnnotationApply(
+                        target,
+                        self.parse_annotation_arguments(),
+                        loc=type_location,
+                    )
+                else:
+                    type_ = target
             else:
                 self.tokens.get_next_token()  # eat type identifier
                 if type_name in self.builtin_type_bindings:
@@ -706,6 +811,10 @@ class TypeParserMixin(ParserMixinBase):
                     type_ = astx.TemplateTypeVar(
                         type_name,
                         bound=template_bound,
+                    )
+                elif self.in_annotation_class:
+                    type_ = astx.AnnotationName(
+                        (type_name,), loc=type_location
                     )
                 elif (
                     self.headers is not None
@@ -728,6 +837,10 @@ class TypeParserMixin(ParserMixinBase):
                     or type_name in builtins.EXCEPTION_BUILTIN_NAMES
                 ):
                     type_ = astx.ClassType(type_name)
+                elif type_name in self.forward_aliases:
+                    type_ = astx.AnnotationName(
+                        (type_name,), loc=type_location
+                    )
                 else:
                     raise ParserException(
                         f"Parser: Unknown type '{type_name}'.", type_location
@@ -778,19 +891,6 @@ class TypeParserMixin(ParserMixinBase):
 
         # Union aliases can also describe template bounds and column types.
         # Normalize their scalar uses here.
-        if (
-            nullable_annotation
-            and isinstance(type_, astx.UnionType)
-            and len(type_.members) == 2
-        ):
-            non_null = [
-                member
-                for member in type_.members
-                if not isinstance(member, astx.NoneType)
-            ]
-            if len(non_null) == 1:
-                nullable_type = astx.NullableType(non_null[0])
-                if type_.alias_name is not None:
-                    setattr(nullable_type, "alias_name", type_.alias_name)
-                return nullable_type
+        if nullable_annotation:
+            return normalize_nullable_shorthand(type_)
         return type_

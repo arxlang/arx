@@ -220,6 +220,9 @@ class ASTKind(Enum):
     StructDeclStmtKind = -903
     StructDefStmtKind = -904
     TypeAliasDeclKind = -905
+    AnnotationContractDeclKind = -906
+    AnnotationNameKind = -907
+    AnnotationApplyKind = -908
 
     # subscrpts
     SubscriptExprKind = -1000

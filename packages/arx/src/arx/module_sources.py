@@ -254,6 +254,7 @@ def parse_module_parts(
                     (
                         astx.FunctionPrototype,
                         astx.ClassDefStmt,
+                        astx.AnnotationContractDecl,
                         astx.StructDefStmt,
                         astx.VariableDeclaration,
                     ),
@@ -329,6 +330,8 @@ def collect_headers(
                 token.kind == TokenKind.identifier
                 and token.value == "type"
                 and following.kind == TokenKind.identifier
+                and index + 2 < len(stream.tokens)
+                and stream.tokens[index + 2].value == "="
             ):
                 name = str(following.value)
                 if name in entries:

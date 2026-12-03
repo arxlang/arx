@@ -111,6 +111,20 @@ class SemanticVisitorMixinTypingBase:
         """
         raise NotImplementedError
 
+    def resolve_annotation_call(
+        self,
+        binding: SemanticBinding | None,
+        node: astx.ClassConstruct | astx.FunctionCall | astx.MethodCall,
+    ) -> bool:
+        """
+        title: Check contextual construction against the resolved callee.
+        parameters:
+          binding: Callee selected by ordinary name lookup.
+          node: Constructor call being checked.
+        returns: Whether this call names an annotation declaration.
+        """
+        raise NotImplementedError
+
     def resolve_class_construction(
         self,
         node: astx.ClassConstruct | astx.FunctionCall | astx.MethodCall,
@@ -866,7 +880,17 @@ class SemanticAnalyzerCore(BaseVisitor):
           node: Syntax node to process.
         returns: 'Result of this operation: analyze one AST root.'
         """
-        invalidate_facts(node)
+        if invalidate_facts(node) and isinstance(node, astx.Module):
+            from irx.analysis.annotations import prepare_annotations  # noqa: PLC0415
+
+            prepared = prepare_annotations(
+                (ParsedModule(node.name, node),),
+                {node.name},
+                self.context,
+                self.bindings,
+                None,
+            )
+            node = prepared[node.name].ast
         if isinstance(node, astx.Module):
             node = prepare_module_startup(
                 node, self.context.diagnostics, node.name

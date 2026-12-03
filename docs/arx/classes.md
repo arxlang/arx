@@ -41,6 +41,38 @@ class Math:
     return value
 ```
 
+## Reusable annotation contracts
+
+A class can specify how callers write its type arguments. Declare a contract at
+module scope in an `.x` or `.xi` file, or import one from another module. Each
+named `Type` slot accepts one complete type expression. For example,
+`type Pair[Key: Type, Value: Type]` takes two arguments in that order. A nested
+class type or an unparenthesized union occupies one slot.
+
+```arx
+import List from stdlib.typing
+
+class Cell[List]:
+  value: Item
+
+  fn __init__(self, value: Item) -> none:
+    self.value = value
+
+  fn read(self) -> Item:
+    return self.value
+
+fn read_count() -> i64:
+  count: Cell[i64] = Cell(4294967296)
+  return count.read()
+```
+
+`List` and `Set` in `stdlib.typing` each declare one slot named `Item`. The
+destination annotation selects the concrete class for a constructor call. Arx
+checks the class fields and methods using those concrete types. Two classes that
+share a contract each retain their own identity, methods and storage rules.
+Ordinary base classes follow the contract in parentheses, as in
+`class Cell[List](Base)`.
+
 ## Modifier Rules
 
 Field modifiers are whitespace-separated in `name: modifiers :: type`; method

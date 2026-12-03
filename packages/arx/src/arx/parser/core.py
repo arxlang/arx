@@ -44,6 +44,7 @@ class ParserCore(ParserMixinBase):
       value_scopes: Value scopes.
       tokens: Tokens in source order.
       headers: Shared annotation declarations for a paired module.
+      forward_aliases: Alias names visible before their definitions.
     """
 
     bin_op_precedence: dict[str, int] = {}
@@ -110,6 +111,7 @@ class ParserCore(ParserMixinBase):
         self.return_type_scopes = []
         self.template_type_scopes = []
         self.type_aliases = {}
+        self.forward_aliases: set[str] = set()
         self.value_scopes = [set()]
         self.tokens = tokens
 
@@ -120,6 +122,7 @@ class ParserCore(ParserMixinBase):
         self.indent_level = 0
         self.list_scopes = [set()]
         self.known_class_names = set()
+        self.forward_aliases.clear()
         self.imported_type_names = set()
         self.weak_type_names = set()
         self.namespace_roots = set()
@@ -170,6 +173,7 @@ class ParserCore(ParserMixinBase):
             raise ParserException(
                 "An interface requires a module docstring at line 1"
             )
+        aliases: list[astx.TypeAliasDecl] = []
         allow_module_docstring = True
         while True:
             if self.tokens.cur_tok.kind == TokenKind.eof:
@@ -287,8 +291,19 @@ class ParserCore(ParserMixinBase):
                 continue
 
             if self.is_type_alias_decl_start():
+                if self._peek_token(1).value == "[":
+                    tree.nodes.append(self.parse_annotation_contract())
+                    allow_module_docstring = False
+                    continue
                 if self.headers is None:
+                    token = self._peek_token()
                     self.parse_type_alias_decl()
+                    name = str(token.value)
+                    aliases.append(
+                        astx.TypeAliasDecl(
+                            name, self.type_aliases[name], loc=token.location
+                        )
+                    )
                 else:
                     alias_end = self.headers.alias_ends.get(
                         id(self.tokens.cur_tok)
@@ -329,6 +344,7 @@ class ParserCore(ParserMixinBase):
             tree.nodes.append(self.parse_statement())
             allow_module_docstring = False
 
+        tree.type_aliases = tuple(aliases)
         return tree
 
     @private
@@ -638,6 +654,14 @@ class ParserCore(ParserMixinBase):
         """
         class_names: set[str] = set()
         for index, token in enumerate(tokens.tokens[:-1]):
+            if (
+                token.kind == TokenKind.identifier
+                and token.value == "type"
+                and token.location.col == 1
+                and index + 2 < len(tokens.tokens)
+                and tokens.tokens[index + 2].value == "="
+            ):
+                self.forward_aliases.add(str(tokens.tokens[index + 1].value))
             if token.kind != TokenKind.kw_class:
                 continue
             next_token = tokens.tokens[index + 1]

@@ -1,9 +1,9 @@
 # Public `.xi` interfaces and reusable annotation contracts
 
-**Status.** Milestone 1 implements public `.xi` package functions and paired
-modules. The annotation contracts, native classes and `extern` migration in
-M2–M6 remain proposals. The tracking issue is
-[#286](https://github.com/arxlang/arx/issues/286).
+**Status.** Milestone 1 shipped in #287 at `7820187`. Milestone 2 implements
+source-defined annotation contracts for ordinary classes. M3–M6 cover built-in
+and native classes, structured slots and the `extern` migration. The tracking
+issue is [#286](https://github.com/arxlang/arx/issues/286).
 
 ## What a package author should be able to do
 
@@ -381,6 +381,39 @@ arguments, invalid field storage, unsupported unconstrained construction,
 ordinary class bases and `type(value)`. Verify normalized signatures and
 distinct LLVM layouts. M3 consumes the same binder, with an existing native
 representation as the result.
+
+**M2 implementation handoff.** Both the single-module and module-graph analyzers
+use `prepare_annotations` in IRx `analysis/annotations.py` before ordinary
+declaration and signature registration. The pass builds a per-compilation view,
+preserves native declaration identity and copies each specialized class once.
+The existing nominal class registry, field checks, method dispatch and LLVM
+lowering consume the concrete classes. This keeps annotation lookup and slot
+substitution in analysis and avoids a second specialization implementation in
+lowering. `bind_annotation` and `resolve_annotation` retain the signatures
+above. M3 can select a registered built-in provider after binding, at the same
+point where M2 selects an ordinary source class.
+
+The compiled class suite exercises the imported one-slot contract and a
+user-defined two-slot contract. The cross-module translation test verifies LLVM
+layouts and reuse through renamed and qualified imports. ASTx and IRx tests
+cover structure, unsupported arguments and repeated compilation of the same
+source. Contract-only packages require no native provider.
+
+On Linux x86-64 with CPython 3.14.10 and developer runtime type checks disabled,
+a fixture with 64 function signatures referring to two class types produced
+exactly two layouts. Seven timed semantic analyses after two warm-ups, with a
+freshly parsed module per run and parsing outside the timer, yielded the
+following wall times.
+
+| Implementation and annotation             |  Median |      Min–max |
+| ----------------------------------------- | ------: | -----------: |
+| M1 baseline, two explicit classes         | 33.3 ms | 29.2–36.0 ms |
+| M2, the same two explicit classes         | 36.1 ms | 34.1–36.7 ms |
+| M2, one contract class used at two widths | 36.6 ms | 35.1–41.8 ms |
+
+The class declaration's semantic facts expose the selected contract and ordered
+slot bindings through `BOUND_ANNOTATION`. The next milestone can consume this
+record without reconstructing a type from the class symbol.
 
 ## M3. Move list and set annotation and constructor identity onto declarations
 

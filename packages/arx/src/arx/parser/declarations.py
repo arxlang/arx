@@ -397,6 +397,18 @@ class DeclarationParserMixin(ParserMixinBase):
         class_name = cast(str, self.tokens.cur_tok.value)
         self.tokens.get_next_token()  # eat class name
 
+        contract = None
+        if self._is_operator("["):
+            previous = self.tokens.ignore_indentation
+            self.tokens.ignore_indentation = True
+            try:
+                self._consume_operator("[")
+                contract = self.parse_annotation_name()
+                if self._is_operator(","):
+                    self._consume_operator(",")
+            finally:
+                self.tokens.ignore_indentation = previous
+            self._consume_operator("]")
         bases: list[astx.ClassType] = []
         if self._is_operator("("):
             self._consume_operator("(")
@@ -419,10 +431,15 @@ class DeclarationParserMixin(ParserMixinBase):
             self._consume_operator(")")
 
         self._consume_operator(":")
-        attributes, methods = self.parse_class_body()
+        self.in_annotation_class = contract is not None
+        try:
+            attributes, methods = self.parse_class_body()
+        finally:
+            self.in_annotation_class = False
         declaration = astx.ClassDefStmt(
             class_name,
             bases=bases,
+            annotation_contract=contract,
             attributes=attributes,
             methods=methods,
             visibility=self._resolve_visibility(annotations),

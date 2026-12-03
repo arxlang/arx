@@ -129,6 +129,7 @@ def _has_top_level_binding_name(
             isinstance(
                 node,
                 (
+                    astx.AnnotationContractDecl,
                     astx.StructDefStmt,
                     astx.ClassDefStmt,
                     astx.VariableDeclaration,

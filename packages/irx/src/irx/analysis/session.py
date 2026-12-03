@@ -30,7 +30,14 @@ from irx.native import (
 from irx.typecheck import typechecked
 
 _IMPORTABLE_BINDING_KINDS = frozenset(
-    {"function", "struct", "class", "weak_class_type"}
+    {
+        "function",
+        "struct",
+        "class",
+        "weak_class_type",
+        "annotation_contract",
+        "annotation_class",
+    }
 )
 
 
@@ -67,7 +74,14 @@ def _declared_importable_names(module: astx.Module) -> set[str]:
         if isinstance(node, astx.FunctionDef):
             names.add(node.prototype.name)
             continue
-        if isinstance(node, (astx.StructDefStmt, astx.ClassDefStmt)):
+        if isinstance(
+            node,
+            (
+                astx.StructDefStmt,
+                astx.ClassDefStmt,
+                astx.AnnotationContractDecl,
+            ),
+        ):
             names.add(node.name)
     return names
 

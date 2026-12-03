@@ -12,6 +12,7 @@ from typing import cast
 
 import astx
 
+from astx.annotations import AnnotationName
 from astx.base import NO_SOURCE_LOCATION
 from astx.classes import StructDeclStmt
 from astx.modifiers import VisibilityKind
@@ -128,6 +129,8 @@ class ClassDefStmt(StructDeclStmt):
       bases: Bases.
       is_abstract: Whether is abstract.
       kind: Kind of value or operation.
+      annotation_contract: Optional name of the contract selected by this
+        class.
     """
 
     bases: astx.ASTNodes[ClassType]
@@ -138,6 +141,7 @@ class ClassDefStmt(StructDeclStmt):
         self,
         name: str,
         *,
+        annotation_contract: AnnotationName | None = None,
         bases: Iterable[ClassType] | astx.ASTNodes[ClassType] = (),
         attributes: (
             Iterable[astx.VariableDeclaration]
@@ -163,6 +167,8 @@ class ClassDefStmt(StructDeclStmt):
           is_abstract: Whether is abstract.
           loc: Source coordinates associated with the node.
           parent: Parent node or enclosing scope.
+          annotation_contract: Optional name of the contract selected by
+            this class.
         """
         super().__init__(
             name=name,
@@ -173,6 +179,7 @@ class ClassDefStmt(StructDeclStmt):
             loc=loc,
             parent=parent,
         )
+        self.annotation_contract: AnnotationName | None = annotation_contract
         self.is_abstract = is_abstract
         if isinstance(bases, astx.ASTNodes):
             self.bases = bases
@@ -218,9 +225,13 @@ class ClassDefStmt(StructDeclStmt):
         vis = dict(zip(("public", "private", "protected"), ("+", "-", "#")))
         key = f"CLASS-DEF[{vis[self.visibility.name]}{self.name}]"
 
-        bases_dict: astx.base.ReprStruct = {}
+        bases_dict: dict[str, astx.base.ReprStruct] = {}
+        if self.annotation_contract is not None:
+            bases_dict["annotation_contract"] = (
+                self.annotation_contract.get_struct(simplified)
+            )
         if self.bases:
-            bases_dict = {"bases": self.bases.get_struct(simplified)}
+            bases_dict["bases"] = self.bases.get_struct(simplified)
 
         decorators_dict: astx.base.ReprStruct = {}
         if self.decorators:
@@ -241,7 +252,7 @@ class ClassDefStmt(StructDeclStmt):
             methods_dict = {"methods": self.methods.get_struct(simplified)}
 
         value = {
-            **cast(dict[str, astx.base.ReprStruct], bases_dict),
+            **bases_dict,
             **cast(dict[str, astx.base.ReprStruct], decorators_dict),
             **cast(dict[str, astx.base.ReprStruct], abstract_dict),
             **cast(dict[str, astx.base.ReprStruct], attrs_dict),

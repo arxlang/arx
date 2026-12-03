@@ -450,6 +450,8 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
             member_name=node.method_name,
             binding=binding,
         )
+        if self.resolve_annotation_call(binding, node):
+            return
         if binding.class_ is not None:
             self.resolve_class_construction(node, binding.class_)
             return
@@ -804,6 +806,16 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
             return
 
         binding = self.bindings.resolve(node.name)
+        if binding and binding.kind in {
+            "annotation_class",
+            "annotation_contract",
+        }:
+            self.context.diagnostics.add(
+                "an annotation declaration cannot be used as a value",
+                node=node,
+            )
+            self._set_type(node, FailedInferenceType())
+            return
         if (
             binding is not None
             and binding.function is not None
@@ -968,6 +980,13 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
                 resolve_file_open(cast(SemanticAnalyzerCore, self), node)
                 return
         binding = self.bindings.resolve(node.fn)
+        if (
+            binding is not None
+            and binding.kind in {"annotation_class", "annotation_contract"}
+            and self.context.scopes.resolve(node.fn) is None
+            and self.resolve_annotation_call(binding, node)
+        ):
+            return
         if binding is not None and binding.class_ is not None:
             if self.context.scopes.resolve(node.fn) is not None:
                 self.context.diagnostics.add(

@@ -55,6 +55,28 @@ _BIT_WIDTHS: dict[type[astx.DataType], int] = {
 CLASS_RESOURCES = frozenset({ResourceKind.CLASS, ResourceKind.WEAK_CLASS})
 
 
+@public
+@typechecked
+def normalize_nullable_shorthand(type_: astx.DataType) -> astx.DataType:
+    """
+    title: Normalize a single type paired with none in a type annotation.
+    parameters:
+      type_: Complete type expression, possibly referenced through an alias.
+    returns: Nullable storage type or the original type expression.
+    """
+    if isinstance(type_, astx.UnionType):
+        match type_.members:
+            case (astx.NoneType(), payload) | (payload, astx.NoneType()) if (
+                not isinstance(payload, astx.NoneType)
+            ):
+                result = astx.NullableType(payload)
+                result.loc = type_.loc
+                if type_.alias_name is not None:
+                    setattr(result, "alias_name", type_.alias_name)
+                return result
+    return type_
+
+
 @private
 @typechecked
 def nullable_class_type(type_: astx.DataType | None) -> astx.ClassType | None:

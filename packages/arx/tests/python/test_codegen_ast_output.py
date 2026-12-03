@@ -3924,3 +3924,76 @@ def test_runtime_set_diagnostics(body: str, diagnostic: str) -> None:
     )
     with pytest.raises(SemanticError, match=diagnostic):
         ArxBuilder().translate(Parser().parse(Lexer().lex()))
+
+
+def test_annotation_class_import_identity(tmp_path: Path) -> None:
+    """
+    title: Re-exported and qualified names select the same concrete class.
+    parameters:
+      tmp_path: Directory for the interface and its consumers.
+    """
+    (tmp_path / "shapes.xi").write_text(
+        "```\ntitle: User annotation contract\n```\n"
+        "type Pair[Key: Type, Value: Type]\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "cells.x").write_text(
+        "```\ntitle: User class\n```\n"
+        "import shapes as s\nclass Cell[s.Pair]:\n  value: Value\n"
+        "  fn read(self) -> Value:\n    return self.value\n",
+        encoding="utf-8",
+    )
+    source = (
+        "import cells as c\nimport Cell as C from cells\n"
+        "fn read(x: c.Cell[list[i32], Wide]) -> i64:\n  return x.read()\n"
+        "type Wide = i64\n"
+        "fn main() -> i32:\n"
+        "  first: C[list[i32], i64] = c.Cell()\n"
+        "  other: c.Cell[i32 | none, i32] = C()\n"
+        "  other.value = 3\n  assert read(first) == 0\n"
+        "  return other.read() - 3\n"
+    )
+    entry = tmp_path / "main.x"
+    entry.write_text(source, encoding="utf-8")
+    ArxIO.string_to_buffer(source)
+    root = ParsedModule("main", Parser().parse(Lexer().lex()), str(entry))
+    builder = ArxBuilder()
+    text = builder.translate_modules(root, FileImportResolver((str(entry),)))
+    module = llvm.parse_assembly(text)
+    module.verify()
+    layouts = [
+        t
+        for t in module.struct_types
+        if "Cell" in t.name
+        and "vtable" not in t.name
+        and "dispatch" not in t.name
+    ]
+    assert {str(list(t.elements)[-1]) for t in layouts} >= {"i32", "i64"}
+    assert len([t for t in layouts if str(list(t.elements)[-1]) == "i64"]) == 1
+
+
+@pytest.mark.parametrize(
+    ("use", "message"),
+    [
+        ("x: Cell[i32, i64] = Cell()", "expects 1 type argument"),
+        ("x: auto = Cell()", "annotated destination"),
+        ("x: auto = Shape", "cannot be used as a value"),
+        ("x: Cell[list[i32]] = Cell()", "cannot own dynamic list storage"),
+        ("x: Cell[i64] = Different()", "annotated destination"),
+    ],
+)
+def test_invalid_annotation_application(use: str, message: str) -> None:
+    """
+    title: Reject invalid class annotations during semantic analysis.
+    parameters:
+      use: Located use of the class annotation.
+      message: Expected diagnostic text.
+    """
+    ArxIO.string_to_buffer(
+        "class Cell[Shape]:\n  value: Item\n"
+        "class Different[Shape]:\n  value: Item\n"
+        "type Shape[Item: Type]\n"
+        f"fn main() -> i32:\n  {use}\n  return 0\n"
+    )
+    with pytest.raises(SemanticError, match=message):
+        ArxBuilder().translate(Parser().parse(Lexer().lex()))
