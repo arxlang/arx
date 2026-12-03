@@ -41,7 +41,7 @@ def get_version() -> str:
     try:
         return importlib_metadata.version(_DISTRIBUTION_NAME)
     except importlib_metadata.PackageNotFoundError:  # pragma: no cover
-        return "1.33.0"  # semantic-release
+        return "1.34.0"  # semantic-release
 
 
 __author__: str = "Ivan Ogasawara"

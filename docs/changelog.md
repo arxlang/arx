@@ -1,6 +1,15 @@
 # Release Notes
 ---
 
+# [1.34.0](https://github.com/arxlang/arx/compare/1.33.0...1.34.0) (2026-12-03)
+
+
+### Features
+
+* **arx:** add temporal clocks and blocking sleep ([#280](https://github.com/arxlang/arx/issues/280)) ([ecdaf9f](https://github.com/arxlang/arx/commit/ecdaf9f2572bbeccc298c649ad5895945c40f1e1))
+* **arx:** add typed Arrow temporal values ([#281](https://github.com/arxlang/arx/issues/281)) ([97f9bcc](https://github.com/arxlang/arx/commit/97f9bccc0a75fb0a0a40eb933c4934a69501e5bb))
+* **arx:** add typed temporal parsing and formatting ([#279](https://github.com/arxlang/arx/issues/279)) ([efaea2d](https://github.com/arxlang/arx/commit/efaea2d494dec63ce35ec9a6d0c1123e00873ffc))
+
 # [1.33.0](https://github.com/arxlang/arx/compare/1.32.0...1.33.0) (2026-12-01)
 
 
