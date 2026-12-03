@@ -35,6 +35,9 @@ The current monorepo already provides:
 
 ## Arx language
 
+- [ ] Deliver
+      [public `.xi` interfaces and reusable annotation contracts](arx/xi-implementation-plan.md)
+      for built-ins, standard-library modules and third-party packages.
 - [ ] Stabilize language semantics and publish a versioned language
       specification beyond the lexical manifest.
 - [x] Implement name-first `name: const :: T = value` declarations, including

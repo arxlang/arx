@@ -8,9 +8,13 @@ from __future__ import annotations
 
 import astx
 
+from irx.typecheck import typechecked
+from public import private
+
 from arx.dataframe import DataFrameBinding
 from arx.lexer import Token, TokenKind, TokenList
 from arx.parser.state import (
+    ModuleHeaders,
     ParsedAnnotation,
     ParsedDeclarationPrefixes,
     TypeUseContext,
@@ -37,6 +41,7 @@ class ParserMixinBase:
       type_aliases: Type aliases.
       value_scopes: Value scopes.
       tokens: Tokens in source order.
+      headers: '...'
     """
 
     bin_op_precedence: dict[str, int]
@@ -54,6 +59,7 @@ class ParserMixinBase:
     type_aliases: dict[str, astx.DataType]
     value_scopes: list[set[str]]
     tokens: TokenList
+    headers: ModuleHeaders | None
 
     def validate_type_declaration_name(self, target: str) -> None:
         """
@@ -718,6 +724,19 @@ class ParserMixinBase:
           parameters.
         """
         del modifiers
+        raise NotImplementedError
+
+    @private
+    @typechecked
+    def parse_interface_function(
+        self, template_params: tuple[astx.TemplateParam, ...] = ()
+    ) -> astx.FunctionPrototype:
+        """
+        title: Parse a package interface declaration.
+        parameters:
+          template_params: Template parameters on the declaration.
+        returns: The foreign prototype requiring a provider.
+        """
         raise NotImplementedError
 
     def parse_extern(

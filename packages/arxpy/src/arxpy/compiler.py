@@ -421,13 +421,23 @@ class Compiler:
         from arx.io import ArxIO
         from arx.lexer import Lexer
         from arx.parser import Parser
+        from arx.parser.state import SourceKind
 
         from arxpy.diagnostics import from_arx_error
 
         try:
             with COMPILER_LOCK:
                 ArxIO.string_to_buffer(source)
-                module = Parser().parse(Lexer().lex(), module_name)
+                kind = (
+                    SourceKind.INTERFACE
+                    if filename.endswith(".xi")
+                    else SourceKind.IMPLEMENTATION
+                )
+                module = Parser().parse(
+                    Lexer(source_name=filename).lex(),
+                    module_name,
+                    source_kind=kind,
+                )
         except FrontendError as error:
             diagnostic = from_arx_error(error, filename=filename)
             raise ParseError(
@@ -450,34 +460,57 @@ class Compiler:
           path: Path to the input or output resource.
         returns: Read and parse one UTF-8 Arx source file.
         """
+        from arx.exceptions import ArxError as FrontendError
+        from arx.exceptions import SourceError
         from arx.main import get_module_name_from_file_path
+        from arx.module_sources import (
+            lex_module_sources,
+            parse_module_parts,
+            sources_for_file,
+        )
 
-        source_path = Path(path).expanduser().resolve()
+        from arxpy.diagnostics import from_arx_error
+
+        source_path = Path(path).expanduser().absolute()
+        module_name = get_module_name_from_file_path(str(source_path))
         try:
-            source = source_path.read_text(encoding="utf-8")
-        except (OSError, UnicodeError) as error:
-            diagnostic = api_diagnostic(
-                str(error),
-                filename=str(source_path),
-                code="ARXPY-SOURCE-001",
+            with COMPILER_LOCK:
+                sources = sources_for_file(source_path)
+                parts = []
+                source = ""
+                entry_is_interface = source_path == sources.interface
+                for kind, content, tokens in lex_module_sources(sources):
+                    if entry_is_interface == (kind.value == ".xi"):
+                        source = content
+                    parts.append((kind, tokens))
+                module = parse_module_parts(parts, module_name)
+        except SourceError as error:
+            code = (
+                "ARXPY-SOURCE-001"
+                if error.code
+                in {"ARX-SOURCE-READ-001", "ARX-SOURCE-ENCODING-001"}
+                else error.code
             )
             raise ParseError(
                 "source loading failed",
-                diagnostics=[diagnostic],
+                diagnostics=[
+                    api_diagnostic(
+                        str(error), filename=str(source_path), code=code
+                    )
+                ],
             ) from None
-
-        parsed = self.parse_string(
-            source,
-            filename=str(source_path),
-            module_name=get_module_name_from_file_path(str(source_path)),
-        )
+        except FrontendError as error:
+            raise ParseError(
+                "source parsing failed",
+                diagnostics=[from_arx_error(error, filename=str(source_path))],
+            ) from None
         return ParsedProgram(
-            module=parsed.module,
-            source=parsed.source,
-            filename=parsed.filename,
-            module_name=parsed.module_name,
+            module=module,
+            source=source,
+            filename=str(source_path),
+            module_name=module_name,
             origin=source_path,
-            has_source_imports=parsed.has_source_imports,
+            has_source_imports=has_imports(module),
         )
 
     def check(self, program: ParsedProgram) -> CheckedProgram:
@@ -538,11 +571,23 @@ class Compiler:
             program.parsed if isinstance(program, CheckedProgram) else program
         )
         requested_kind = kind
+        interface_root = parsed.filename.endswith(".xi")
         if requested_kind is ArtifactKind.AUTO:
             requested_kind = (
                 ArtifactKind.EXECUTABLE
-                if has_main(parsed.module)
+                if not interface_root and has_main(parsed.module)
                 else ArtifactKind.OBJECT
+            )
+        if requested_kind is ArtifactKind.EXECUTABLE and interface_root:
+            raise CompileError(
+                "compilation failed",
+                diagnostics=[
+                    api_diagnostic(
+                        "an interface cannot be run as a program",
+                        filename=parsed.filename,
+                        code="ARXPY-ENTRY-001",
+                    )
+                ],
             )
         if requested_kind is ArtifactKind.EXECUTABLE and not has_main(
             parsed.module

@@ -414,3 +414,108 @@ fn main() -> i32:
         compiler.check(parsed), kind=ArtifactKind.LLVM_IR
     )
     assert artifact.llvm_ir is not None
+
+
+@pytest.mark.parametrize(
+    "declaration",
+    [
+        "fn native() -> i32:\n  return 0",
+        "extern native() -> i32",
+        "var value: i32 = 1",
+        "class Example:",
+        "assert true",
+        "@<T: i32>\nfn native(value: T) -> T",
+    ],
+)
+def test_interface_string_grammar(declaration: str) -> None:
+    """
+    title: Locate rejected interface declarations.
+    parameters:
+      declaration: Invalid declaration under test.
+    """
+    with pytest.raises(ParseError) as caught:
+        Compiler().parse_string(
+            MODULE_DOCSTRING + declaration + "\n", filename="sample.xi"
+        )
+    error = caught.value.diagnostics[0]
+    assert error.filename == "sample.xi"
+    assert error.line == 4
+
+
+def test_interface_string_has_no_native_provider() -> None:
+    """
+    title: Giving a string an interface filename cannot grant a native binding.
+    """
+    compiler = Compiler()
+    program = compiler.parse_string(
+        MODULE_DOCSTRING + "fn native() -> i32\n", filename="module.xi"
+    )
+    with pytest.raises(CompileError) as caught:
+        compiler.check(program)
+    error = caught.value.diagnostics[0]
+    assert (error.filename, error.line) == ("module.xi", 4)
+    assert "native provider" in error.message
+
+
+def test_paired_module_aliases_and_imports(tmp_path: Path) -> None:
+    """
+    title: Share imports and nested forward aliases across sources.
+    parameters:
+      tmp_path: Temporary project directory.
+    """
+    implementation = tmp_path / "pair.x"
+    interface = implementation.with_suffix(".xi")
+    shared = "import stdlib.math as math\n"
+    interface.write_text(MODULE_DOCSTRING + shared + "type Rows = list[Row]\n")
+    implementation.write_text(
+        MODULE_DOCSTRING + shared + "type Row = i32\n"
+        "fn main() -> Row:\n  rows: Rows = [0]\n  return rows[0]\n"
+    )
+    compiler = Compiler()
+    entry = compiler.parse_file(implementation)
+    assert {
+        alias.name: alias.loc.source_name
+        for alias in entry.module.type_aliases
+    } == {"Row": str(implementation), "Rows": str(interface)}
+    compiler.check(entry)
+    root = compiler.parse_file(interface)
+    assert root.source == interface.read_text()
+    compiler.check(root)
+    with pytest.raises(CompileError) as caught:
+        compiler.compile(root, kind=ArtifactKind.EXECUTABLE)
+    assert "cannot be run" in caught.value.diagnostics[0].message
+
+
+@pytest.mark.parametrize(
+    ("interface_text", "implementation_text", "message"),
+    [
+        ("fn item() -> i32", "fn item() -> i32:\n  return 1", "duplicate"),
+        ("type Item = i32", "type Item = i64", "duplicate"),
+        ("import stdlib.math as m", "import stdlib.memory as m", "duplicate"),
+        ("type Item = Row", "type Row = Item", "cyclic"),
+    ],
+)
+def test_paired_header_errors(
+    tmp_path: Path, interface_text: str, implementation_text: str, message: str
+) -> None:
+    """
+    title: Locate conflicting declarations and alias cycles in a pair.
+    parameters:
+      tmp_path: Temporary project directory.
+      interface_text: Interface source under test.
+      implementation_text: Implementation source under test.
+      message: Expected diagnostic fragment.
+    """
+    interface = tmp_path / "pair.xi"
+    implementation = interface.with_suffix(".x")
+    interface.write_text(MODULE_DOCSTRING + interface_text + "\n")
+    implementation.write_text(MODULE_DOCSTRING + implementation_text + "\n")
+    with pytest.raises(ParseError) as caught:
+        Compiler().parse_file(implementation)
+    error = caught.value.diagnostics[0]
+    assert message in error.message
+    assert error.line == 4
+    if message == "duplicate":
+        assert str(interface) in error.message and error.filename == str(
+            implementation
+        )

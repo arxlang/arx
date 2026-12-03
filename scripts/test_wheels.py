@@ -575,6 +575,8 @@ if pq.read_table(root / "compiled.parquet").to_pydict() != {"id": [1, 2, 3]}:
     raise RuntimeError("Compiled Parquet wheel smoke returned wrong data")
 
 dependency = metadata.distribution("arx-native-fixture")
+if not any(path.name == "bridge.xi" for path in dependency.files):
+    raise RuntimeError("native fixture wheel is missing its Arx interface")
 expected = next(
     path for path in dependency.files if path.name == "expected.jpg"
 )
@@ -698,7 +700,7 @@ def audit_arx_stdlib_assets(wheel: Path, names: set[str]) -> None:
     unexpected = sorted(
         name
         for name in names
-        if name.startswith("arx/stdlib/") and not name.endswith(".x")
+        if name.startswith("arx/stdlib/") and not name.endswith((".x", ".xi"))
     )
     if unexpected:
         raise RuntimeError(
@@ -904,7 +906,7 @@ def build_pure_arx_fixture_wheel(workspace: Path, output: Path) -> Path:
     """
     fixture = workspace / "packages/arx/tests/fixtures/pure-arx-package"
     if any(
-        path.is_file() and path.suffix not in (".x", ".toml")
+        path.is_file() and path.suffix not in (".x", ".xi", ".toml")
         for path in fixture.rglob("*")
     ):
         raise ValueError("pure-Arx fixture must contain only sources/metadata")

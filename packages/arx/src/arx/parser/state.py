@@ -6,18 +6,54 @@ summary: Define parser prefix records and modifier constants shared
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from enum import Enum
 
 import astx
 
 from astx import SourceLocation
+from irx.typecheck import typechecked
+from public import private, public
 
 INDENT_SIZE = 2
 BORROW_OPERATORS = {
     "&": astx.BorrowAccess.read_only,
     "&&": astx.BorrowAccess.exclusive,
 }
+
+
+@public
+class SourceKind(Enum):
+    """
+    title: Distinguish implementation bodies from interface declarations.
+    """
+
+    IMPLEMENTATION = ".x"
+    INTERFACE = ".xi"
+
+
+@private
+@typechecked
+@dataclass
+class ModuleHeaders:
+    """
+    title: Share imports and type names across physical sources.
+    attributes:
+      classes: '...'
+      imports: '...'
+      aliases: '...'
+      alias_ends: '...'
+      alias_lookup: '...'
+    """
+
+    classes: set[str] = field(default_factory=set)
+    imports: dict[int, tuple[astx.ImportStmt | astx.ImportFromStmt, int]] = (
+        field(default_factory=dict)
+    )
+    aliases: dict[str, astx.DataType] = field(default_factory=dict)
+    alias_ends: dict[int, int] = field(default_factory=dict)
+    alias_lookup: Callable[[str], astx.DataType | None] | None = None
 
 
 class TypeUseContext(Enum):

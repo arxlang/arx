@@ -31,7 +31,7 @@ _RESERVED_MODULE_NAMES = frozenset(
         arx_builtins.BUILTIN_NAMESPACE,
     }
 )
-_SOURCE_SUFFIXES = frozenset({".x"})
+_SOURCE_SUFFIXES = frozenset({".x", ".xi"})
 
 
 @dataclass(frozen=True)

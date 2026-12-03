@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import sys
 
 from pathlib import Path
 
@@ -18,6 +19,7 @@ from arx.settings import (
     load_settings,
     load_settings_from_text,
 )
+from arx.testing import ArxTestRunner
 from arxpy import ArtifactKind, CompileError, Compiler
 from irx.builder.runtime.registry import get_default_runtime_feature_registry
 from irx.diagnostics import DiagnosticCodes, NativeCompileError
@@ -540,3 +542,164 @@ def test_native_package_cli_build_and_run(tmp_path: Path) -> None:
     assert (tmp_path / "result.jpg").read_bytes() == (
         FIXTURE / "native" / "expected.jpg"
     ).read_bytes()
+
+
+@pytest.mark.parametrize("mode", ["paired", "legacy"])
+def test_native_package_module_sources(tmp_path: Path, mode: str) -> None:
+    """
+    title: Check linked execution with a paired module and a legacy
+      declaration.
+    parameters:
+      tmp_path: Temporary project directory.
+      mode: Declaration format to exercise.
+    """
+    source = project(tmp_path)
+    interface = source.parent / "native_fixture" / "bridge.xi"
+    implementation = interface.with_suffix(".x")
+    text = interface.read_text()
+    if mode == "legacy":
+        implementation.write_text(text.replace("\nfn ", "\nextern "))
+        interface.unlink()
+    else:
+        interface.write_text(text.replace("() -> i32", "() -> Status"))
+        implementation.write_text(DOC + "type Status = i32\n")
+    execute(source, tmp_path)
+
+
+def test_native_interface_link_boundary(tmp_path: Path) -> None:
+    """
+    title: Prove the documented package call and distinguish check
+      from linking.
+    parameters:
+      tmp_path: Temporary project directory.
+    """
+    source = project(tmp_path)
+    package = source.parent / "native_fixture"
+    interface = package / "bridge.xi"
+    interface.write_text(DOC + "fn acme_sensor_count() -> i32\n")
+    native = source.parents[1] / "native" / "fixture.c"
+    native.write_text(
+        "#include <stdint.h>\nint32_t acme_sensor_count(void) { return 7; }\n"
+    )
+    source.write_text(
+        DOC + "import acme_sensor_count from native_fixture.bridge\n"
+        "fn main() -> i32:\n  assert acme_sensor_count() == 7\n  return 0\n"
+    )
+    compiler = Compiler()
+    compiler.check(compiler.parse_file(interface))
+    checked = compiler.check(compiler.parse_file(source))
+    if shutil.which("clang") is None:
+        pytest.skip("native execution requires a C compiler")
+    artifact = compiler.compile(checked, output=tmp_path / "sensors")
+    assert compiler.run(artifact).exit_code == 0
+    native.write_text("int other_symbol(void) { return 7; }\n")
+    checked = compiler.check(compiler.parse_file(source))
+    with pytest.raises(CompileError) as caught:
+        compiler.compile(checked, output=tmp_path / "missing")
+    assert caught.value.diagnostics[0].code == DiagnosticCodes.LINK_FAILED
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "arx",
+            str(source),
+            "--output-file",
+            str(tmp_path / "missing"),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=90,
+        check=False,
+    )
+    assert result.returncode == 1
+    assert "acme_sensor_count" in result.stderr
+
+
+def test_interface_ignores_other_origins(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    title: A local declaration cannot borrow an installed package's provider.
+    parameters:
+      tmp_path: Temporary project directory.
+      monkeypatch: Fixture for replacing package search paths.
+    """
+    site = tmp_path / "site"
+    installed_package(site)
+    monkeypatch.syspath_prepend(str(site))
+    app = tmp_path / "app"
+    local = app / "native_fixture"
+    local.mkdir(parents=True)
+    (app / ".arxproject.toml").write_text(
+        '[project]\nname="app"\nversion="0"\ndependencies=["arx-native-fixture"]\n'
+    )
+    source = app / "main.x"
+    source.write_text(
+        DOC + "import fixture_alive from native_fixture.bridge\n"
+        "fn main() -> i32:\n  return fixture_alive()\n"
+    )
+    interface = local / "bridge.xi"
+    interface.write_text(DOC + "fn fixture_alive() -> i32\n")
+    with pytest.raises(CompileError) as caught:
+        Compiler().check(Compiler().parse_file(source))
+    assert any(
+        d.filename == str(interface) and "native provider" in d.message
+        for d in caught.value.diagnostics
+    )
+
+
+def test_native_pair_rejects_redirected_companion(tmp_path: Path) -> None:
+    """
+    title: A native mapping cannot authorize a companion outside its package.
+    parameters:
+      tmp_path: Temporary project directory.
+    """
+    source = project(tmp_path)
+    outside = tmp_path / "outside.x"
+    outside.write_text(DOC)
+    (source.parent / "native_fixture" / "bridge.x").symlink_to(outside)
+    with pytest.raises(CompileError) as caught:
+        Compiler().check(Compiler().parse_file(source))
+    assert any("source root" in d.message for d in caught.value.diagnostics)
+
+
+def test_interface_conflicting_abi_across_modules(tmp_path: Path) -> None:
+    """
+    title: Check external symbol compatibility across logical package modules.
+    parameters:
+      tmp_path: Temporary project directory.
+    """
+    source = project(tmp_path)
+    package = source.parent / "native_fixture"
+    (package / "other.xi").write_text(DOC + "fn fixture_alive() -> f64\n")
+    manifest = source.parents[1] / ".arxproject.toml"
+    manifest.write_text(
+        manifest.read_text()
+        + '\n[native.modules."native_fixture.other"]\nfeatures=["backend"]\n'
+    )
+    source.write_text(
+        DOC + "import native_fixture.bridge as a\n"
+        "import native_fixture.other as b\n"
+        "fn main() -> i32:\n  return a.fixture_alive()\n"
+    )
+    with pytest.raises(CompileError) as caught:
+        Compiler().check(Compiler().parse_file(source))
+    assert any("fixture_alive" in d.message for d in caught.value.diagnostics)
+
+
+def test_paired_native_test_module(tmp_path: Path) -> None:
+    """
+    title: Use the original package identity when compiling a test wrapper.
+    parameters:
+      tmp_path: Temporary project directory.
+    """
+
+    source = project(tmp_path)
+    test = source.parent / "native_fixture" / "bridge.x"
+    test.write_text(
+        DOC + "fn test_count() -> none:\n  assert fixture_alive() == 0\n"
+    )
+    if shutil.which("clang") is None:
+        pytest.skip("native execution requires a C compiler")
+    result = ArxTestRunner(paths=(str(test),)).run()
+    assert result.failed == 0 and result.passed == 1

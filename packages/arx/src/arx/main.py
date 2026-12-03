@@ -15,6 +15,7 @@ from typing import Any, Literal, cast
 import astx
 
 from irx.analysis.module_interfaces import ImportResolutionError, ParsedModule
+from irx.diagnostics import source_location_from_loc
 
 from arx import builtins as arx_builtins
 from arx import native_packages, package_index
@@ -24,7 +25,14 @@ from arx.codegen import ArxBuilder
 from arx.exceptions import ArxError
 from arx.io import ArxIO
 from arx.lexer import Lexer
-from arx.parser import Parser
+from arx.module_sources import (
+    ModuleSources,
+    find_module_sources,
+    parse_module_parts,
+    parse_module_sources,
+    sources_for_file,
+)
+from arx.parser.state import SourceKind
 
 BUILTIN_NAMESPACE = arx_builtins.BUILTIN_NAMESPACE
 STDLIB_NAMESPACE = "stdlib"
@@ -232,7 +240,7 @@ def _module_name_from_source_root(
     except ValueError:
         return None
 
-    if relative_path.suffix != ".x":
+    if relative_path.suffix not in {".x", ".xi"}:
         return None
 
     module_path = relative_path.with_suffix("")
@@ -304,7 +312,12 @@ class FileImportResolver:
         return result
 
     def prepare_module(
-        self, module: astx.Module, key: str, origin: str | None
+        self,
+        module: astx.Module,
+        key: str,
+        origin: str | None,
+        *,
+        sources: ModuleSources | None = None,
     ) -> ParsedModule:
         """
         title: Preserve native metadata for actual local or installed origins.
@@ -312,12 +325,14 @@ class FileImportResolver:
           module: Module to process.
           key: Key selecting the entry.
           origin: Origin.
+          sources: Physical sources selected together for this module.
         returns: 'Result of this operation: preserve native metadata for
           actual local or installed origins.'
         """
         if origin is None:
             return ParsedModule(key, module, key)
-        path = Path(origin).resolve()
+        path = Path(origin).absolute()
+        sources = sources or sources_for_file(path)
         head = key.split(".", maxsplit=1)[0]
         package = self._installed_packages().packages.get(head)
         if (
@@ -333,8 +348,11 @@ class FileImportResolver:
                 owner=package.distribution_name,
                 package_name=package.module_name,
                 source_root=package.source_root,
+                sources=sources,
             )
-        return native_packages.prepare_module(module, key, path)
+        return native_packages.prepare_module(
+            module, key, path, sources=sources
+        )
 
     def _candidate_roots(self) -> tuple[Path, ...]:
         """
@@ -416,7 +434,7 @@ class FileImportResolver:
 
         return tuple(roots)
 
-    def _resolve_module_file(self, requested_specifier: str) -> Path:
+    def _resolve_module_file(self, requested_specifier: str) -> ModuleSources:
         """
         title: Resolve one dotted module specifier to a source file.
         parameters:
@@ -427,23 +445,10 @@ class FileImportResolver:
             return self._resolve_stdlib_module_file(requested_specifier)
 
         package_path = Path(*requested_specifier.split("."))
-        file_candidate = package_path.with_suffix(".x")
-        init_candidate = package_path / "__init__.x"
         for root in self._candidate_roots():
-            init_path = (root / init_candidate).resolve()
-            file_path = (root / file_candidate).resolve()
-            has_init = init_path.is_file()
-            has_file = file_path.is_file()
-            if has_init and has_file:
-                raise LookupError(
-                    "ambiguous module specifier "
-                    f"'{requested_specifier}': both "
-                    f"'{file_path}' and '{init_path}' exist"
-                )
-            if has_init:
-                return init_path
-            if has_file:
-                return file_path
+            sources = find_module_sources(root, package_path)
+            if sources is not None:
+                return sources
         installed_path = self._resolve_installed_module_file(
             requested_specifier
         )
@@ -483,7 +488,7 @@ class FileImportResolver:
     def _resolve_installed_module_file(
         self,
         requested_specifier: str,
-    ) -> Path | None:
+    ) -> ModuleSources | None:
         """
         title: Resolve one module specifier from installed Arx packages.
         parameters:
@@ -522,32 +527,11 @@ class FileImportResolver:
                 "current Python environment"
             )
 
-        if len(specifier_parts) == 1:
-            init_path = (package.source_root / "__init__.x").resolve()
-            if init_path.is_file():
-                return init_path
-            return None
-
-        relative_path = Path(*specifier_parts[1:])
-        file_path = (
-            (package.source_root / relative_path).with_suffix(".x").resolve()
+        return find_module_sources(
+            package.source_root,
+            Path(*specifier_parts[1:]),
+            module_name=requested_specifier,
         )
-        init_path = (
-            package.source_root / relative_path / "__init__.x"
-        ).resolve()
-        has_init = init_path.is_file()
-        has_file = file_path.is_file()
-        if has_init and has_file:
-            raise LookupError(
-                "ambiguous module specifier "
-                f"'{requested_specifier}': both "
-                f"'{file_path}' and '{init_path}' exist"
-            )
-        if has_init:
-            return init_path
-        if has_file:
-            return file_path
-        return None
 
     def _shadowing_reserved_path(
         self,
@@ -565,18 +549,15 @@ class FileImportResolver:
 
         for prefix_length in range(1, len(specifier_parts) + 1):
             package_path = Path(*specifier_parts[:prefix_length])
-            file_candidate = package_path.with_suffix(".x")
-            init_candidate = package_path / "__init__.x"
             for root in self._reserved_namespace_shadow_roots():
-                init_path = (root / init_candidate).resolve()
-                file_path = (root / file_candidate).resolve()
-                if init_path.is_file():
-                    return init_path
-                if file_path.is_file():
-                    return file_path
+                sources = find_module_sources(root, package_path)
+                if sources is not None:
+                    return sources.primary
         return None
 
-    def _resolve_stdlib_module_file(self, requested_specifier: str) -> Path:
+    def _resolve_stdlib_module_file(
+        self, requested_specifier: str
+    ) -> ModuleSources:
         """
         title: Resolve one stdlib module specifier from bundled package data.
         parameters:
@@ -593,28 +574,10 @@ class FileImportResolver:
 
         stdlib_root = get_bundled_stdlib_root()
         relative_parts = requested_specifier.split(".")[1:]
-        if not relative_parts:
-            init_path = (stdlib_root / "__init__.x").resolve()
-            if init_path.is_file():
-                return init_path
+        sources = find_module_sources(stdlib_root, Path(*relative_parts))
+        if sources is None:
             raise LookupError(requested_specifier)
-
-        package_path = Path(*relative_parts)
-        file_path = (stdlib_root / package_path).with_suffix(".x").resolve()
-        init_path = (stdlib_root / package_path / "__init__.x").resolve()
-        has_init = init_path.is_file()
-        has_file = file_path.is_file()
-        if has_init and has_file:
-            raise LookupError(
-                "ambiguous module specifier "
-                f"'{requested_specifier}': both "
-                f"'{file_path}' and '{init_path}' exist"
-            )
-        if has_init:
-            return init_path
-        if has_file:
-            return file_path
-        raise LookupError(requested_specifier)
+        return sources
 
     def _load_builtin_module(self, requested_specifier: str) -> ParsedModule:
         """
@@ -631,7 +594,6 @@ class FileImportResolver:
             )
 
         builtin_asset = arx_builtins.load_builtin_module(requested_specifier)
-        ArxIO.string_to_buffer(builtin_asset.source)
         file_builtin = requested_specifier == arx_builtins.BUILTIN_FILE_MODULE
         exception_builtin = (
             requested_specifier == arx_builtins.BUILTIN_EXCEPTION_MODULE
@@ -643,10 +605,20 @@ class FileImportResolver:
             builtin_types["NativeExceptionRecord"] = astx.OpaqueHandleType(
                 "irx_exception_info"
             )
-        module_ast = Parser().parse(
-            Lexer().lex(),
-            requested_specifier,
-            builtin_types=builtin_types or None,
+        resources = [(builtin_asset.origin, builtin_asset.source)]
+        if builtin_asset.companion is not None:
+            resources.insert(0, builtin_asset.companion)
+        parts = []
+        for origin, source in resources:
+            ArxIO.string_to_buffer(source)
+            kind = (
+                SourceKind.INTERFACE
+                if origin.endswith(".xi")
+                else SourceKind.IMPLEMENTATION
+            )
+            parts.append((kind, Lexer(source_name=origin).lex()))
+        module_ast = parse_module_parts(
+            parts, requested_specifier, builtin_types=builtin_types or None
         )
         module_ast = inject_ambient_builtin_imports(module_ast)
         return ParsedModule(
@@ -689,7 +661,7 @@ class FileImportResolver:
             ).is_package
         else:
             module_file = self._resolve_module_file(requesting_module_key)
-            is_package = module_file.name == "__init__.x"
+            is_package = module_file.primary.stem == "__init__"
 
         if is_package:
             return parts
@@ -761,7 +733,11 @@ class FileImportResolver:
             )
         except ImportResolutionError:
             raise
-        except (ArxError, ValueError, arx_settings.ArxProjectError) as error:
+        except ArxError as error:
+            raise ImportResolutionError(
+                str(error), source=source_location_from_loc(error.location)
+            ) from error
+        except (ValueError, arx_settings.ArxProjectError) as error:
             raise ImportResolutionError(str(error)) from error
 
     def resolve(
@@ -794,8 +770,8 @@ class FileImportResolver:
             self.cache[resolved_specifier] = parsed_module
             return parsed_module
 
-        module_file = self._resolve_module_file(resolved_specifier)
-        ArxIO.file_to_buffer(str(module_file))
+        sources = self._resolve_module_file(resolved_specifier)
+        module_file = sources.primary
         builtin_types = None
         if resolved_specifier in arrow.MODULE_NAMES:
             builtin_types = arrow.type_bindings(resolved_specifier)
@@ -803,8 +779,8 @@ class FileImportResolver:
             builtin_types = memory.type_bindings()
         elif resolved_specifier == "stdlib.socket":
             builtin_types = socket.type_bindings()
-        module_ast = Parser().parse(
-            Lexer().lex(), resolved_specifier, builtin_types=builtin_types
+        module_ast = parse_module_sources(
+            sources, resolved_specifier, builtin_types=builtin_types
         )
         module_ast = inject_ambient_builtin_imports(module_ast)
         if resolved_specifier in arrow.MODULE_NAMES:
@@ -833,7 +809,10 @@ class FileImportResolver:
             )
         else:
             parsed_module = self.prepare_module(
-                module_ast, resolved_specifier, str(module_file)
+                module_ast,
+                resolved_specifier,
+                str(module_file),
+                sources=sources,
             )
         self.cache[resolved_specifier] = parsed_module
         return parsed_module
@@ -953,14 +932,13 @@ class ArxMain:
         title: Build the parsed AST for the current input files.
         returns: Constructed the parsed AST for the current input files.
         """
-        lexer = Lexer()
-        parser = Parser()
         modules: list[astx.Module] = []
 
         for input_file in self.input_files:
-            ArxIO.file_to_buffer(input_file)
             module_name = get_module_name_from_file_path(input_file)
-            module_ast = parser.parse(lexer.lex(), module_name)
+            module_ast = parse_module_sources(
+                sources_for_file(Path(input_file)), module_name
+            )
             modules.append(module_ast)
 
         if len(modules) == 1:
@@ -1093,6 +1071,10 @@ class ArxMain:
         if kwargs.get("show_llvm_ir"):
             return self.show_llvm_ir()
 
+        if kwargs.get("run") and any(
+            Path(p).suffix == ".xi" for p in self.input_files
+        ):
+            raise ValueError("an interface cannot be run as a program")
         emits_executable = self.compile()
         if kwargs.get("run"):
             if emits_executable is False:
@@ -1302,7 +1284,12 @@ class ArxMain:
         tree_ast = self._get_codegen_astx()
         ir = ArxBuilder()
         self.output_file = self._resolve_output_file()
-        emits_executable = not self.is_lib and self._has_main_entry(tree_ast)
+        interface_entry = any(
+            Path(p).suffix == ".xi" for p in self.input_files
+        )
+        emits_executable = not (
+            self.is_lib or interface_entry
+        ) and self._has_main_entry(tree_ast)
 
         if isinstance(tree_ast, astx.Module) and self._module_has_imports(
             tree_ast

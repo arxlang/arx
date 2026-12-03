@@ -358,6 +358,7 @@ class Lexer:
       _multi_char_ops: Multi char ops.
       _literal_keywords: Literal keywords.
       _keyword_token_map: Keyword token map.
+      source_name: Physical source attributed to new tokens.
     """
 
     lex_loc: SourceLocation = SourceLocation(1, 0)
@@ -399,11 +400,14 @@ class Lexer:
         "unary": TokenKind.unary_op,
     }
 
-    def __init__(self) -> None:
+    def __init__(self, *, source_name: str | None = None) -> None:
         """
         title: Initialize Lexer.
+        parameters:
+          source_name: Physical filename or resource name when available.
         """
-        self.lex_loc = SourceLocation(1, 0)
+        self.source_name: str | None = source_name
+        self.lex_loc = SourceLocation(1, 0, source_name=self.source_name)
         self.last_char = ""
         self.initialized = False
         self.new_line = True
@@ -413,7 +417,7 @@ class Lexer:
         """
         title: Reset the Lexer attributes.
         """
-        self.lex_loc = SourceLocation(1, 0)
+        self.lex_loc = SourceLocation(1, 0, source_name=self.source_name)
         self.last_char = ""
         self.initialized = False
         self.new_line = True
@@ -434,7 +438,9 @@ class Lexer:
         )
         if not self.initialized or buffer_was_replaced:
             if buffer_was_replaced:
-                self.lex_loc = SourceLocation(1, 0)
+                self.lex_loc = SourceLocation(
+                    1, 0, source_name=self.source_name
+                )
             self.new_line = True
             self.last_char = self.advance()
             self.initialized = True

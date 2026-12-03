@@ -150,9 +150,8 @@ def from_irx(
       Diagnostic.
     summary: Reads the upstream record by attribute so it accepts
       any irx.diagnostics Diagnostic without importing irx, and discards
-      the astx.AST node reference. The current irx SourceLocation
-      carries no filename, so the attribution falls back to an explicit
-      filename, then the diagnostic's module key, then "<unknown>".
+      the astx.AST node reference. Physical source names take precedence
+      over the entry filename and logical module key.
     parameters:
       record: Record.
       filename: Source or resource filename.
@@ -161,7 +160,12 @@ def from_irx(
     """
     source = resolve_source(record)
     code = getattr(record, "code", None)
-    attribution = filename or resolve_module_key(record) or "<unknown>"
+    attribution = (
+        getattr(source, "source_name", None)
+        or filename
+        or resolve_module_key(record)
+        or "<unknown>"
+    )
     return Diagnostic(
         severity=coerce_severity(getattr(record, "severity", "error")),
         message=str(getattr(record, "message", record)),
@@ -195,7 +199,7 @@ def from_arx_error(
     return Diagnostic(
         severity=DiagnosticSeverity.ERROR,
         message=str(message),
-        filename=filename,
+        filename=getattr(location, "source_name", None) or filename,
         line=getattr(location, "line", None),
         column=getattr(location, "col", None),
         code=None if code is None else str(code),

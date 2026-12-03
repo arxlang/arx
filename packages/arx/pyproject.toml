@@ -29,11 +29,13 @@ include = [
   "LICENSE",
   "src/arx",
   "src/arx/builtins/**/*.x",
+  "src/arx/builtins/**/*.xi",
   "src/arx/schema/*.json",
   "src/arx/py.typed",
   "src/arx/lexer/syntax.json",
   "src/arx/native/*.c",
   "src/arx/stdlib/**/*.x",
+  "src/arx/stdlib/**/*.xi",
 ]
 exclude = [
   ".git/*",

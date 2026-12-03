@@ -3,7 +3,18 @@
   "language": "arx",
   "status": "draft",
   "source_of_truth": "Canonical lexical source for editor tooling and lexer tables.",
-  "file_extensions": [".x", ".arx"],
+  "file_extensions": [".x", ".arx", ".xi"],
+
+  "interface": {
+    "extension": ".xi",
+    "top_level": [
+      "module_docstring",
+      "import",
+      "type_alias",
+      "function_prototype"
+    ],
+    "function_prototype": "fn name(parameters) -> return_type"
+  },
 
   "keywords": {
     "reserved": [

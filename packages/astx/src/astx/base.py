@@ -67,18 +67,23 @@ class SourceLocation:
     attributes:
       line: Source line coordinate.
       col: Source column coordinate.
+      source_name: Optional filename or resource origin.
     """
 
     line: int
     col: int
 
-    def __init__(self, line: int, col: int) -> None:
+    def __init__(
+        self, line: int, col: int, *, source_name: str | None = None
+    ) -> None:
         """
         title: Initialize the source location.
         parameters:
           line: Source line coordinate.
           col: Source column or column selector.
+          source_name: Physical filename or resource name when available.
         """
+        self.source_name: str | None = source_name
         self.line = line
         self.col = col
 
@@ -214,6 +219,7 @@ class ASTKind(Enum):
     EnumDeclStmtKind = -902
     StructDeclStmtKind = -903
     StructDefStmtKind = -904
+    TypeAliasDeclKind = -905
 
     # subscrpts
     SubscriptExprKind = -1000
