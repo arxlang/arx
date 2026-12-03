@@ -223,6 +223,8 @@ def resolve_borrow_source(
             code=DiagnosticCodes.SEMANTIC_UNRESOLVED_NAME,
         )
         return None
+    if isinstance(source.type_, FailedInferenceType):
+        return None
     depth = next(
         (
             index

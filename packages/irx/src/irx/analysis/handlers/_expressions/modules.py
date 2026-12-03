@@ -898,15 +898,16 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
             info.resolved_call = None
             info.resolved_callable = None
             info.resolved_function = None
-            self._set_type(node, None)
             if self.context.scopes.resolve(node.fn) is not None:
                 self.context.diagnostics.add(
                     "name 'range' does not resolve to a function",
                     node=node,
                     code=DiagnosticCodes.SEMANTIC_UNRESOLVED_NAME,
                 )
-                return
-            resolve_range_call(cast(SemanticAnalyzerCore, self), node)
+            else:
+                resolve_range_call(cast(SemanticAnalyzerCore, self), node)
+            if info.range_construction is None:
+                self._set_type(node, FailedInferenceType())
             return
         if (
             node.fn in {"int", "float", "ord", "chr"}

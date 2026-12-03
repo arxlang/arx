@@ -1810,10 +1810,11 @@ class SemanticAnalyzerCore(BaseVisitor):
                 self.context.diagnostics.add(
                     "weak requires a class target",
                     node=node,
+                    source=get_node_source_location(type_),
                     code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
                 )
-            else:
-                self._resolve_declared_type(type_.target, node=node)
+                return FailedInferenceType()
+            self._resolve_declared_type(type_.target, node=node)
             self._set_type(type_, type_)
             return type_
         nullable_class = nullable_class_type(type_)

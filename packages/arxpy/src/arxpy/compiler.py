@@ -662,6 +662,8 @@ class Compiler:
     ) -> ExecutionResult:
         """
         title: Run an executable artifact without invoking a shell.
+        summary: Capture machine-readable exception reports for the execution
+          result.
         parameters:
           artifact: Artifact.
           args: Arguments supplied to the operation.
@@ -689,11 +691,13 @@ class Compiler:
                 diagnostics=[diagnostic],
             )
 
+        from irx.builder.runtime.exceptions import exception_record_env
+
         try:
             completed = subprocess.run(
                 [str(artifact.path), *tuple(args)],
                 cwd=None if cwd is None else str(cwd),
-                env=None if env is None else dict(env),
+                env=exception_record_env(env),
                 capture_output=True,
                 text=True,
                 timeout=timeout,

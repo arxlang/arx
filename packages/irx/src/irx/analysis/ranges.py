@@ -15,6 +15,7 @@ from irx.analysis.numeric_policy import (
 )
 from irx.analysis.resolved_nodes import (
     CallingConvention,
+    FailedInferenceType,
     ResolvedRangeConstruction,
 )
 from irx.analysis.types import display_type_name
@@ -31,14 +32,14 @@ def range_operand_types(
     analyzer: SemanticAnalyzerCore,
     operands: tuple[astx.KeywordArgument, ...],
     explicit: astx.DataType | None,
-) -> dict[str, astx.DataType]:
+) -> dict[str, astx.DataType] | None:
     """
     title: Analyze each operand once and context-type exact literals.
     parameters:
       analyzer: Active semantic analyzer.
       operands: Source-ordered range arguments with normalized names.
       explicit: Explicit result element type, if supplied.
-    returns: Supported operand types by parameter name.
+    returns: Operand types by parameter name, or none for failed operands.
     """
     typed_bounds: list[astx.DataType] = []
     for argument in operands:
@@ -61,6 +62,7 @@ def range_operand_types(
                 break
     limits = integer_bounds(context) if context is not None else None
     result: dict[str, astx.DataType] = {}
+    failed_operand = False
     for index, argument in enumerate(operands, 1):
         value = argument.value
         if isinstance(value, astx.LiteralInteger):
@@ -76,7 +78,9 @@ def range_operand_types(
             contextualize_literal(value, target)
             analyzer.visit(value)
         type_ = analyzer._expr_type(value)
-        if type_ is None or integer_bounds(type_) is None:
+        if isinstance(type_, FailedInferenceType):
+            failed_operand = True
+        elif type_ is None or integer_bounds(type_) is None:
             analyzer.context.diagnostics.add(
                 f"argument {index} of call to 'range' requires a "
                 f"fixed-width integer, got {display_type_name(type_)}",
@@ -85,7 +89,7 @@ def range_operand_types(
             )
         else:
             result[argument.name] = type_
-    return result
+    return None if failed_operand else result
 
 
 @private
@@ -141,7 +145,10 @@ def resolve_range_call(
     )
     normalized.loc = node.loc
     actual_types = range_operand_types(analyzer, normalized.keywords, explicit)
-    if len(analyzer.context.diagnostics.diagnostics) != errors_before:
+    if (
+        actual_types is None
+        or len(analyzer.context.diagnostics.diagnostics) != errors_before
+    ):
         return
     zero = astx.LiteralInt32(0)
     one = astx.LiteralInt32(1)

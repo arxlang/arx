@@ -10,6 +10,7 @@ import subprocess
 import sys
 
 from abc import ABC, abstractmethod
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Sequence
 
@@ -18,6 +19,7 @@ import astx
 from plum import dispatch
 
 from irx.base.visitors.base import BaseVisitor
+from irx.builder.runtime.exceptions import exception_record_env
 from irx.typecheck import typechecked
 
 logger = logging.getLogger(__name__)
@@ -75,6 +77,7 @@ class CommandError(RuntimeError):
 def run_command(
     command: Sequence[str],
     *,
+    env: Mapping[str, str] | None = None,
     capture_stderr: bool = True,
     raise_on_error: bool = True,
     debug: bool = False,
@@ -83,6 +86,7 @@ def run_command(
     title: Run a shell command and return a structured CommandResult.
     parameters:
       command: Command.
+      env: Explicit child environment, or None to inherit the current one.
       capture_stderr:
         default: true
         description: Whether to use capture stderr.
@@ -109,6 +113,7 @@ def run_command(
             stdout=subprocess.PIPE,
             stderr=stderr_arg,
             text=True,
+            env=env,
         )
     except FileNotFoundError as exc:
         result = CommandResult(
@@ -254,6 +259,8 @@ class Builder(ABC):
     ) -> CommandResult:
         """
         title: Run the generated executable.
+        summary: Request machine-readable exception reports for consumers
+          of the command result.
         parameters:
           capture_stderr:
             default: true
@@ -268,6 +275,7 @@ class Builder(ABC):
         """
         return run_command(
             [self.output_file],
+            env=exception_record_env(),
             capture_stderr=capture_stderr,
             raise_on_error=raise_on_error,
             debug=debug,

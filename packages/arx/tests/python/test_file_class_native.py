@@ -15,7 +15,10 @@ from arx.codegen import ArxBuilder
 from arx.io import ArxIO
 from arx.lexer import Lexer
 from arx.parser import Parser
-from irx.builder.runtime.exceptions import parse_exception_output
+from irx.builder.runtime.exceptions import (
+    exception_record_env,
+    parse_exception_output,
+)
 from irx.builder.runtime.features import NativeArtifact
 from irx.builder.runtime.file import feature as file_feature
 from irx.builder.runtime.linking import link_executable
@@ -237,6 +240,7 @@ def test_file_scope_close_failure(tmp_path: Path, body_failure: bool) -> None:
     )
     result = subprocess.run(
         [str(executable)],
+        env=exception_record_env(),
         cwd=tmp_path,
         capture_output=True,
         text=True,

@@ -217,7 +217,8 @@ def test_cli_get_args_parsing() -> None:
     assert args.show_tokens is True
     assert args.link_mode == "no-pie"
     assert args.diagnostic_format == "human"
-    assert args.traceback is False
+    assert args.compiler_traceback is False
+    assert args.no_traceback is False
     assert args.run is False
     assert not hasattr(args, "shell")
 
@@ -257,7 +258,7 @@ def test_cli_get_test_args_parsing() -> None:
     assert args.function_pattern == "check_*"
     assert args.link_mode == "no-pie"
     assert args.diagnostic_format == "human"
-    assert args.traceback is False
+    assert args.compiler_traceback is False
 
 
 def test_cli_show_version(capsys: pytest.CaptureFixture[str]) -> None:
@@ -297,7 +298,8 @@ def test_cli_app_version_branch(monkeypatch: pytest.MonkeyPatch) -> None:
                 show_tokens=False,
                 show_llvm_ir=False,
                 diagnostic_format="human",
-                traceback=False,
+                compiler_traceback=False,
+                no_traceback=False,
                 run=False,
             )
 
@@ -655,7 +657,8 @@ def test_cli_app_run_branch(
                 show_tokens=True,
                 show_llvm_ir=False,
                 diagnostic_format="human",
-                traceback=False,
+                compiler_traceback=False,
+                no_traceback=False,
                 run=False,
             )
 
@@ -727,7 +730,8 @@ def test_cli_app_run_alias(
                 show_tokens=False,
                 show_llvm_ir=False,
                 diagnostic_format="human",
-                traceback=False,
+                compiler_traceback=False,
+                no_traceback=False,
                 run=False,
             )
 
@@ -1041,6 +1045,96 @@ def test_cli_app_renders_all_semantic_diagnostics_as_json(
     ]
 
 
+@pytest.mark.parametrize(
+    ("prelude", "body", "expected"),
+    [
+        (
+            "",
+            "  s: set[i64] = {1}\n"
+            "  r: &set[i64] = &s\n"
+            "  assert len(r) == 1\n"
+            "  print(r)\n",
+            [("IRX-S013", 6, 19)],
+        ),
+        (
+            "",
+            "  x: const :: i32 = 1\n"
+            "  r: &&i32 = &&x\n"
+            "  r = &&x\n"
+            "  alias: auto = &r\n"
+            "  print(alias)\n"
+            "  for i in range(r, true):\n"
+            "    print(i)\n",
+            [("IRX-S013", 6, 16), ("IRX-S010", 10, 21)],
+        ),
+        (
+            "class Box:\n  value: i32 = 1\n",
+            "  obj: Box = Box()\n  r: &i32 = &obj.value\n  print(r)\n",
+            [("IRX-S013", 8, 18)],
+        ),
+        (
+            "",
+            "  for i in range(false, true):\n    print(i)\n",
+            [("IRX-S010", 5, 18), ("IRX-S010", 5, 25)],
+        ),
+        (
+            "import weak from stdlib.memory\n",
+            "  a: weak[i32]\n  b: weak[list[i32]]\n  print(a)\n  print(b)\n",
+            [("IRX-S010", 6, 6), ("IRX-S010", 7, 6)],
+        ),
+        (
+            "",
+            "  a: set[i64] = {1}\n"
+            "  b: set[i32] = {2}\n"
+            "  c: set[i64] = a | b\n"
+            "  assert a <= b\n"
+            '  assert "a" in a\n',
+            [("IRX-S010", 7, 19), ("IRX-S010", 8, 12), ("IRX-S010", 9, 10)],
+        ),
+    ],
+    ids=[
+        "set-borrow",
+        "constant-borrow",
+        "field-borrow",
+        "range",
+        "weak",
+        "set",
+    ],
+)
+def test_cli_source_error_recovery(
+    prelude: str,
+    body: str,
+    expected: list[tuple[str, int, int]],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """
+    title: Report independent semantic errors at their source locations.
+    parameters:
+      prelude: Module declarations before the entry point.
+      body: Indented source statements to analyze.
+      expected: Diagnostic codes and locations in reporting order.
+      tmp_path: Directory for the input source.
+      capsys: Fixture capturing standard output and error streams.
+    """
+    source = tmp_path / "diagnostic_recovery.x"
+    source.write_text(
+        "```\ntitle: Diagnostic recovery\n```\n"
+        f"{prelude}fn main() -> i32:\n{body}  return 0\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(SystemExit) as exc_info:
+        cli_module.app(
+            [str(source), "--show-llvm-ir", "--diagnostic-format", "json"]
+        )
+
+    assert exc_info.value.code == 1
+    diagnostics = json.loads(capsys.readouterr().err)["diagnostics"]
+    assert [
+        (item["code"], item["line"], item["column"]) for item in diagnostics
+    ] == expected
+
+
 @pytest.mark.parametrize("spelling", ["<<=", ">>="])
 def test_cli_rejects_compound_shift(
     spelling: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
@@ -1110,8 +1204,9 @@ def test_cli_app_sanitizes_internal_failures_by_default(
     assert "internal invariant failed" not in err
     assert "Traceback" not in err
 
-    with pytest.raises(RuntimeError, match="internal invariant failed"):
-        cli_module.app([str(source), "--traceback"])
+    for flag in ("--compiler-traceback", "--traceback"):
+        with pytest.raises(RuntimeError, match="internal invariant failed"):
+            cli_module.app([str(source), flag])
 
 
 def test_cli_app_renders_sanitized_internal_failure_as_json(
@@ -1624,10 +1719,13 @@ def test_arxmain_run_branches(monkeypatch: pytest.MonkeyPatch) -> None:
         """
         called["llvm"] = True
 
-    def fake_run_binary() -> None:
+    def fake_run_binary(*, no_traceback: bool) -> None:
         """
         title: Record run_binary dispatch.
+        parameters:
+          no_traceback: Whether to omit Arx call sites.
         """
+        assert not no_traceback
         called["run_binary"] = True
 
     monkeypatch.setattr(app, "show_ast", fake_show_ast)
@@ -2168,18 +2266,20 @@ def test_arxmain_run_binary_uses_absolute_path(
     recorded: dict[str, object] = {}
 
     def fake_subprocess_run(
-        cmd: list[str], check: bool
+        cmd: list[str], check: bool, env: dict[str, str] | None
     ) -> subprocess.CompletedProcess[str]:
         """
         title: Record subprocess execution arguments.
         parameters:
           cmd: Cmd.
           check: Whether to use check.
+          env: Child process environment.
         returns: 'Result of this operation: record subprocess execution
           arguments.'
         """
         recorded["cmd"] = cmd
         recorded["check"] = check
+        recorded["env"] = env
         return subprocess.CompletedProcess(cmd, 0)
 
     monkeypatch.chdir(tmp_path)
@@ -2189,6 +2289,10 @@ def test_arxmain_run_binary_uses_absolute_path(
 
     assert recorded["check"] is False
     assert recorded["cmd"] == [str(tmp_path / "print-star")]
+    assert recorded["env"] is None
+
+    app.run_binary(no_traceback=True)
+    assert recorded["env"] == {**os.environ, "ARX_TRACEBACK": "0"}
 
 
 @pytest.mark.parametrize("returncode", [112, -signal.SIGSEGV, -99999])
@@ -2209,17 +2313,19 @@ def test_arxmain_run_binary_nonzero_exits(
     app = main_module.ArxMain(output_file="print-star")
 
     def fake_subprocess_run(
-        cmd: list[str], check: bool
+        cmd: list[str], check: bool, env: dict[str, str] | None
     ) -> subprocess.CompletedProcess[str]:
         """
         title: Return a failing subprocess result.
         parameters:
           cmd: Cmd.
           check: Whether to use check.
+          env: Child process environment.
         returns: A failing subprocess result.
         """
         del cmd
         del check
+        del env
         return subprocess.CompletedProcess(["print-star"], returncode)
 
     monkeypatch.chdir(tmp_path)

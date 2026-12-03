@@ -201,13 +201,13 @@ specifies executable module-level statements.
 
 Expected source/compiler failures exit the CLI with status 1, CLI usage failures
 use status 2, and sanitized internal compiler failures use status 70.
-`--traceback` is an explicit developer opt-in. Compiled assertions raise
-`AssertionError`. Uncaught exceptions emit `ARX_EXCEPTION` records with stable
-operation codes and `ARX_EXCEPTION_FRAME` records for recorded call sites, then
-exit nonzero. The test runner and ArxPy decode these reports without treating
-completed subprocess failures as Python compiler errors. Unrecoverable native or
-exception-machinery allocation failures retain the `ARX_RUNTIME_FAIL` fallback;
-they do not promise recovery or cleanup.
+`--compiler-traceback` is an explicit developer opt-in. Compiled assertions
+raise `AssertionError`. Uncaught exceptions report recorded Arx call sites on
+standard error and exit nonzero. The test runner and ArxPy request
+`ARX_EXCEPTION` records with stable operation codes and `ARX_EXCEPTION_FRAME`
+records for call sites. Unrecoverable native or exception-machinery allocation
+failures retain the `ARX_RUNTIME_FAIL` fallback and can end execution before
+cleanup.
 
 ### Compatibility identifiers
 

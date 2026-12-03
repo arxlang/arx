@@ -9,13 +9,17 @@ from pathlib import Path
 
 import pytest
 
+from arx.cli import app
 from arx.codegen import ArxBuilder
 from arx.io import ArxIO
 from arx.lexer import Lexer
 from arx.main import FileImportResolver, inject_ambient_builtin_imports
 from arx.parser import Parser
 from irx.analysis.module_interfaces import ParsedModule
-from irx.builder.runtime.exceptions import parse_exception_output
+from irx.builder.runtime.exceptions import (
+    exception_record_env,
+    parse_exception_output,
+)
 from llvmlite import binding as llvm
 from public import private
 
@@ -75,12 +79,78 @@ def run_exception(
     builder._build_from_ir_result(str(module), str(executable), True, "auto")
     return subprocess.run(
         [str(executable)],
+        env=exception_record_env(),
         cwd=tmp_path,
         capture_output=True,
         text=True,
         timeout=10,
         check=False,
     )
+
+
+def test_unhandled_exception_traceback(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    """
+    title: Report Arx call sites by default and honor the CLI and binary
+      opt-outs.
+    parameters:
+      tmp_path: Temporary directory for the source and executable.
+      monkeypatch: Clear inherited runtime reporting options.
+      capfd: Capture the compiled process streams inherited through the CLI.
+    """
+    if shutil.which("clang") is None:
+        pytest.skip("native exception acceptance requires clang")
+    monkeypatch.delenv("ARX_TRACEBACK", raising=False)
+    monkeypatch.delenv("ARX_RUNTIME_FORMAT", raising=False)
+    source = tmp_path / "nested.x"
+    binary = tmp_path / "nested.exe"
+    source.write_text(
+        exception_source(
+            'print("running")\nmiddle()',
+            'fn leaf() -> none:\n  raise ValueError("bad value")\n'
+            "fn middle() -> none:\n  leaf()\n",
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(SystemExit) as exit_status:
+        app(
+            [
+                str(source),
+                "--output-file",
+                str(binary),
+                "--run",
+                "--no-traceback",
+            ]
+        )
+    assert exit_status.value.code == 1
+    compact_stdout, compact_stderr = capfd.readouterr()
+    assert compact_stdout == "running\n"
+    origin, summary = compact_stderr.splitlines()
+    assert origin.endswith(":5:3")
+    assert summary == "[ARX-RUNTIME-EXCEPTION-001] ValueError: bad value"
+
+    result = subprocess.run(
+        [str(binary)], capture_output=True, text=True, timeout=10, check=False
+    )
+    assert result.returncode == 1
+    assert result.stdout == compact_stdout
+    heading, outermost, caller, raised, error = result.stderr.splitlines()
+    assert heading == "Traceback (most recent call last):"
+    assert outermost.endswith(":10:3")
+    assert caller.endswith(":7:3")
+    assert raised == origin
+    assert error == summary
+
+    monkeypatch.setenv("ARX_TRACEBACK", "0")
+    result = subprocess.run(
+        [str(binary)], capture_output=True, text=True, timeout=10, check=False
+    )
+    assert result.returncode == 1
+    assert result.stderr == compact_stderr
 
 
 @pytest.mark.parametrize("optimization", [0, 3])

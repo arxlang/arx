@@ -21,7 +21,10 @@ from arx.lexer import Lexer
 from arx.main import ArxMain
 from arx.parser import Parser
 from irx.analysis import SemanticError
-from irx.builder.runtime.exceptions import parse_exception_output
+from irx.builder.runtime.exceptions import (
+    exception_record_env,
+    parse_exception_output,
+)
 from llvmlite import binding as llvm
 
 from .file_support import analyze_arx as analyze
@@ -67,6 +70,7 @@ def execute(
     builder._build_from_ir_result(text, str(executable), True, "auto")
     return subprocess.run(
         [str(executable)],
+        env=exception_record_env(),
         cwd=tmp_path,
         text=True,
         capture_output=True,

@@ -319,6 +319,7 @@ class ExpressionParserMixin(ParserMixinBase):
                 expr = self._parse_dataframe_field_access(expr, member_name)
             else:
                 expr = astx.FieldAccess(expr, member_name)
+                expr.loc = member_loc
 
         token = self.tokens.cur_tok
         if (
@@ -515,7 +516,9 @@ class ExpressionParserMixin(ParserMixinBase):
         title: Parse the string expression.
         returns: Parsed the string expression.
         """
-        result = astx.LiteralString(self.tokens.cur_tok.value)
+        result = astx.LiteralString(
+            self.tokens.cur_tok.value, loc=self.tokens.cur_tok.location
+        )
         self.tokens.get_next_token()
         return result
 
@@ -533,7 +536,9 @@ class ExpressionParserMixin(ParserMixinBase):
         title: Parse the bool expression.
         returns: Parsed the bool expression.
         """
-        result = astx.LiteralBoolean(self.tokens.cur_tok.value)
+        result = astx.LiteralBoolean(
+            self.tokens.cur_tok.value, loc=self.tokens.cur_tok.location
+        )
         self.tokens.get_next_token()
         return result
 

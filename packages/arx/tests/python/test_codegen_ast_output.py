@@ -21,7 +21,10 @@ from arx.parser import Parser
 from irx.analysis.module_interfaces import ParsedModule
 from irx.analysis.resolved_nodes import OwnershipTransferKind, SemanticInfo
 from irx.analysis.types import same_type
-from irx.builder.runtime.exceptions import parse_exception_output
+from irx.builder.runtime.exceptions import (
+    exception_record_env,
+    parse_exception_output,
+)
 from irx.builder.runtime.features import NativeArtifact
 from irx.builder.runtime.linking import link_executable
 from irx.diagnostics import DiagnosticCodes, SemanticError
@@ -679,7 +682,7 @@ def test_compute_transport_and_cleanup(
         capture_output=True,
         text=True,
         check=False,
-        env={**os.environ, "ARX_TEST_COMPUTE": mode},
+        env=exception_record_env({**os.environ, "ARX_TEST_COMPUTE": mode}),
         timeout=15,
     )
     assert "COMPUTE live=0" in result.stderr, result.stderr

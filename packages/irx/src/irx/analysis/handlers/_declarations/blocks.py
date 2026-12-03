@@ -461,31 +461,34 @@ class DeclarationBlockVisitorMixin(SemanticVisitorMixinBase):
         place = resolve_borrow_source(
             cast(SemanticAnalyzerCore, self), node.value, node.access
         )
-        if place is None:
-            return
-        if not isinstance(node.type_, astx.InferredType):
+        if place is not None and not isinstance(node.type_, astx.InferredType):
             declared = self._resolve_declared_type(node.type_, node=node)
-            if not same_type(declared, place.type_):
+            if isinstance(declared, FailedInferenceType):
+                place = None
+            elif not same_type(declared, place.type_):
                 self.context.diagnostics.add(
                     "a borrow must have the exact type of its source place",
                     node=node,
                     code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
                 )
-                return
+                place = None
+        scope = self.context.scopes.current
+        if scope is None:
+            return
         target = self.registry.declare_local(
             node.name,
-            place.type_,
+            place.type_ if place is not None else FailedInferenceType(),
             is_mutable=node.access is astx.BorrowAccess.exclusive,
             declaration=node,
             kind="borrow",
         )
-        scope = self.context.scopes.current
-        assert scope is not None
         if scope.symbols.get(node.name) is target:
-            borrow = ResolvedBorrow(target, place, node.access)
-            scope.borrows.add(target.symbol_id)
-            info.resolved_borrow = borrow
             self._set_symbol(node, target)
+            if place is not None:
+                scope.borrows.add(target.symbol_id)
+                info.resolved_borrow = ResolvedBorrow(
+                    target, place, node.access
+                )
 
     @SemanticAnalyzerCore.visit.dispatch
     def visit(self, node: astx.BorrowRetarget) -> None:
@@ -506,6 +509,8 @@ class DeclarationBlockVisitorMixin(SemanticVisitorMixinBase):
                 node=node.target,
                 code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,
             )
+            return
+        if isinstance(target.type_, FailedInferenceType):
             return
         if not any(
             target.symbol_id in scope.borrows

@@ -16,7 +16,10 @@ from arx.lexer import Lexer
 from arx.main import FileImportResolver, inject_ambient_builtin_imports
 from arx.parser import Parser
 from irx.analysis.module_interfaces import ParsedModule
-from irx.builder.runtime.exceptions import parse_exception_output
+from irx.builder.runtime.exceptions import (
+    exception_record_env,
+    parse_exception_output,
+)
 from irx.builder.runtime.features import NativeArtifact
 from irx.builder.runtime.linking import link_executable
 from llvmlite import binding as llvm
@@ -111,6 +114,7 @@ def run_helpers(tmp_path: Path, body: str) -> subprocess.CompletedProcess[str]:
         ]
     return subprocess.run(
         command,
+        env=exception_record_env(),
         cwd=tmp_path,
         capture_output=True,
         text=True,
