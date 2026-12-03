@@ -200,20 +200,20 @@ class Cell[Element](BaseCounter):
   ```
   title: Store an item with the type supplied by the caller
   ```
-  item: Item
+  item: item
 
-  fn __init__(self, item: Item) -> none:
+  fn __init__(self, item: item) -> none:
     self.item = item
 
-  fn read(self) -> Item:
-    stored: Item = self.item
+  fn read(self) -> item:
+    stored: item = self.item
     return stored
 
-type Pair[Key: Type, Value: Type]
+type Pair[key: Any, value: Any]
 
 class Entry[Pair]:
-  key: Key
-  value: Value
+  key: key
+  value: value
 
 fn test_annotation_contracts() -> none:
   ```

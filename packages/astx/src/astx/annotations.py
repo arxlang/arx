@@ -75,7 +75,7 @@ class AnnotationSlot:
     """
 
     name: str
-    kind: Literal["Type"]
+    kind: Literal["Any"]
     cardinality: Literal["required"]
     loc: SourceLocation
 

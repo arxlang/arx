@@ -1187,12 +1187,12 @@ def test_annotation_specialization_isolated_across_analyses() -> None:
     title: Keep source fields intact when reusing a parsed module.
     """
     loc = astx.SourceLocation(2, 7)
-    name = astx.AnnotationName(("Item",), loc=loc)
+    name = astx.AnnotationName(("item",), loc=loc)
     shape = astx.AnnotationContractDecl(
         "Shape",
         (
             astx.AnnotationPattern(
-                (astx.AnnotationSlot("Item", "Type", "required", loc),)
+                (astx.AnnotationSlot("item", "Any", "required", loc),)
             ),
         ),
         loc=loc,
@@ -1229,7 +1229,7 @@ def test_annotation_specialization_isolated_across_analyses() -> None:
         for concrete in classes:
             binding = _semantic(concrete).facts.require(BOUND_ANNOTATION)
             assert binding.contract_key == ("model", "Shape")
-            assert binding.arguments[0][0] == "Item"
+            assert binding.arguments[0][0] == "item"
         assert cls.attributes[0].type_ is name
     bad = astx.AnnotationApply(target, (astx.LiteralInt32(1),), loc=loc)
     module.type_aliases = (astx.TypeAliasDecl("Bad", bad, loc=loc),)

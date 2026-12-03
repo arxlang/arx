@@ -254,10 +254,10 @@ class TypeParserMixin(ParserMixinBase):
                     )
                 self.tokens.get_next_token()
                 self._consume_operator(":")
-                self._consume_identifier_value("Type")
+                self._consume_identifier_value("Any")
                 slots.append(
                     astx.AnnotationSlot(
-                        str(slot.value), "Type", "required", slot.location
+                        str(slot.value), "Any", "required", slot.location
                     )
                 )
                 if self._is_operator("]"):

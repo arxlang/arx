@@ -44,21 +44,22 @@ class Math:
 ## Reusable annotation contracts
 
 A class can specify how callers write its type arguments. Declare a contract at
-module scope in an `.x` or `.xi` file, or import one from another module. Each
-named `Type` slot accepts one complete type expression. For example,
-`type Pair[Key: Type, Value: Type]` takes two arguments in that order. A nested
+module scope in an `.x` or `.xi` file, or import one from another module. Give
+each position a lowercase name. The constraint `Any` accepts one complete type
+expression and binds it to that name. For example,
+`type Pair[key: Any, value: Any]` takes two arguments in that order. A nested
 class type or an unparenthesized union occupies one slot.
 
 ```arx
 import List from stdlib.typing
 
 class Cell[List]:
-  value: Item
+  value: item
 
-  fn __init__(self, value: Item) -> none:
+  fn __init__(self, value: item) -> none:
     self.value = value
 
-  fn read(self) -> Item:
+  fn read(self) -> item:
     return self.value
 
 fn read_count() -> i64:
@@ -66,7 +67,7 @@ fn read_count() -> i64:
   return count.read()
 ```
 
-`List` and `Set` in `stdlib.typing` each declare one slot named `Item`. The
+`List` and `Set` in `stdlib.typing` each declare one slot named `item`. The
 destination annotation selects the concrete class for a constructor call. Arx
 checks the class fields and methods using those concrete types. Two classes that
 share a contract each retain their own identity, methods and storage rules.

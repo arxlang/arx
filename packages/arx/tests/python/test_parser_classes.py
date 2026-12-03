@@ -636,16 +636,16 @@ def test_annotation_arguments_preserve_shape_and_location() -> None:
     title: Keep a union inside one slot and separate class bases.
     """
     tree = _parse_module(
-        "type Pair[First: Type, Second: Type]\n"
-        "class Sample[shapes.Pair,](Parent):\n  value: Second\n"
+        "type Pair[first: Any, second: Any]\n"
+        "class Sample[shapes.Pair,](Parent):\n  value: second\n"
         "fn read(x: Sample[\n  list[i32],\n  i64 | none,\n]) -> i32:\n"
         "  return 0\n"
     )
     contract, cls, fn = tree.nodes
     assert isinstance(contract, astx.AnnotationContractDecl)
-    assert [s.name for s in contract.alternatives[0].slots] == [
-        "First",
-        "Second",
+    assert [(s.name, s.kind) for s in contract.alternatives[0].slots] == [
+        ("first", "Any"),
+        ("second", "Any"),
     ]
     assert isinstance(cls, astx.ClassDefStmt)
     assert cls.annotation_contract is not None

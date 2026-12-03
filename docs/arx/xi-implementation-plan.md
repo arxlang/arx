@@ -10,7 +10,7 @@ issue is [#286](https://github.com/arxlang/arx/issues/286).
 1. Ship an interface with a normal package. A consumer imports a C-compatible
    function from that package and runs the same binary via the CLI or ArxPy.
 2. Describe the structure of a type annotation in Arx source, import that
-   description, and attach it to an Arx class or a native-backed class. `Type`
+   description, and attach it to an Arx class or a native-backed class. `Any`
    accepts one complete type expression, including a nested type or a union. The
    owning class decides which resolved arguments it can implement.
 3. Publish a stateful native class with an explicit construction, call and
@@ -26,7 +26,7 @@ issue is [#286](https://github.com/arxlang/arx/issues/286).
 
 | Example                                    | Meaning                                                        | Who resolves it                                      |
 | ------------------------------------------ | -------------------------------------------------------------- | ---------------------------------------------------- |
-| `Type` in `type List[Item: Type]`          | One complete type argument                                     | The annotation-contract grammar                      |
+| `Any` in `type List[item: Any]`            | One complete type argument                                     | The annotation-contract grammar                      |
 | `List` in `class list[List]`               | The importable declaration describing the bracket structure    | IRx in the class's declaration scope                 |
 | `list` in `list[i32]` and `list(range(4))` | The same public class in annotation and constructor positions  | Ordinary name lookup, then the appropriate operation |
 | `irx_list_append`                          | A C ABI entry point used by the registered list implementation | The implementation binding and native linker         |
@@ -43,8 +43,8 @@ source in executable fixtures starts with its own Douki module docstring.
 
 ```arx
 # stdlib/typing.xi
-type List[Item: Type]
-type Set[Item: Type]
+type List[item: Any]
+type Set[item: Any]
 ```
 
 ```arx
@@ -53,7 +53,7 @@ import List from stdlib.typing
 
 
 class list[List]:
-  fn append(self, value: Item) -> none
+  fn append(self, value: item) -> none
 ```
 
 ```arx
@@ -62,12 +62,12 @@ import List from stdlib.typing
 
 
 class Cell[List]:
-  value: Item
+  value: item
 
-  fn __init__(self, value: Item) -> none:
+  fn __init__(self, value: item) -> none:
     self.value = value
 
-  fn read(self) -> Item:
+  fn read(self) -> item:
     return self.value
 ```
 
@@ -281,13 +281,13 @@ M1 even if later milestones are postponed.
 
 ## M2. Attach a reusable contract to an ordinary Arx class
 
-**Deliver together.** A package declares `type List[Item: Type]`, another file
+**Deliver together.** A package declares `type List[item: Any]`, another file
 imports it, defines `class Cell[List]`, and an application constructs and calls
 both `Cell[i32]` and `Cell[i64]`. Use the same mechanism for a user-authored
-two-slot declaration, e.g. `type Pair[Key: Type, Value: Type]`. This tests
-ordered binding independently of built-in names. The slots describe the
-annotation structure. Using a slot in a field or method additionally requires
-the ordinary class implementation to support that concrete type.
+two-slot declaration, e.g. `type Pair[key: Any, value: Any]`. This tests ordered
+binding independently of built-in names. The slots describe the annotation
+structure. Using a slot in a field or method additionally requires the ordinary
+class implementation to support that concrete type.
 
 1. **ASTx.** Extend M1's `annotations.py` with
    `AnnotationContractDecl(name, alternatives, *, loc)`,
@@ -298,7 +298,7 @@ the ordinary class implementation to support that concrete type.
    `alternatives` and `slots` are ordered tuples. `AnnotationApply` and
    `AnnotationName` are type-expression nodes compatible with the existing
    `astx.DataType` annotation fields. Preserve raw argument nodes and locations.
-   In M2 each pattern has one or more distinct, required `Type` slots and each
+   In M2 each pattern has one or more distinct, required `Any` slots and each
    argument is a type expression. Introduce additional slot kinds and argument
    node variants only with their first consumer in M5. Extend the exported ASTx
    `classes_ext.ClassDefStmt` with keyword-only
@@ -353,7 +353,7 @@ the ordinary class implementation to support that concrete type.
    fields, constructor and method signatures and bodies before checking layout,
    defaults, borrow rules and lifetime. In Arx `parser/types.py` and
    `parser/declarations.py`, preserve an omitted field initializer (ASTx
-   `Undefined`) until the concrete `Item` is known. Generate or reject the same
+   `Undefined`) until the concrete `item` is known. Generate or reject the same
    default the concrete field would receive. Distinguish omission from an
    explicit `none`. Reuse `clone_type`, `same_type`, `is_assignable`,
    `substitute_type` and layout/dispatch generation where applicable. Generate
@@ -366,7 +366,7 @@ the ordinary class implementation to support that concrete type.
    propagate an expected specialized class through the annotated initializer.
    The checked constructor, member accesses and method calls carry concrete
    class metadata to `builder/lowering/classes.py`. Typing a class field as
-   `Item` does not override current restrictions on class-owned storage. A given
+   `item` does not override current restrictions on class-owned storage. A given
    specialization can fail field layout even when its bracket shape was valid.
    Ship `stdlib/typing.xi` with importable `List` and `Set` plus the contract
    grammar in `lexer/syntax.json` in this milestone.
@@ -501,8 +501,8 @@ import List from stdlib.typing
 
 
 class Samples[List]:
-  fn __init__(self, initial: Item) -> none
-  fn read(self) -> Item
+  fn __init__(self, initial: item) -> none
+  fn read(self) -> item
 ```
 
 ```arx
@@ -613,8 +613,8 @@ contract requires one or more entries. The bracket alternatives describe
 distinct shapes. These spellings are contextual in a contract declaration.
 
 ```arx
-type Tensor[Item: Type, Dims: Integer+] | [Item: Type, Shape: Ellipsis]
-type DataFrame[Columns: Field+] | [Schema: Ellipsis]
+type Tensor[item: Any, dims: Integer+] | [item: Any, shape: Ellipsis]
+type DataFrame[columns: Field+] | [schema: Ellipsis]
 ```
 
 Examples to preserve are `tensor[i32, 2, 3]`, `tensor[i32, ...]`,
@@ -664,15 +664,18 @@ attach the two capitalized contracts through the same class header as `list`.
    representative inputs. Confirm requested native features match the old path.
    The original list, set and class fixtures must still pass.
 
-**Other annotation families.** `Pair[Key: Type, Value: Type]` from M2 already
+**Other annotation families.** `Pair[key: Any, value: Any]` from M2 already
 demonstrates the structure a map can use. `arrow_map` is an Arrow column type.
-Introducing a general owning map would be a separate language feature. Inventory
-the remaining `sequence`, `series`, `nullable`, `weak`, `range`, Arrow decimal,
-time/unit and nested column constructors when planning their migration. Record
-each current arity, context, representation and owner. A new slot kind, such as
-a string-literal unit, belongs in the PR that first uses it. Existing behavior
-for those unmigrated families must continue to work inside a migrated
-annotation.
+Introducing a general owning map would be a separate language feature. Track the
+public spelling of every built-in and standard-library type toward a shipped
+`.xi` declaration, including scalar types and aliases currently recognized by
+the parser. Keep their representations and operations with the compiler or
+runtime that implements them. Inventory the remaining `sequence`, `series`,
+`nullable`, `weak`, `range`, Arrow decimal, time/unit and nested column
+constructors when planning their migration. Record each current arity, context,
+representation and owner. A new slot kind, such as a string-literal unit,
+belongs in the PR that first uses it. Existing behavior for those unmigrated
+families must continue to work inside a migrated annotation.
 
 ## M6. Migrate native declarations and deprecate surface `extern`
 

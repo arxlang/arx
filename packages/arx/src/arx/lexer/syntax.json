@@ -251,7 +251,7 @@
       "allows_trailing_comma": true
     },
     "annotation_contract": {
-      "declaration": "type Name[Item: Type, ...]",
+      "declaration": "type Name[item: Any, ...]",
       "class_header": "class Name[Contract](Base):",
       "application": "Name[type, ...]",
       "multiline": true,

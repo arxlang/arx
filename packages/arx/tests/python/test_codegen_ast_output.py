@@ -3934,13 +3934,13 @@ def test_annotation_class_import_identity(tmp_path: Path) -> None:
     """
     (tmp_path / "shapes.xi").write_text(
         "```\ntitle: User annotation contract\n```\n"
-        "type Pair[Key: Type, Value: Type]\n",
+        "type Pair[key: Any, value: Any]\n",
         encoding="utf-8",
     )
     (tmp_path / "cells.x").write_text(
         "```\ntitle: User class\n```\n"
-        "import shapes as s\nclass Cell[s.Pair]:\n  value: Value\n"
-        "  fn read(self) -> Value:\n    return self.value\n",
+        "import shapes as s\nclass Cell[s.Pair]:\n  value: value\n"
+        "  fn read(self) -> value:\n    return self.value\n",
         encoding="utf-8",
     )
     source = (
@@ -3990,9 +3990,9 @@ def test_invalid_annotation_application(use: str, message: str) -> None:
       message: Expected diagnostic text.
     """
     ArxIO.string_to_buffer(
-        "class Cell[Shape]:\n  value: Item\n"
-        "class Different[Shape]:\n  value: Item\n"
-        "type Shape[Item: Type]\n"
+        "class Cell[Shape]:\n  value: item\n"
+        "class Different[Shape]:\n  value: item\n"
+        "type Shape[item: Any]\n"
         f"fn main() -> i32:\n  {use}\n  return 0\n"
     )
     with pytest.raises(SemanticError, match=message):
