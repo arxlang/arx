@@ -201,13 +201,9 @@ class ExpressionParserMixin(ParserMixinBase):
 
     def parse_call_arguments(
         self,
-        *,
-        allow_trailing: bool = False,
     ) -> tuple[list[astx.DataType], list[astx.KeywordArgument]]:
         """
         title: Parse source-ordered operands up to the closing parenthesis.
-        parameters:
-          allow_trailing: Whether to permit a trailing positional comma.
         returns: Positional and keyword operands in source order.
         """
         args: list[astx.DataType] = []
@@ -236,8 +232,6 @@ class ExpressionParserMixin(ParserMixinBase):
             if self._is_operator(")"):
                 break
             self._consume_operator(",")
-            if self._is_operator(")") and not keywords and not allow_trailing:
-                raise ParserException("Expected an argument after comma.")
         return args, keywords
 
     def parse_postfix(self) -> astx.AST:
@@ -684,6 +678,9 @@ class ExpressionParserMixin(ParserMixinBase):
         try:
             self._consume_operator("(")
             call = self.parse_named_call(id_name, id_loc, template_args)
+            # Special builtin parsers leave the final separator here.
+            if self._is_operator(","):
+                self.tokens.get_next_token()
         finally:
             # The token after ')' belongs to the surrounding layout.
             self.tokens.ignore_indentation = previous_layout
@@ -838,13 +835,7 @@ class ExpressionParserMixin(ParserMixinBase):
                 return astx.LiteralTime(arg.value, loc=id_loc)
             return astx.LiteralTimestamp(arg.value, loc=id_loc)
 
-        args, keywords = self.parse_call_arguments(
-            allow_trailing=(
-                id_name in self.known_class_names
-                or id_name in self.imported_type_names
-                or id_name in {builtins.BUILTIN_OPEN, builtins.BUILTIN_FILE}
-            )
-        )
+        args, keywords = self.parse_call_arguments()
         if id_name in self.known_class_names and not self._name_is_shadowed(
             id_name
         ):

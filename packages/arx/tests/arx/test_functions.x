@@ -46,8 +46,12 @@ fn test_helper_function_calls() -> none:
   title: test_helper_function_calls
   summary: Verifies direct helper calls and composed arithmetic.
   ```
-  assert add(1, 2) == 3
-  assert mul_add(2, 3, 4) == 10
+  assert add(1, 2,) == 3
+  assert mul_add(
+    2,
+    3,
+    cast(4, i32,),
+  ) == 10
   assert add_offset(4) == 5
   assert add_offset(4, 3) == 7
 

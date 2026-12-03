@@ -572,11 +572,11 @@ fn test_method_list_borrows() -> none:
   values: list[i32] = [7]
   editor: ListEditor = ListEditor()
   length: i64 = editor.process(
-    &values
+    &values,
   )
   assert length == 1
   assert process_through_base(editor, &&values) == 25
-  assert ListEditor.size(&values) == 25
+  assert ListEditor.size(&values,) == 25
   assert values[24] == 23
 
   try:
