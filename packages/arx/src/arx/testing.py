@@ -36,13 +36,15 @@ DEFAULT_TEST_FILE_PATTERN = "test_*.x"
 DEFAULT_TEST_FUNCTION_PATTERN = "test_*"
 
 ALLOWED_SHARED_TOP_LEVEL_NODES = (
+    astx.AnnotationContractDecl,
     astx.ClassDefStmt,
     astx.FunctionPrototype,
     astx.ImportFromStmt,
     astx.ImportStmt,
 )
 SUPPORTED_SHARED_TOP_LEVEL_SUMMARY = (
-    "imports, extern declarations, class declarations, and helper functions"
+    "imports, extern declarations, annotation contracts, class declarations, "
+    "and helper functions"
 )
 
 LinkMode = Literal["auto", "pie", "no-pie"]

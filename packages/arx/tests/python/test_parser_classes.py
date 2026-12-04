@@ -70,8 +70,7 @@ def test_parse_complex_class_module_with_irx_class_nodes() -> None:
     tree = _parse_module(
         dedent(
             """
-            @[public, abstract]
-            class Shape:
+            class Shape :: public abstract:
               ```
               title: Shape
               summary: Declares one abstract area protocol for shape types.
@@ -629,3 +628,39 @@ def test_parse_class_modifier_errors(code: str, message: str) -> None:
     """
     with pytest.raises(ParserException, match=message):
         _parse_module(code)
+
+
+def test_annotation_arguments_preserve_shape_and_location() -> None:
+    """
+    title: Keep a union inside one slot and separate class bases.
+    """
+    tree = _parse_module(
+        "type Pair[Any, second: Any]\n"
+        "@[shapes.Pair,]\nclass Sample(Parent):\n  value: second\n"
+        "fn read(x: Sample[\n  list[i32],\n  i64 | none,\n]) -> i32:\n"
+        "  return 0\n"
+    )
+    contract, cls, fn = tree.nodes
+    assert isinstance(contract, astx.AnnotationContractDecl)
+    assert [(s.name, s.kind) for s in contract.alternatives[0].slots] == [
+        (None, "Any"),
+        ("second", "Any"),
+    ]
+    assert isinstance(cls, astx.ClassDefStmt)
+    assert isinstance(cls.annotation_contract, astx.AnnotationName)
+    assert cls.annotation_contract.parts == ("shapes", "Pair")
+    assert cls.bases[0].name == "Parent"
+    assert isinstance(fn, astx.FunctionDef)
+    use = fn.prototype.args.nodes[0].type_
+    assert isinstance(use, astx.AnnotationApply)
+    assert isinstance(use.arguments[0], astx.ListType)
+    assert isinstance(use.arguments[1], astx.UnionType)
+    assert (use.arguments[1].loc.line, use.arguments[1].loc.col) == (7, 3)
+
+
+def test_contract_label_requires_a_constraint() -> None:
+    """
+    title: Reject an untyped annotation position.
+    """
+    with pytest.raises(ParserException, match="Any"):
+        _parse_module("type Shape[element]\n")

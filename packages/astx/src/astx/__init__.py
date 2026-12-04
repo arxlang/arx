@@ -20,7 +20,16 @@ from astx import (
     symbol_table,
     types,
 )
-from astx.annotations import TypeAliasDecl
+from astx.annotations import (
+    AnnotationApply,
+    AnnotationArgument,
+    AnnotationContractDecl,
+    AnnotationGroup,
+    AnnotationName,
+    AnnotationPattern,
+    AnnotationSlot,
+    TypeAliasDecl,
+)
 from astx.array import (
     ArrayInt32ArrayLength,
 )
@@ -93,6 +102,7 @@ from astx.callables import (
     KeywordArgument,
     LambdaExpr,
     ModuleInitializer,
+    PackExpansion,
     YieldExpr,
     YieldFromExpr,
     YieldStmt,
@@ -391,6 +401,13 @@ __all__ = [
     "AddBinOp",
     "AliasExpr",
     "AndOp",
+    "AnnotationApply",
+    "AnnotationArgument",
+    "AnnotationContractDecl",
+    "AnnotationGroup",
+    "AnnotationName",
+    "AnnotationPattern",
+    "AnnotationSlot",
     "Argument",
     "Arguments",
     "ArrayInt32ArrayLength",
@@ -580,6 +597,7 @@ __all__ = [
     "OpaqueHandleType",
     "OperatorType",
     "OrOp",
+    "PackExpansion",
     "Package",
     "ParenthesizedExpr",
     "PointerType",

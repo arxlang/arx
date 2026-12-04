@@ -51,6 +51,15 @@ Arx uses name-first syntax where currently implemented, significant two-space
 indentation and required Douki module docstrings. Verify examples against
 current parser rather than guessing spellings.
 
+## Class annotation definitions
+
+Use the [XI roadmap](../../../docs/arx/xi-implementation-plan.md) for the
+milestone boundary. Check a type slot (`Any`), a compile-time value slot
+(`Value[i64]`), and a named type entry (`Field`) separately. Use a real
+initializer when an example constructs a class with arguments. Test both
+constructor forms and verify that changing a bound value changes the concrete
+class identity. The shared grammar lives in Arx and IRx checks its meaning.
+
 ## Review check
 
 Is it obvious to an Arx user how to do the common case? Is there one canonical

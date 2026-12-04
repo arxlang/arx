@@ -175,8 +175,7 @@ fn yaml_integer(text: str) -> private :: i64:
   return int(text)
 
 
-@[private]
-class YamlParser:
+class YamlParser :: private:
   ```
   title: Cursor for block and flow YAML productions.
   ```

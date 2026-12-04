@@ -254,6 +254,7 @@ def parse_module_parts(
                     (
                         astx.FunctionPrototype,
                         astx.ClassDefStmt,
+                        astx.AnnotationContractDecl,
                         astx.StructDefStmt,
                         astx.VariableDeclaration,
                     ),
@@ -311,9 +312,7 @@ def collect_headers(
             if token.location.col != 1:
                 continue
             following = stream.tokens[index + 1]
-            if token.kind == TokenKind.kw_class:
-                headers.classes.add(str(following.value))
-            elif token.kind == TokenKind.kw_import:
+            if token.kind == TokenKind.kw_import:
                 cursor = TokenList(stream.tokens)
                 cursor.position = index
                 cursor.get_next_token()
@@ -325,21 +324,28 @@ def collect_headers(
                         cursor.cur_tok.location
                     ) from None
                 headers.imports[id(token)] = (node, cursor.position - 1)
-            elif (
+                continue
+            is_class = token.kind == TokenKind.kw_class
+            if not is_class and not (
                 token.kind == TokenKind.identifier
                 and token.value == "type"
-                and following.kind == TokenKind.identifier
+                and index + 2 < len(stream.tokens)
+                and stream.tokens[index + 2].value in ("=", "[")
             ):
-                name = str(following.value)
-                if name in entries:
-                    duplicate(
-                        name, entries[name].cur_tok.location, token.location
-                    )
+                continue
+            if following.kind != TokenKind.identifier:
+                continue
+            name = str(following.value)
+            if name in locations:
+                duplicate(name, locations[name], token.location)
+            locations[name] = token.location
+            if is_class:
+                headers.classes.add(name)
+            elif stream.tokens[index + 2].value == "=":
                 cursor = TokenList(stream.tokens)
                 cursor.position = index
                 cursor.get_next_token()
                 entries[name] = cursor
-                locations[name] = token.location
 
     alias_parser = Parser(headers=headers)
     alias_parser.apply_module_headers(headers)

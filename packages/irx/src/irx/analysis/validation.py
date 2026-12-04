@@ -396,7 +396,7 @@ def validate_call_arguments(
 def validate_indirect_call(
     diagnostics: DiagnosticBag,
     node: astx.FunctionCall,
-    callee: astx.Identifier,
+    callee: astx.DataType,
     type_: astx.CallableType,
     arg_types: list[astx.DataType | None],
 ) -> CallResolution | None:
@@ -440,14 +440,14 @@ def validate_indirect_call(
         )
     elif len(evaluations) != len(parameters):
         diagnostics.add(
-            f"call to '{callee.name}' expects {len(parameters)} "
+            f"call to '{node.fn}' expects {len(parameters)} "
             f"arguments but got {len(evaluations)}",
             node=node,
             code=DiagnosticCodes.SEMANTIC_CALL_ARITY,
         )
         return None
     signature = FunctionSignature(
-        name=callee.name,
+        name=node.fn,
         parameters=tuple(
             ParameterSpec(str(index + 1), param)
             for index, param in enumerate(parameters)
@@ -458,7 +458,7 @@ def validate_indirect_call(
     check_call_borrows(diagnostics, (callee, *evaluations))
     slots = tuple(range(len(evaluations)))
     types, conversions, sequence_arguments = validate_call_arguments(
-        diagnostics, signature, evaluations, slots, arg_types, name=callee.name
+        diagnostics, signature, evaluations, slots, arg_types, name=node.fn
     )
     return CallResolution(
         callee=None,

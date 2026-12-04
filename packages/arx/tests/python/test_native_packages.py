@@ -561,8 +561,21 @@ def test_native_package_module_sources(tmp_path: Path, mode: str) -> None:
         implementation.write_text(text.replace("\nfn ", "\nextern "))
         interface.unlink()
     else:
-        interface.write_text(text.replace("() -> i32", "() -> Status"))
-        implementation.write_text(DOC + "type Status = i32\n")
+        interface.write_text(
+            text.replace("() -> i32", "() -> Status") + "type Result[T: Any]\n"
+        )
+        implementation.write_text(
+            DOC + "type Status = i32\n"
+            "@[Result]\nclass Counter:\n  value: T\n"
+            "fn live_count() -> Status:\n"
+            "  result: Counter[Status] = Counter()\n"
+            "  result.value = fixture_alive()\n  return result.value\n"
+        )
+        source.write_text(
+            source.read_text().replace(
+                "bridge.fixture_alive()", "bridge.live_count()"
+            )
+        )
     execute(source, tmp_path)
 
 

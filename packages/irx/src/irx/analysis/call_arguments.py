@@ -89,6 +89,9 @@ def argument_slots(
             node,
         )
         valid = False
+    if any(param.keyword_only for param in params[:count]):
+        error("keyword-only parameter supplied positionally", node)
+        valid = False
     names = {param.name: index for index, param in enumerate(params)}
     for keyword in keywords:
         index = names.get(keyword.name)

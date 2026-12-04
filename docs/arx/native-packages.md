@@ -55,12 +55,14 @@ installed native capabilities, and features cannot override builtins.
 Mappings bind the module's bodyless `fn` declarations to the selected native
 feature. The declaration name must match the exported C symbol. A same-stem `.x`
 file can supply ordinary Arx wrappers. The two files share one module, including
-imports, type aliases and class names. Both files must come from the same
-package and directory. The package can also use `__init__.xi` for its root.
-Existing `extern` declarations in `.x` continue to work. Incompatible ABI/native
-requirements are rejected across modules. Reachable extern declarations may
-activate features even if never called; this is not call-site dead-code
-elimination. Unrelated installed packages add no inputs.
+imports, type aliases, annotation contracts and class names. A contract in an
+interface can define the type arguments of a class in its paired implementation.
+Both files must come from the same package and directory. The package can also
+use `__init__.xi` for its root. Existing `extern` declarations in `.x` continue
+to work. Incompatible ABI/native requirements are rejected across modules.
+Reachable extern declarations may activate features even if never called; this
+is not call-site dead-code elimination. Unrelated installed packages add no
+inputs.
 
 ## C ABI and ownership
 

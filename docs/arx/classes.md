@@ -23,11 +23,10 @@ class Counter(BaseCounter, Audited):
     return x + 1
 ```
 
-Optional class-level annotations use the same surface form:
+Class visibility and abstractness follow the class name and optional bases:
 
 ```arx
-@[public, abstract]
-class Shape:
+class Shape :: public abstract:
   fn area(self) -> public abstract :: float64
 ```
 
@@ -41,13 +40,118 @@ class Math:
     return value
 ```
 
+## Reusable annotation contracts
+
+A class can specify how callers write its type arguments. Declare a contract at
+module scope in an `.x` or `.xi` file, or import one from another module. Each
+position requires a constraint. `type List[Any]` accepts one complete type
+expression. `type List[element: Any]` also names that position. A nested type or
+union occupies one position. `type Pair[key: Any, value: Any]` requires two. The
+argument is still required where the class is used as an annotation.
+
+````arx
+```
+title: Retry policies for typed results
+```
+
+import List from stdlib.typing
+
+
+@[List]
+class RetryPolicy:
+  max_attempts: i32
+
+  fn __init__(self, max_attempts: i32) -> none:
+    self.max_attempts = max_attempts
+
+  fn allows_retry(self, attempts: i32) -> bool:
+    return attempts < self.max_attempts
+
+
+@[RetryPolicy]
+class RetryStats:
+  attempts: i32
+
+
+class DetailedStats(RetryStats):
+  failures: i32
+
+
+fn main() -> i32:
+  text_policy: RetryPolicy[str] = RetryPolicy(3)
+  count_policy: RetryPolicy[i64] = RetryPolicy(1)
+  assert text_policy.allows_retry(2)
+  assert not text_policy.allows_retry(3)
+  assert not count_policy.allows_retry(1)
+  stats: DetailedStats[str] = DetailedStats()
+  stats.attempts = 2
+  stats.failures = 1
+  assert stats.attempts == 2
+  return 0
+````
+
+In `RetryPolicy[str]`, `str` identifies the operation’s result type. The class
+declares its retry limit and attempt count as `i32` for every result type. The
+annotated destination supplies the type argument to the constructor. The
+`@[RetryPolicy]` prefix on `RetryStats` selects the definition provided by
+`RetryPolicy`. `DetailedStats(RetryStats)` inherits the definition and members
+of its base. A class can use both forms, by placing `@[RetryPolicy]` on the line
+before `class Derived(OtherBase):`. If several bases supply a definition, their
+ordered constraints must agree. The explicit selection, or otherwise the first
+such base, supplies the position names.
+
+### Type and value parameters
+
+`Any` accepts a complete type. `Value[i64]` accepts a compile-time integer
+representable as an `i64`. Inside the class, a type parameter can annotate a
+field or method and a value parameter can appear in an expression. Each distinct
+value selects its own specialization.
+
+```arx
+@[T: Any, N: Value[i64]]
+class Window:
+  fill: T
+
+  fn __init__(self, fill: T) -> none:
+    self.fill = fill
+
+  fn width(self) -> i64:
+    return N
+
+
+fn example() -> i64:
+  four: Window[i32, 4] = Window(7)
+  two: auto = Window[i32, 2](7)
+  return four.width() + two.width()
+```
+
+Both constructor forms check the same specialized initializer. Supply an integer
+literal or forward a bound integer parameter in a value position. The declared
+width determines the accepted range.
+
+### Statically typed method packs
+
+```arx
+@[[Args: Any*], [Kwargs: Field*], R: Any]
+class Mapper :: public abstract:
+  fn map(self, *args: Args, **kwargs: Kwargs) -> public abstract :: R
+
+
+fn apply(op: Mapper[[i32], [strict: bool], i64]) -> i64:
+  return op.map(3, strict=true)
+```
+
+Each bracket group has its own arity. A trailing `*` accepts zero or more
+entries and `+` requires one or more. Use `[]` for an empty pack. `[i32]`
+supplies one positional parameter. `[strict: bool]` supplies one required
+keyword-only parameter. A method can forward those parameters with
+`callee(*args, **kwargs)`. Named arguments may be supplied in any order.
+
 ## Modifier Rules
 
-Field modifiers are whitespace-separated in `name: modifiers :: type`; method
-modifiers use `fn name(...) -> modifiers :: type`. Only classes retain
-comma-separated `@[...]` annotation lists. Method modifier annotations were
-removed rather than retained as a second spelling. Empty, duplicate,
-conflicting, floating, and invalid-target modifiers are rejected.
+Class modifiers follow the header in `class Name(Base) :: public abstract:`.
+Field modifiers follow the field name in `name: modifiers :: type`. Method
+modifiers follow the signature in `fn name(...) -> modifiers :: type`.
 
 Visibility is `public`, `private`, or `protected`. Fields support `static` and
 `var`/`const`; methods retain `static`, `abstract`, and `extern`. Neither `var`

@@ -78,6 +78,7 @@ REQUIRED_ARX_STDLIB_ASSETS = (
     "arx/stdlib/socket.x",
     "arx/stdlib/temporal.x",
     "arx/stdlib/toml.x",
+    "arx/stdlib/typing.xi",
     "arx/stdlib/yaml.x",
 )
 

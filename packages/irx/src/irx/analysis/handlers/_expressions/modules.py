@@ -450,6 +450,8 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
             member_name=node.method_name,
             binding=binding,
         )
+        if self.resolve_annotation_call(binding, node):
+            return
         if binding.class_ is not None:
             self.resolve_class_construction(node, binding.class_)
             return
@@ -653,8 +655,9 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
           node: Source call through a function value.
           type_: Resolved type of the binding.
         """
-        callee = astx.Identifier(node.fn, loc=node.loc)
-        self.visit(callee)
+        callee = node.callee or astx.Identifier(node.fn, loc=node.loc)
+        if node.callee is None:
+            self.visit(callee)
         evaluations = call_evaluations(node)
         for argument, target in zip(evaluations, type_.parameter_types or ()):
             contextualize_literal(argument, target)
@@ -674,6 +677,19 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
         self._resolve_call_resource_ownership(
             node, list(evaluations), call.result_type
         )
+
+    @SemanticAnalyzerCore.visit.dispatch
+    def visit(self, node: astx.PackExpansion) -> None:
+        """
+        title: Diagnose a forwarding operand without a specialized pack.
+        parameters:
+          node: Unbound pack expansion in a call.
+        """
+        self.context.diagnostics.add(
+            "forwarding requires a specialized method parameter pack",
+            node=node,
+        )
+        self._set_type(node, FailedInferenceType())
 
     @SemanticAnalyzerCore.visit.dispatch
     def visit(self, node: astx.Identifier) -> None:
@@ -804,6 +820,16 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
             return
 
         binding = self.bindings.resolve(node.name)
+        if binding and binding.kind in {
+            "annotation_class",
+            "annotation_contract",
+        }:
+            self.context.diagnostics.add(
+                "an annotation declaration cannot be used as a value",
+                node=node,
+            )
+            self._set_type(node, FailedInferenceType())
+            return
         if (
             binding is not None
             and binding.function is not None
@@ -849,6 +875,17 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
             info.resource_ownership = None
         info.materialization = None
         info.resolved_method_call = None
+        if node.callee is not None:
+            self.visit(node.callee)
+            callee_type = self._expr_type(node.callee)
+            if isinstance(callee_type, astx.CallableType):
+                self.resolve_indirect_call(node, callee_type)
+            else:
+                self.context.diagnostics.add(
+                    "expression does not produce a callable", node=node.callee
+                )
+                self._set_type(node, FailedInferenceType())
+            return
         local_callee = self.context.scopes.resolve(node.fn)
         if local_callee is not None and isinstance(
             local_callee.type_, astx.CallableType
@@ -968,6 +1005,13 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
                 resolve_file_open(cast(SemanticAnalyzerCore, self), node)
                 return
         binding = self.bindings.resolve(node.fn)
+        if (
+            binding is not None
+            and binding.kind in {"annotation_class", "annotation_contract"}
+            and self.context.scopes.resolve(node.fn) is None
+            and self.resolve_annotation_call(binding, node)
+        ):
+            return
         if binding is not None and binding.class_ is not None:
             if self.context.scopes.resolve(node.fn) is not None:
                 self.context.diagnostics.add(

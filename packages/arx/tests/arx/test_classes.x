@@ -4,6 +4,7 @@ summary: Cover inheritance, instance methods, field access, and statics.
 ```
 
 import (copy as duplicate) from stdlib.memory
+import List from stdlib.typing
 
 class BaseCounter:
   ```
@@ -194,3 +195,130 @@ fn test_class_copy() -> none:
   virtual: CopyCounter = copy_counter(derived)
   assert virtual.value == 15
   assert derived.value == 5
+
+type Stored[value_type: Any]
+
+@[Stored]
+class Cell(BaseCounter):
+  ```
+  title: Store an item with the type supplied by the caller
+  ```
+  item: value_type
+
+  fn __init__(self, item: value_type) -> none:
+    self.item = item
+
+  fn read(self) -> value_type:
+    stored: value_type = self.item
+    return stored
+
+@[Stored]
+class Reading(BaseCounter):
+  measurement: value_type
+
+  fn measure(self) -> value_type:
+    return self.measurement
+
+@[List]
+class CountedCell(Reading):
+  ```
+  title: Count reads while retaining the typed base storage
+  ```
+  reads: i32
+
+class WideCell(CountedCell):
+  ```
+  title: Inherit both the definition and ordinary members
+  ```
+
+@[WideCell]
+class Meter(BaseCounter):
+  ```
+  title: Reuse the definition independently of the base class
+  ```
+  ticks: i32
+
+type Pair[key: Any, value: Any]
+
+@[Pair]
+class Entry:
+  key: key
+  value: value
+
+fn test_annotation_contracts() -> none:
+  ```
+  title: Check independent class layouts and positional slots
+  ```
+  small: Cell[i32] = Cell(3)
+  wide: Cell[i64] = Cell(4294967296)
+  missing: nullable[i64] = none
+  optional: Cell[i64 | none] = Cell(missing)
+  assert is_null(optional.read())
+  pair: Entry[bool, i64] = Entry()
+  pair.key = true
+  pair.value = wide.read()
+  assert small.read() == 3
+  assert wide.value == 41
+  assert pair.key
+  assert pair.value == 4294967296
+  inherited: WideCell[i64] = WideCell()
+  inherited.measurement = 4294967296
+  inherited.reads = 2
+  assert inherited.measure() == 4294967296
+  assert inherited.value == 41
+  assert inherited.reads == 2
+  selected: Meter[str] = Meter()
+  selected.ticks = 7
+  assert selected.value == 41
+  assert selected.ticks == 7
+
+
+@[T: Any, N: Value[i64]]
+class Window:
+  fill: T
+
+  fn __init__(self, fill: T) -> none:
+    self.fill = fill
+
+  fn width(self) -> i64:
+    return N
+
+  fn forward(self) -> i64:
+    other: Window[T, N] = Window(self.fill)
+    return other.width()
+
+
+fn combine(number: i32, strict: bool, extra: i32) -> i32:
+  assert strict
+  return number + extra
+
+
+@[[Args: Any*], [Kwargs: Field*], R: Any]
+class Mapper:
+  calls: i32
+
+  fn map(self, *args: Args, **kwargs: Kwargs) -> R:
+    return combine(*args, **kwargs)
+
+
+fn test_shape_values() -> none:
+  ```
+  title: Bind a type, constant, and two ordered static packs.
+  ```
+  wide: Window[i32, 4] = Window(7)
+  small: auto = Window[i32, 2](8)
+  assert wide.width() == 4
+  assert small.width() == 2
+  assert small.forward() == 2
+  op: Mapper[[i32], [strict: bool, extra: i32], i32] = Mapper()
+  assert op.map(2, extra=3, strict=true) == 5
+  empty: PackCounter[[], []] = PackCounter()
+  assert empty.zero() == 0
+
+
+@[[Args: Any*], [Kwargs: Field*]]
+class PackCounter:
+  count: i32
+
+  fn zero(self, *args: Args, **kwargs: Kwargs) -> i32:
+    return self.count

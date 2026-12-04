@@ -188,7 +188,8 @@ their schema or shape.
 A variable/parameter modifier group is whitespace-separated and ends with `::`.
 Duplicate, conflicting, unsupported, and target-inappropriate modifiers are
 errors. Fields also support their existing visibility/storage policies through
-inline groups. Only classes retain modifier annotation prefixes. See
+inline groups. Class modifiers follow the optional base list after `::`. A
+preceding `@[...]` selects or declares the class annotation pattern. See
 [classes](classes.md).
 
 Functions remain keyword-first: `fn name(...) -> [modifiers ::] T:`. The
@@ -206,8 +207,8 @@ signature layout support, not general multiline expression support.
 **Migration:** leading `var name: T` declarations were removed; use `name: T` or
 `name: var :: T`. Field modifiers move into inline groups, replacing
 `constant`/`mutable` with `const`/`var`. Method annotations move after `->`, for
-example `fn make() -> public static :: Counter:`. Class annotations and template
-prefixes stay unchanged. The mistaken `name: fn(...)` form is not supported.
+example `fn make() -> public static :: Counter:`. Function and method template
+parameters use `@<...>`. The mistaken `name: fn(...)` form is not supported.
 Read-only references, immutable objects, compile-time evaluation, rebindable
 function values, and closures are not introduced by these changes.
 

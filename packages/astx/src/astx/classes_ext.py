@@ -12,6 +12,11 @@ from typing import cast
 
 import astx
 
+from astx.annotations import (
+    AnnotationApply,
+    AnnotationContractDecl,
+    AnnotationName,
+)
 from astx.base import NO_SOURCE_LOCATION
 from astx.classes import StructDeclStmt
 from astx.modifiers import VisibilityKind
@@ -128,6 +133,8 @@ class ClassDefStmt(StructDeclStmt):
       bases: Bases.
       is_abstract: Whether is abstract.
       kind: Kind of value or operation.
+      annotation_contract: Optional name of the contract selected by this
+        class.
     """
 
     bases: astx.ASTNodes[ClassType]
@@ -138,6 +145,9 @@ class ClassDefStmt(StructDeclStmt):
         self,
         name: str,
         *,
+        annotation_contract: AnnotationName
+        | AnnotationContractDecl
+        | None = None,
         bases: Iterable[ClassType] | astx.ASTNodes[ClassType] = (),
         attributes: (
             Iterable[astx.VariableDeclaration]
@@ -163,6 +173,8 @@ class ClassDefStmt(StructDeclStmt):
           is_abstract: Whether is abstract.
           loc: Source coordinates associated with the node.
           parent: Parent node or enclosing scope.
+          annotation_contract: Optional name of the contract selected by
+            this class.
         """
         super().__init__(
             name=name,
@@ -173,6 +185,9 @@ class ClassDefStmt(StructDeclStmt):
             loc=loc,
             parent=parent,
         )
+        self.annotation_contract: (
+            AnnotationName | AnnotationContractDecl | None
+        ) = annotation_contract
         self.is_abstract = is_abstract
         if isinstance(bases, astx.ASTNodes):
             self.bases = bases
@@ -218,9 +233,13 @@ class ClassDefStmt(StructDeclStmt):
         vis = dict(zip(("public", "private", "protected"), ("+", "-", "#")))
         key = f"CLASS-DEF[{vis[self.visibility.name]}{self.name}]"
 
-        bases_dict: astx.base.ReprStruct = {}
+        bases_dict: dict[str, astx.base.ReprStruct] = {}
+        if self.annotation_contract is not None:
+            bases_dict["annotation_contract"] = (
+                self.annotation_contract.get_struct(simplified)
+            )
         if self.bases:
-            bases_dict = {"bases": self.bases.get_struct(simplified)}
+            bases_dict["bases"] = self.bases.get_struct(simplified)
 
         decorators_dict: astx.base.ReprStruct = {}
         if self.decorators:
@@ -241,7 +260,7 @@ class ClassDefStmt(StructDeclStmt):
             methods_dict = {"methods": self.methods.get_struct(simplified)}
 
         value = {
-            **cast(dict[str, astx.base.ReprStruct], bases_dict),
+            **bases_dict,
             **cast(dict[str, astx.base.ReprStruct], decorators_dict),
             **cast(dict[str, astx.base.ReprStruct], abstract_dict),
             **cast(dict[str, astx.base.ReprStruct], attrs_dict),
@@ -263,6 +282,7 @@ class ClassConstruct(astx.DataType):
       type_: Type associated with this expression.
       args: Declared or supplied call arguments.
       keywords: Keywords.
+      specialization: Explicit class application or its resolved concrete type.
     """
 
     class_name: str
@@ -287,6 +307,7 @@ class ClassConstruct(astx.DataType):
           loc: Source coordinates associated with the node.
         """
         super().__init__(loc=loc)
+        self.specialization: AnnotationApply | ClassType | None = None
         self.class_name = class_name
         self.args = args
         self.keywords = keywords
@@ -311,18 +332,19 @@ class ClassConstruct(astx.DataType):
         returns: Structured representation of this node.
         """
         key = f"CLASS-CONSTRUCT[{self.class_name}]"
-        if not self.args and not self.keywords:
+        if self.specialization is None and not self.args and not self.keywords:
             return self._prepare_struct(key, self.class_name, simplified)
-        return self._prepare_struct(
-            key,
-            {
-                "args": [value.get_struct(simplified) for value in self.args],
-                "keywords": [
-                    item.get_struct(simplified) for item in self.keywords
-                ],
-            },
-            simplified,
-        )
+        result: astx.base.DictDataTypesStruct = {
+            "args": [value.get_struct(simplified) for value in self.args],
+            "keywords": [
+                item.get_struct(simplified) for item in self.keywords
+            ],
+        }
+        if self.specialization is not None:
+            result["specialization"] = self.specialization.get_struct(
+                simplified
+            )
+        return self._prepare_struct(key, result, simplified)
 
 
 @typechecked

@@ -59,6 +59,7 @@ from irx.analysis.resolved_nodes import (
     ResolvedStaticClassFieldAccess,
     ResourceKind,
     ResourceOwnership,
+    SemanticBinding,
     SemanticClass,
     SemanticClassMember,
 )
@@ -143,11 +144,65 @@ class ExpressionClassAccessVisitorMixin(ExpressionClassSupportVisitorMixin):
           node: Syntax node to process.
         """
         self._semantic(node).resolved_class_construction = None
+        if isinstance(node.specialization, astx.ClassType):
+            concrete = self._resolve_class_from_type(
+                node.specialization,
+                node=node,
+                unknown_message="unknown class {name}",
+            )
+            if concrete is not None:
+                self.resolve_class_construction(node, concrete)
+            return
+        if (
+            self.context.annotations is not None
+            and self.resolve_annotation_call(
+                self.bindings.resolve(node.class_name), node
+            )
+        ):
+            return
         class_ = self._resolve_named_class(node.class_name, node=node)
         if class_ is None:
             self._set_type(node, None)
             return
         self.resolve_class_construction(node, class_)
+
+    def resolve_annotation_call(
+        self,
+        binding: SemanticBinding | None,
+        node: astx.ClassConstruct | astx.FunctionCall | astx.MethodCall,
+    ) -> bool:
+        """
+        title: Check contextual construction against the resolved callee.
+        parameters:
+          binding: Callee selected by ordinary name lookup.
+          node: Constructor call being checked.
+        returns: Whether this call names an annotation declaration.
+        """
+        if binding is None or binding.kind not in {
+            "annotation_class",
+            "annotation_contract",
+        }:
+            return False
+        expected = self.context.annotation_constructors.get(id(node))
+        if (
+            binding.kind == "annotation_class"
+            and expected
+            and expected[0] == binding.qualified_name
+        ):
+            concrete = self._resolve_class_from_type(
+                expected[1], node=node, unknown_message="unknown class {name}"
+            )
+            if concrete:
+                self.resolve_class_construction(node, concrete)
+        else:
+            message = (
+                "class construction requires a matching annotated destination"
+                if binding.kind == "annotation_class"
+                else "an annotation contract cannot be used as a value"
+            )
+            self.context.diagnostics.add(message, node=node)
+            self._set_type(node, FailedInferenceType())
+        return True
 
     def resolve_class_construction(
         self,
@@ -811,6 +866,13 @@ class ExpressionClassAccessVisitorMixin(ExpressionClassSupportVisitorMixin):
             )
             if binding is None:
                 self._set_type(node, None)
+                return
+            if binding.kind in {"annotation_contract", "annotation_class"}:
+                self.context.diagnostics.add(
+                    "an annotation declaration cannot be used as a value",
+                    node=node,
+                )
+                self._set_type(node, FailedInferenceType())
                 return
             self._set_module_member_resolution(
                 node,

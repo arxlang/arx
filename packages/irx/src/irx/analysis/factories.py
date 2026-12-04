@@ -456,6 +456,8 @@ class SemanticEntityFactory:
           node: Syntax node to process.
         returns: Created one semantic class entity.
         """
+        annotations = self.context.annotations
+        key = (module_key, node.name)
         return SemanticClass(
             symbol_id=self.context.next_symbol_id("class"),
             name=node.name,
@@ -463,6 +465,13 @@ class SemanticEntityFactory:
             qualified_name=qualified_class_name(module_key, node.name),
             declaration=node,
             is_abstract=bool(getattr(node, "is_abstract", False)),
+            type_def=(
+                annotations.contracts_for_class.get(
+                    annotations.origins.get(key, key)
+                )
+                if annotations is not None
+                else None
+            ),
         )
 
     def make_class_member(
@@ -603,6 +612,7 @@ class SemanticEntityFactory:
             module_key=class_.module_key,
             qualified_name=class_.qualified_name,
             class_=class_,
+            type_def=class_.type_def,
         )
 
     def make_module_binding(

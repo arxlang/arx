@@ -15,6 +15,7 @@ import astx
 from public import public
 
 from irx.analysis.analyzer import SemanticAnalyzer
+from irx.analysis.annotations import prepare_annotations
 from irx.analysis.extensions.invalidation import invalidate_facts
 from irx.analysis.module_initialization import (
     prepare_module_startup,
@@ -103,8 +104,10 @@ def analyze_modules(
         analyzer.context.exception_declarations = builtin.exception_classes
         analyzer.analyze_parsed_module(builtin, predeclared=False)
 
+    annotation_modules: set[str] = set()
     for parsed_module in session.ordered_modules():
-        invalidate_facts(parsed_module.ast)
+        if invalidate_facts(parsed_module.ast):
+            annotation_modules.add(parsed_module.key)
         analyzer._reset_template_analysis_state(parsed_module.ast)
         prepared = prepare_module_startup(
             parsed_module.ast, session.diagnostics, parsed_module.key
@@ -113,6 +116,16 @@ def analyze_modules(
             session.modules[parsed_module.key] = replace(
                 parsed_module, ast=prepared
             )
+    if annotation_modules:
+        session.modules.update(
+            prepare_annotations(
+                session.ordered_modules(),
+                annotation_modules,
+                analyzer.context,
+                analyzer.bindings,
+                session,
+            )
+        )
     session.root = session.modules[root.key]
     ordered_modules = session.ordered_modules()
 

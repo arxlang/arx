@@ -1,5 +1,5 @@
 {
-  "syntax_pack_version": "0.20.0",
+  "syntax_pack_version": "0.21.0",
   "language": "arx",
   "status": "draft",
   "source_of_truth": "Canonical lexical source for editor tooling and lexer tables.",
@@ -11,6 +11,7 @@
       "module_docstring",
       "import",
       "type_alias",
+      "annotation_contract",
       "function_prototype"
     ],
     "function_prototype": "fn name(parameters) -> return_type"
@@ -225,10 +226,15 @@
     },
     "annotations": {
       "start": "@[",
-      "separator": ",",
       "end": "]",
-      "modifiers": ["public", "private", "protected", "abstract"],
-      "targets": ["class"]
+      "targets": ["class"],
+      "selector": "contract or class name",
+      "inline": "ordered slots or nested bracket groups",
+      "slot": "[name:] (Any | Value[integer_type] | Field) [* | +]",
+      "class_header": "class name[(bases)] [:: modifiers]:",
+      "class_modifiers": ["public", "private", "protected", "abstract"],
+      "constructor": "Class[arguments](operands)",
+      "method_packs": ["*args: Args", "**kwargs: Kwargs"]
     },
     "function_decorator": {
       "form": "@name",
@@ -248,6 +254,13 @@
       "supported": true,
       "requires_from": true,
       "allows_trailing_comma": true
+    },
+    "annotation_contract": {
+      "declaration": "type Name[slots]",
+      "class_header": "@[Contract] or @[slots] before class Name(Base) :: modifiers:",
+      "application": "Name[arguments]",
+      "multiline": true,
+      "trailing_comma": true
     },
     "type_alias": {
       "form": "type Name = type",
