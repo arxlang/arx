@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import ctypes
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Literal
@@ -127,7 +127,9 @@ class ParquetOptions:
         )
 
     @contextmanager
-    def native(self, lib: ctypes.CDLL) -> Iterator[ctypes.c_void_p]:
+    def native(
+        self, lib: ctypes.CDLL
+    ) -> Generator[ctypes.c_void_p, None, None]:
         """
         title: Create and release a temporary checked native options owner.
         parameters:

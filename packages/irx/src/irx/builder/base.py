@@ -19,6 +19,7 @@ import astx
 from plum import dispatch
 
 from irx.base.visitors.base import BaseVisitor
+from irx.base.visitors.protocols import typed_visit
 from irx.builder.runtime.exceptions import exception_record_env
 from irx.typecheck import typechecked
 
@@ -153,6 +154,7 @@ class BuilderVisitor(BaseVisitor):
     title: Builder translator visitor built on the shared visitor base.
     """
 
+    @typed_visit
     @dispatch
     def visit(self, node: astx.AST) -> None:
         """
@@ -162,15 +164,15 @@ class BuilderVisitor(BaseVisitor):
         """
         super().visit(node)
 
-    def translate(self, expr: astx.AST) -> str:
+    def translate(self, node: astx.AST) -> str:
         """
         title: Translate an ASTx expression to string.
         parameters:
-          expr: Expression to process.
+          node: Expression to process.
         returns: 'Result of this operation: translate an ASTx expression
           to string.'
         examples: >-
-          self.visit(expr)
+          self.visit(node)
 
           return str(self.result)
         """
@@ -239,13 +241,13 @@ class Builder(ABC):
     @abstractmethod
     def build(
         self,
-        expr: astx.AST,
+        node: astx.AST,
         output_file: str,  # noqa: F841, RUF100
     ) -> None:
         """
         title: Transpile ASTx to LLVM-IR and build an executable file.
         parameters:
-          expr: Expression to process.
+          node: Expression to process.
           output_file: Destination file for generated output.
         """
         ...

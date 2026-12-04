@@ -1,7 +1,3 @@
-# mypy: disable-error-code=no-redef
-# mypy: disable-error-code=attr-defined
-# mypy: disable-error-code=untyped-decorator
-
 """
 title: Expression class-access visitors.
 summary: Handle class construction, method calls, and field access using
@@ -10,7 +6,7 @@ summary: Handle class construction, method calls, and field access using
 
 from __future__ import annotations
 
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import astx
 
@@ -72,6 +68,9 @@ from irx.analysis.types import display_type_name, is_string_type, same_type
 from irx.analysis.validation import validate_call
 from irx.diagnostics import DiagnosticCodes
 from irx.typecheck import typechecked
+
+if TYPE_CHECKING:
+    from irx.analysis.analyzer import SemanticAnalyzer
 
 
 @typechecked
@@ -331,6 +330,8 @@ class ExpressionClassAccessVisitorMixin(ExpressionClassSupportVisitorMixin):
         parameters:
           node: Syntax node to process.
         """
+        if TYPE_CHECKING:
+            assert isinstance(self, SemanticAnalyzer)
         info = self._semantic(node)
         info.normalized_collection = None
         if info.resolved_file_operation is not None:
@@ -877,6 +878,8 @@ class ExpressionClassAccessVisitorMixin(ExpressionClassSupportVisitorMixin):
         parameters:
           node: Syntax node to process.
         """
+        if TYPE_CHECKING:
+            assert isinstance(self, SemanticAnalyzer)
         if isinstance(node, CollectionBaseAccess):
             return
         self._semantic(node).normalized_collection = None

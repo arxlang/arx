@@ -8,6 +8,7 @@ import astx
 
 from plum import dispatch
 
+from irx.base.visitors.protocols import typed_visit
 from irx.typecheck import typechecked
 
 
@@ -17,6 +18,7 @@ class BaseVisitor:
     title: Typed rejection fallback extended by nominal visit overloads.
     """
 
+    @typed_visit
     @dispatch
     def visit(self, node: astx.AST) -> None:
         """

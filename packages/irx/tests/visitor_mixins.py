@@ -1,5 +1,3 @@
-# mypy: disable-error-code=no-redef
-
 """
 title: Small typed visitors for cross-module shared-dispatch tests.
 """

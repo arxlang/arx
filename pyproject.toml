@@ -32,7 +32,7 @@ pytest-xdist = ">=3.8.0"
 coverage = ">=7.2.7"
 pre-commit = ">=3.3.2"
 ruff = ">=0.9.5"
-mypy = ">=1.6.0"
+ty = ">=1.1.0,<2"
 bandit = ">=1.7.5"
 vulture = ">=2.9.1"
 mccabe = ">=0.6.1"
@@ -134,18 +134,43 @@ lines-between-types = 1
 [tool.ruff.format]
 quote-style = "double"
 
-[tool.mypy]
-python_version = "3.11"
-check_untyped_defs = true
-strict = true
-ignore_missing_imports = true
-warn_unused_ignores = true
-warn_redundant_casts = true
-warn_unused_configs = true
-exclude = ["scripts/"]
+[tool.ty.src]
+include = ["packages/*/src"]
 
-[[tool.mypy.overrides]]
-module = [
-  "yaml",
+[tool.ty.environment]
+root = [
+  "packages/aix/src",
+  "packages/arx/src",
+  "packages/arxjit/src",
+  "packages/arxpy/src",
+  "packages/astx/src",
+  "packages/irx/src",
 ]
-ignore_missing_imports = true
+
+[tool.ty.analysis]
+# llvmlite has no py.typed marker and builds parts of its IR API dynamically.
+replace-imports-with-any = ["llvmlite.**"]
+respect-type-ignore-comments = false
+
+[tool.ty.terminal]
+error-on-warning = true
+
+[tool.ty.rules]
+blanket-ignore-comment = "error"
+call-to-function-with-unknown-signature = "error"
+dynamic-function-decorator-return = "error"
+missing-type-argument = "error"
+redundant-cast = "error"
+unused-ignore-comment = "error"
+
+# ASTx nodes specialize their writable result type, and each backend builder
+# specializes its translator. Keep the established inheritance contract here.
+[[tool.ty.overrides]]
+include = [
+  "packages/astx/src/astx/**",
+  "packages/aix/src/aix/codegen.py",
+  "packages/arx/src/arx/codegen.py",
+  "packages/irx/src/irx/builder/backend.py",
+]
+[tool.ty.overrides.rules]
+incompatible-mutable-override = "ignore"

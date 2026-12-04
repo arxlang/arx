@@ -1,5 +1,3 @@
-# mypy: disable-error-code=no-redef
-
 """
 title: Type helpers for semantic analysis.
 summary: Provide the small AST-type predicates and promotion helpers that
@@ -23,7 +21,7 @@ from irx.analysis.numeric_policy import (
     lossless_common_numeric_type,
 )
 from irx.analysis.resolved_nodes import ResourceKind, SemanticInfo
-from irx.typecheck import typechecked
+from irx.typecheck import copy_type, typechecked
 
 INT_TYPES = (astx.Int8, astx.Int16, astx.Int32, astx.Int64)
 UINT_TYPES = (astx.UInt8, astx.UInt16, astx.UInt32, astx.UInt64, astx.UInt128)
@@ -126,6 +124,7 @@ def sequence_element_type(type_: astx.DataType | None) -> astx.DataType | None:
     return None
 
 
+@copy_type(sequence_element_type)
 @dispatch
 @typechecked
 def sequence_element_type(type_: astx.Bytes) -> astx.DataType:
@@ -139,6 +138,7 @@ def sequence_element_type(type_: astx.Bytes) -> astx.DataType:
     return astx.UInt8()
 
 
+@copy_type(sequence_element_type)
 @dispatch
 @typechecked
 def sequence_element_type(type_: astx.RuntimeSetType) -> astx.DataType | None:
@@ -151,6 +151,7 @@ def sequence_element_type(type_: astx.RuntimeSetType) -> astx.DataType | None:
     return cast(astx.DataType, type_.element_type)
 
 
+@copy_type(sequence_element_type)
 @dispatch
 @typechecked
 def sequence_element_type(type_: astx.ListType) -> astx.DataType | None:
@@ -167,6 +168,7 @@ def sequence_element_type(type_: astx.ListType) -> astx.DataType | None:
     return None
 
 
+@copy_type(sequence_element_type)
 @dispatch
 @typechecked
 def sequence_element_type(type_: astx.TensorType) -> astx.DataType | None:
@@ -183,6 +185,7 @@ def sequence_element_type(type_: astx.TensorType) -> astx.DataType | None:
     return type_.element_type
 
 
+@copy_type(sequence_element_type)
 @dispatch
 @typechecked
 def sequence_element_type(type_: astx.SeriesType) -> astx.DataType | None:
@@ -202,6 +205,7 @@ def sequence_element_type(type_: astx.SeriesType) -> astx.DataType | None:
     )
 
 
+@copy_type(sequence_element_type)
 @dispatch
 @typechecked
 def sequence_element_type(type_: astx.SequenceType) -> astx.DataType:

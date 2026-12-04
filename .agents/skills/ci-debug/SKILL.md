@@ -37,7 +37,7 @@ before concluding cause.
 | --------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------- |
 | `makim arx.test-compiled`   | Actual `.x`, lexer/parser, IRx semantic diagnostics, emitted LLVM | Rewriting workflow to skip tests                          |
 | `makim irx.test-sanitizers` | Native ownership, ABI/status, sanitizer report and Clang          | Suppressing the sanitizer                                 |
-| `makim <package>.typecheck` | Changed annotations/exports and current strict mypy               | Adding broad `Any` or ignores                             |
+| `makim <package>.typecheck` | Changed annotations/exports and ty diagnostics                    | Adding broad `Any` or ignores                             |
 | Poetry install/lock         | Manifest constraints, artifact availability, Python matrix        | Manually editing `poetry.lock`, blind dependency upgrades |
 | Douki docs/lint             | Changed source docstring/schema, `douki` command in Makim         | Disabling docstring enforcement                           |
 | GitHub permission failure   | Token permissions, workflow event, branch protection              | Granting broad write privileges speculatively             |

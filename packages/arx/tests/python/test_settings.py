@@ -327,7 +327,7 @@ def test_dependency_groups_with_plain_string_entries_parse() -> None:
         dev = [
           "pytest",
           "ruff",
-          "mypy",
+          "ty",
         ]
         """
     ).lstrip()
@@ -336,7 +336,7 @@ def test_dependency_groups_with_plain_string_entries_parse() -> None:
 
     assert settings.project.dependencies == ()
     assert settings.dependency_groups == {
-        "dev": ("pytest", "ruff", "mypy"),
+        "dev": ("pytest", "ruff", "ty"),
     }
 
 
@@ -352,7 +352,7 @@ def test_dependency_groups_support_multiple_named_groups() -> None:
         dependencies = ["http"]
 
         [dependency-groups]
-        dev = ["pytest", "ruff", "mypy"]
+        dev = ["pytest", "ruff", "ty"]
         test = ["pytest", "coverage"]
         docs = ["quarto-cli"]
         """
@@ -362,7 +362,7 @@ def test_dependency_groups_support_multiple_named_groups() -> None:
 
     assert settings.project.dependencies == ("http",)
     assert settings.dependency_groups == {
-        "dev": ("pytest", "ruff", "mypy"),
+        "dev": ("pytest", "ruff", "ty"),
         "test": ("pytest", "coverage"),
         "docs": ("quarto-cli",),
     }
@@ -420,7 +420,7 @@ def test_dependency_group_include_object_must_use_include_group_only() -> None:
         version = "0.1.0"
 
         [dependency-groups]
-        lint = ["ruff", "mypy"]
+        lint = ["ruff", "ty"]
         dev = [
           { include-group = "lint", extra = "oops" },
         ]
@@ -442,7 +442,7 @@ def test_dependency_group_includes_parse() -> None:
         version = "0.1.0"
 
         [dependency-groups]
-        lint = ["ruff", "mypy"]
+        lint = ["ruff", "ty"]
         test = ["pytest", "coverage"]
         dev = [
           { include-group = "lint" },
@@ -454,7 +454,7 @@ def test_dependency_group_includes_parse() -> None:
     settings = load_settings_from_text(content)
 
     assert settings.dependency_groups == {
-        "lint": ("ruff", "mypy"),
+        "lint": ("ruff", "ty"),
         "test": ("pytest", "coverage"),
         "dev": (
             DependencyGroupInclude("lint"),
@@ -737,7 +737,7 @@ def test_dump_and_write_settings_round_trip(tmp_path: Path) -> None:
             )
         ),
         dependency_groups={
-            "lint": ("ruff", "mypy"),
+            "lint": ("ruff", "ty"),
             "test": ("pytest", "coverage"),
             "dev": (
                 DependencyGroupInclude("lint"),

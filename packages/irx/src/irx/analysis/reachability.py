@@ -1,4 +1,3 @@
-# mypy: disable-error-code=no-redef
 """
 title: Conservative declaration reachability for opt-in library modules.
 summary: Analyze every declaration for validity first. Retain whole referenced
@@ -23,7 +22,7 @@ from public import private
 from irx.analysis.facts import SemanticFacts
 from irx.analysis.module_initialization import module_initializer
 from irx.analysis.session import CompilationSession
-from irx.typecheck import typechecked
+from irx.typecheck import copy_type, typechecked
 
 
 @private
@@ -106,6 +105,7 @@ class DeclarationReachability:
             f"unsupported declaration dependency metadata: {type(value)}"
         )
 
+    @copy_type(visit)
     @dispatch
     def visit(self, value: SemanticFacts) -> None:
         """
@@ -115,6 +115,7 @@ class DeclarationReachability:
         """
         self.pending.extend(value.dependencies())
 
+    @copy_type(visit)
     @dispatch
     def visit(self, value: astx.AST) -> None:
         """
@@ -132,6 +133,7 @@ class DeclarationReachability:
             if name not in {"parent", "__orig_class__", "irx_owner_module"}:
                 self.pending.append(cast(object, item))
 
+    @copy_type(visit)
     @dispatch
     def visit(
         self,
@@ -147,6 +149,7 @@ class DeclarationReachability:
         """
         self.pending.extend(value)
 
+    @copy_type(visit)
     @dispatch
     def visit(self, value: dict[object, object]) -> None:
         """

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Iterator
+from typing import TYPE_CHECKING, Generator
 
 import astx
 
@@ -140,7 +140,9 @@ class SemanticContext:
 
     @contextmanager
     @typechecked
-    def list_iteration(self, owner_symbol_id: str | None) -> Iterator[None]:
+    def list_iteration(
+        self, owner_symbol_id: str | None
+    ) -> Generator[None, None, None]:
         """
         title: Protect list storage borrowed for iteration.
         summary: Track resolved identity, not spelling. Restore
@@ -165,7 +167,7 @@ class SemanticContext:
     @typechecked
     def pin_list_store_root(
         self, symbol_id: str, *, evaluation: str = "a nested assignment index"
-    ) -> Iterator[None]:
+    ) -> Generator[None, None, None]:
         """
         title: Keep a projected storage address live during evaluation.
         parameters:
@@ -181,7 +183,9 @@ class SemanticContext:
             self.pinned_list_store_roots = previous
 
     @contextmanager
-    def constant_diagnostics(self, enabled: bool) -> Iterator[None]:
+    def constant_diagnostics(
+        self, enabled: bool
+    ) -> Generator[None, None, None]:
         """
         title: Suppress operation errors in possibly unevaluated branches.
         parameters:
@@ -298,7 +302,7 @@ class SemanticContext:
         return self.classes.get((module_key, name))
 
     @contextmanager
-    def scope(self, kind: str) -> Iterator[None]:
+    def scope(self, kind: str) -> Generator[None, None, None]:
         """
         title: Push/pop a scope around a block of work.
         summary: Temporarily add a lexical scope frame while analyzing a
@@ -315,7 +319,9 @@ class SemanticContext:
             self.scopes.pop()
 
     @contextmanager
-    def in_function(self, function: SemanticFunction) -> Iterator[None]:
+    def in_function(
+        self, function: SemanticFunction
+    ) -> Generator[None, None, None]:
         """
         title: Temporarily set current_function.
         summary: Remember which function body is being analyzed so return
@@ -335,7 +341,7 @@ class SemanticContext:
             self.borrow_accesses = previous_accesses
 
     @contextmanager
-    def in_class(self, class_: SemanticClass) -> Iterator[None]:
+    def in_class(self, class_: SemanticClass) -> Generator[None, None, None]:
         """
         title: Temporarily set current_class.
         summary: Remember which class declaration is being analyzed
@@ -357,7 +363,7 @@ class SemanticContext:
     @typechecked
     def specialization_scope(
         self, function: SemanticFunction
-    ) -> Iterator[None]:
+    ) -> Generator[None, None, None]:
         """
         title: Analyze a specialization in its defining lexical environment.
         parameters:
@@ -400,7 +406,7 @@ class SemanticContext:
             ) = saved_control
 
     @contextmanager
-    def in_module(self, module_key: ModuleKey) -> Iterator[None]:
+    def in_module(self, module_key: ModuleKey) -> Generator[None, None, None]:
         """
         title: Temporarily set the current module key.
         summary: Switch the active module identity so registrations
@@ -421,7 +427,7 @@ class SemanticContext:
             self.diagnostics.default_module_key = previous_diagnostic_key
 
     @contextmanager
-    def in_loop(self) -> Iterator[None]:
+    def in_loop(self) -> Generator[None, None, None]:
         """
         title: Increase loop depth for loop analysis.
         summary: Mark a temporary loop region so break and continue validation

@@ -1,10 +1,8 @@
-# mypy: disable-error-code=no-redef
-
 """
 title: Variable visitor mixins for llvmliteir.
 """
 
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import astx
 
@@ -43,6 +41,9 @@ from irx.builtins.collections.list import (
 )
 from irx.diagnostics import DiagnosticCodes
 from irx.typecheck import typechecked
+
+if TYPE_CHECKING:
+    from irx.builder.backend import Visitor
 
 
 @typechecked
@@ -461,6 +462,8 @@ class VariableVisitorMixin(ClassVisitorMixin):
         parameters:
           node: Syntax node to process.
         """
+        if TYPE_CHECKING:
+            assert isinstance(self, Visitor)
         if self.lower_function_reference(node):
             return
         if lower_collection_access(self, node):
@@ -530,6 +533,8 @@ class VariableVisitorMixin(ClassVisitorMixin):
         parameters:
           node: Syntax node to process.
         """
+        if TYPE_CHECKING:
+            assert isinstance(self, Visitor)
         field_ptr = self._base_class_field_address(node)
         result = self._llvm.ir_builder.load(field_ptr, node.field_name)
         self.result_stack.append(self.class_field_value(node, result))
@@ -684,11 +689,8 @@ class VariableVisitorMixin(ClassVisitorMixin):
                 self._resolved_ast_type(node),
                 (astx.ListType, astx.Bytes, astx.RuntimeSetType),
             ):
-                init_val = cast(
-                    ir.Constant,
-                    cast(Any, self)._empty_list_value_for_type(
-                        self._resolved_ast_type(node)
-                    ),
+                init_val = cast(Any, self)._empty_list_value_for_type(
+                    self._resolved_ast_type(node)
                 )
                 alloca = (
                     existing_storage

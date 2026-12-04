@@ -1,5 +1,3 @@
-# mypy: disable-error-code=no-redef
-
 """
 title: Bind source call operands without reordering their evaluation.
 """
@@ -24,7 +22,7 @@ from irx.analysis.types import (
     substitute_type,
 )
 from irx.diagnostics import DiagnosticBag, DiagnosticCodes
-from irx.typecheck import typechecked
+from irx.typecheck import copy_type, typechecked
 
 
 @private
@@ -328,6 +326,7 @@ def collect_literal_context(
     del expected, actual, bindings
 
 
+@copy_type(collect_literal_context)
 @dispatch
 @typechecked
 def collect_literal_context(
@@ -346,6 +345,7 @@ def collect_literal_context(
         bindings.setdefault(expected.name, actual)
 
 
+@copy_type(collect_literal_context)
 @dispatch
 @typechecked
 def collect_literal_context(
@@ -365,6 +365,7 @@ def collect_literal_context(
     )
 
 
+@copy_type(collect_literal_context)
 @dispatch
 @typechecked
 def collect_literal_context(
@@ -386,6 +387,7 @@ def collect_literal_context(
             )
 
 
+@copy_type(collect_literal_context)
 @dispatch
 @typechecked
 def collect_literal_context(
@@ -403,6 +405,7 @@ def collect_literal_context(
     collect_literal_context(expected.value_type, actual.value_type, bindings)
 
 
+@copy_type(collect_literal_context)
 @dispatch
 @typechecked
 def collect_literal_context(

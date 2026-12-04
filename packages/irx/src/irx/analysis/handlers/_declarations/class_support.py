@@ -1,7 +1,3 @@
-# mypy: disable-error-code=no-redef
-# mypy: disable-error-code=attr-defined
-# mypy: disable-error-code=untyped-decorator
-
 """
 title: Declaration class-support helpers.
 summary: Resolve inheritance metadata and shared class-member support logic
@@ -9,6 +5,8 @@ summary: Resolve inheritance metadata and shared class-member support logic
 """
 
 from __future__ import annotations
+
+from typing import TYPE_CHECKING
 
 import astx
 
@@ -26,6 +24,9 @@ from irx.analysis.resolved_nodes import (
 from irx.analysis.types import display_type_name
 from irx.diagnostics import DiagnosticCodes
 from irx.typecheck import typechecked
+
+if TYPE_CHECKING:
+    from irx.analysis.analyzer import SemanticAnalyzer
 
 MIN_SHARED_ANCESTOR_BASE_COUNT = 2
 
@@ -348,6 +349,8 @@ class DeclarationClassSupportVisitorMixin(ClassMemberFormattingVisitorMixin):
           class_: Class being processed.
         returns: Resolved the direct base-class list for one class.
         """
+        if TYPE_CHECKING:
+            assert isinstance(self, SemanticAnalyzer)
         resolved: list[SemanticClass] = []
         seen: set[str] = set()
         active_stack = self._class_resolution_stack()

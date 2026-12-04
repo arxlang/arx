@@ -10,7 +10,7 @@ import sys
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import Any, Literal
 
 import astx
 
@@ -1069,10 +1069,7 @@ class ArxMain:
             raise ValueError(
                 "Invalid link mode. Expected one of: auto, pie, no-pie."
             )
-        self.link_mode = cast(
-            Literal["auto", "pie", "no-pie"],
-            link_mode,
-        )
+        self.link_mode = link_mode
 
         if kwargs.get("show_ast"):
             return self.show_ast()
@@ -1114,10 +1111,7 @@ class ArxMain:
             raise ValueError(
                 "Invalid link mode. Expected one of: auto, pie, no-pie."
             )
-        self.link_mode = cast(
-            Literal["auto", "pie", "no-pie"],
-            link_mode,
-        )
+        self.link_mode = link_mode
 
         testing_module = importlib.import_module("arx.testing")
         runner_cls = testing_module.ArxTestRunner

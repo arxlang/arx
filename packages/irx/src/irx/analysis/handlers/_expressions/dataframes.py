@@ -1,6 +1,3 @@
-# mypy: disable-error-code=no-redef
-# mypy: disable-error-code=untyped-decorator
-
 """
 title: Expression DataFrame visitors.
 summary: Handle DataFrame literals, column access, metadata queries, and

@@ -1,7 +1,3 @@
-# mypy: disable-error-code=no-redef
-# mypy: disable-error-code=untyped-decorator
-# mypy: disable-error-code=attr-defined
-
 """
 title: Array visitor mixin for llvmliteir.
 """

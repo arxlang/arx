@@ -1,6 +1,3 @@
-# mypy: disable-error-code=attr-defined
-# mypy: disable-error-code=untyped-decorator
-
 """
 title: Lower the physical values of analyzed temporal literals.
 """

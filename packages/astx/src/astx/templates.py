@@ -154,7 +154,9 @@ def add_generated_template_node(
       module: Module to process.
       node: Syntax node to process.
     """
-    nodes = list(getattr(module, _GENERATED_TEMPLATE_NODES_ATTR, ()))
+    nodes: list[astx.AST] = list(
+        getattr(module, _GENERATED_TEMPLATE_NODES_ATTR, ())
+    )
     nodes.append(node)
     setattr(module, _GENERATED_TEMPLATE_NODES_ATTR, tuple(nodes))
 

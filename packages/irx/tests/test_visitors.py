@@ -1,12 +1,14 @@
-# mypy: disable-error-code=no-redef
-
 """
 title: Tests for the shared visitor base.
 """
 
 import gc
+import json
+import subprocess
+import sys
 import weakref
 
+from pathlib import Path
 from typing import cast
 
 import astx
@@ -122,7 +124,7 @@ class InheritedVisitor(_SpecializedVisitor):
     """
 
     @dispatch
-    # Plum extends the inherited overload set; mypy sees a replacement method.
+    # Plum extends the inherited overload set at runtime.
     def visit(self, node: astx.LiteralString) -> None:  # type: ignore[override]
         """
         title: Record string visits alongside inherited integer visits.
@@ -352,3 +354,54 @@ def test_llvmlite_visitor_inherits_shared_visit_contract() -> None:
     assert isinstance(second_value, ir.Constant)
     assert first_value.constant == 1
     assert second_value.constant == expected_second
+
+
+def test_static_dispatch_preserves_fallback_contract(tmp_path: Path) -> None:
+    """
+    title: Check bound visitors and the result of an extended Plum family.
+    parameters:
+      tmp_path: Directory for the standalone type-check fixture.
+    """
+    source = tmp_path / "dispatch_contract.py"
+    source.write_text(
+        """\
+import astx
+from irx.analysis import SemanticAnalyzer
+from irx.analysis.types import sequence_element_type
+from irx.builder import Visitor
+
+def check(
+    analyzer: SemanticAnalyzer, visitor: Visitor, node: astx.AST
+) -> None:
+    analyzer.visit(node)
+    visitor.visit(node)
+    item: astx.DataType | None = sequence_element_type(astx.Int32())
+    analyzer.visit(1)
+    visitor.visit(1)
+    wrong: str = sequence_element_type(astx.Int32())
+""",
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "ty",
+            "check",
+            "--python",
+            sys.executable,
+            "--output-format",
+            "sarif",
+            str(source),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 1, result.stdout + result.stderr
+    diagnostics = json.loads(result.stdout)["runs"][0]["results"]
+    assert [error["ruleId"] for error in diagnostics] == [
+        "invalid-argument-type",
+        "invalid-argument-type",
+        "invalid-assignment",
+    ], diagnostics

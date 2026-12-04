@@ -36,14 +36,8 @@ groups:
 
       typecheck:
         help: run type checks for every package
-        hooks:
-          pre-run:
-            - task: arx.typecheck
-            - task: astx.typecheck
-            - task: irx.typecheck
-            - task: arxpy.typecheck
-            - task: aix.typecheck
-            - task: arxjit.typecheck
+        backend: bash
+        run: bash scripts/typecheck.sh packages/*/src
 
       build:
         help: build all packages
@@ -141,9 +135,7 @@ groups:
 
       typecheck:
         help: run Arx type checks
-        run: |
-          cd packages/arx
-          mypy src
+        run: bash scripts/typecheck.sh packages/arx/src
 
       build:
         help: build the Arx package
@@ -318,9 +310,7 @@ groups:
 
       typecheck:
         help: run AIX type checks
-        run: |
-          cd packages/aix
-          mypy src
+        run: bash scripts/typecheck.sh packages/aix/src
 
       build:
         help: build the AIX package
@@ -371,9 +361,7 @@ groups:
 
       typecheck:
         help: run ASTx type checks
-        run: |
-          cd packages/astx
-          mypy src
+        run: bash scripts/typecheck.sh packages/astx/src
 
       build:
         help: build the ASTx package
@@ -439,9 +427,7 @@ groups:
 
       typecheck:
         help: run IRx type checks
-        run: |
-          cd packages/irx
-          mypy src
+        run: bash scripts/typecheck.sh packages/irx/src
 
       build:
         help: build the IRx package
@@ -491,9 +477,7 @@ groups:
 
       typecheck:
         help: run ArxPy type checks
-        run: |
-          cd packages/arxpy
-          mypy src
+        run: bash scripts/typecheck.sh packages/arxpy/src
 
       build:
         help: build the ArxPy package
@@ -542,9 +526,7 @@ groups:
 
       typecheck:
         help: run arxjit type checks
-        run: |
-          cd packages/arxjit
-          mypy src
+        run: bash scripts/typecheck.sh packages/arxjit/src
 
       build:
         help: build the arxjit package

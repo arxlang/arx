@@ -156,30 +156,30 @@ repos:
         types:
           - python
 
-      - id: mypy-arx
-        name: mypy-arx
-        entry: bash -c 'cd packages/arx && mypy src'
+      - id: ty-arx
+        name: ty-arx
+        entry: bash scripts/typecheck.sh packages/arx/src
         files: ^packages/arx/.*\.py$
         language: system
         pass_filenames: false
 
-      - id: mypy-aix
-        name: mypy-aix
-        entry: bash -c 'cd packages/aix && mypy src'
+      - id: ty-aix
+        name: ty-aix
+        entry: bash scripts/typecheck.sh packages/aix/src
         files: ^packages/aix/.*\.py$
         language: system
         pass_filenames: false
 
-      - id: mypy-astx
-        name: mypy-astx
-        entry: bash -c 'cd packages/astx && mypy src'
+      - id: ty-astx
+        name: ty-astx
+        entry: bash scripts/typecheck.sh packages/astx/src
         files: ^packages/astx/.*\.py$
         language: system
         pass_filenames: false
 
-      - id: mypy-irx
-        name: mypy-irx
-        entry: bash -c 'cd packages/irx && mypy src'
+      - id: ty-irx
+        name: ty-irx
+        entry: bash scripts/typecheck.sh packages/irx/src
         files: ^packages/irx/.*\.py$
         language: system
         pass_filenames: false
@@ -370,9 +370,9 @@ repos:
         types:
           - python
 
-      - id: mypy-arxpy
-        name: mypy-arxpy
-        entry: bash -c 'cd packages/arxpy && mypy src'
+      - id: ty-arxpy
+        name: ty-arxpy
+        entry: bash scripts/typecheck.sh packages/arxpy/src
         files: ^packages/arxpy/.*\.py$
         language: system
         pass_filenames: false
@@ -434,9 +434,9 @@ repos:
         types:
           - python
 
-      - id: mypy-arxjit
-        name: mypy-arxjit
-        entry: bash -c 'cd packages/arxjit && mypy src'
+      - id: ty-arxjit
+        name: ty-arxjit
+        entry: bash scripts/typecheck.sh packages/arxjit/src
         files: ^packages/arxjit/.*\.py$
         language: system
         pass_filenames: false

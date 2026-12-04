@@ -1,4 +1,3 @@
-# mypy: disable-error-code=no-redef
 """
 title: Analyze resolved standard-library memory operations.
 """

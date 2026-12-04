@@ -2,7 +2,7 @@
 title: Module for subscripts definitions/declarations.
 """
 
-from typing import Optional, cast
+from typing import Optional
 
 from public import public
 
@@ -172,10 +172,10 @@ class SubscriptExpr(DataType):
             step_dict = {"step": self.step.get_struct(simplified)}
 
         value: DictDataTypesStruct = {
-            **cast(DictDataTypesStruct, value_dict),
-            **cast(DictDataTypesStruct, lower_dict),
-            **cast(DictDataTypesStruct, upper_dict),
-            **cast(DictDataTypesStruct, step_dict),
+            **value_dict,
+            **lower_dict,
+            **upper_dict,
+            **step_dict,
         }
         return value
 

@@ -17,6 +17,7 @@ from plum import dispatch
 from public import private
 
 from irx.analysis.collection_base import CollectionBaseAccess
+from irx.base.visitors.protocols import typed_visit
 from irx.buffer import BUFFER_VIEW_TYPE_NAME
 
 try:  # FP128 may not exist depending on llvmlite build.
@@ -530,6 +531,7 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
             active_features=active_runtime_features,
         )
 
+    @typed_visit
     @dispatch
     def visit(self, node: astx.AST) -> None:
         """
@@ -1344,7 +1346,7 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
             return self.llvm_functions_by_symbol_id[name]
 
         if name in self._llvm.module.globals:
-            return cast(ir.Function, self._llvm.module.get_global(name))
+            return self._llvm.module.get_global(name)
 
         if name in self.function_protos:
             self.visit(self.function_protos[name])
@@ -1406,7 +1408,7 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
 
         name = f"llvm.fma.{suffix}"
         if name in self._llvm.module.globals:
-            return cast(ir.Function, self._llvm.module.get_global(name))
+            return self._llvm.module.get_global(name)
 
         fn_ty = ir.FunctionType(ty, [ty, ty, ty])
         fn = ir.Function(self._llvm.module, fn_ty, name)
@@ -2587,17 +2589,11 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
         returns: 'Result of this operation: constant subscript key matches.'
         """
         compare_ty = self._subscript_compare_type(entry_key.type, key_val.type)
-        lhs = cast(
-            ir.Constant,
-            self._coerce_subscript_key_for_compare(
-                entry_key, compare_ty, unsigned=False
-            ),
+        lhs = self._coerce_subscript_key_for_compare(
+            entry_key, compare_ty, unsigned=False
         )
-        rhs = cast(
-            ir.Constant,
-            self._coerce_subscript_key_for_compare(
-                key_val, compare_ty, unsigned=False
-            ),
+        rhs = self._coerce_subscript_key_for_compare(
+            key_val, compare_ty, unsigned=False
         )
         return bool(lhs.constant == rhs.constant)
 
@@ -2671,7 +2667,7 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
                 entry_key, compare_ty, unsigned=False
             )
             case_bb = function.append_basic_block(f"dict.case.{index}")
-            case_blocks.append((cast(ir.Constant, case_key), case_bb))
+            case_blocks.append((case_key, case_bb))
 
         switch = builder.switch(key_val, miss_bb)
         for case_key, case_bb in case_blocks:
@@ -2772,7 +2768,7 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
         """
         func_name = "string_concat"
         if func_name in self._llvm.module.globals:
-            return cast(ir.Function, self._llvm.module.get_global(func_name))
+            return self._llvm.module.get_global(func_name)
 
         func_type = ir.FunctionType(
             self._llvm.ASCII_STRING_TYPE,
@@ -2789,7 +2785,7 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
         """
         func_name = "string_length"
         if func_name in self._llvm.module.globals:
-            return cast(ir.Function, self._llvm.module.get_global(func_name))
+            return self._llvm.module.get_global(func_name)
 
         func_type = ir.FunctionType(
             self._llvm.SIZE_T_TYPE,
@@ -2810,7 +2806,7 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
         """
         func_name = "string_equals"
         if func_name in self._llvm.module.globals:
-            return cast(ir.Function, self._llvm.module.get_global(func_name))
+            return self._llvm.module.get_global(func_name)
 
         func_type = ir.FunctionType(
             self._llvm.BOOLEAN_TYPE,
@@ -2831,7 +2827,7 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
         """
         func_name = "string_substring"
         if func_name in self._llvm.module.globals:
-            return cast(ir.Function, self._llvm.module.get_global(func_name))
+            return self._llvm.module.get_global(func_name)
 
         func_type = ir.FunctionType(
             self._llvm.ASCII_STRING_TYPE,
@@ -2896,7 +2892,7 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
         """
         func_name = "strcat_inline"
         if func_name in self._llvm.module.globals:
-            return cast(ir.Function, self._llvm.module.get_global(func_name))
+            return self._llvm.module.get_global(func_name)
 
         func_type = ir.FunctionType(
             self._llvm.INT8_TYPE.as_pointer(),
@@ -3120,7 +3116,7 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
         """
         name = f"fmt_{abs(hash(fmt))}"
         if name in self._llvm.module.globals:
-            return cast(ir.GlobalVariable, self._llvm.module.get_global(name))
+            return self._llvm.module.get_global(name)
 
         data = bytearray(fmt + "\0", "utf8")
         arr_ty = ir.ArrayType(self._llvm.INT8_TYPE, len(data))

@@ -75,6 +75,7 @@ from irx.analysis.types import (
     union_storage_type,
 )
 from irx.base.visitors.base import BaseVisitor
+from irx.base.visitors.protocols import typed_visit
 from irx.builtins.collections.list import (
     list_element_type,
     list_supports_owned_element,
@@ -103,7 +104,7 @@ class SemanticVisitorMixinTypingBase:
     registry: SemanticRegistry
     bindings: VisibleBindings
 
-    def visit(self, node: astx.AST) -> None:
+    def visit(self, node: astx.AST, /) -> None:
         """
         title: Visit AST nodes.
         parameters:
@@ -402,35 +403,37 @@ class SemanticVisitorMixinTypingBase:
     def _resolve_template_call_target(
         self,
         function: SemanticFunction,
-        _arg_types: list[astx.DataType | None],
+        arg_types: list[astx.DataType | None],
         node: astx.AST,
     ) -> SemanticFunction | None:
         """
         title: Resolve one template function call target.
         parameters:
           function: Function to process.
-          _arg_types: Types of arg.
+          arg_types: Types of arg.
           node: Syntax node to process.
         returns: Resolved one template function call target.
         """
+        del function, arg_types, node
         raise NotImplementedError
 
     def _resolve_template_method_call_target(
         self,
         function: SemanticFunction,
-        _visible_function: SemanticFunction,
-        _arg_types: list[astx.DataType | None],
+        visible_function: SemanticFunction,
+        arg_types: list[astx.DataType | None],
         node: astx.AST,
     ) -> SemanticFunction | None:
         """
         title: Resolve one template method call target.
         parameters:
           function: Function to process.
-          _visible_function: Visible function.
-          _arg_types: Types of arg.
+          visible_function: Visible function.
+          arg_types: Types of arg.
           node: Syntax node to process.
         returns: Resolved one template method call target.
         """
+        del function, visible_function, arg_types, node
         raise NotImplementedError
 
     def _specialization_bindings_map(
@@ -2296,6 +2299,7 @@ class SemanticAnalyzerCore(BaseVisitor):
         self._semantic(node).flow_outcomes = outcomes
         return FlowOutcome.NORMAL not in outcomes
 
+    @typed_visit
     @dispatch
     def visit(self, node: astx.AST) -> None:
         """

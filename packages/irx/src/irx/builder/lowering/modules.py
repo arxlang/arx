@@ -1,15 +1,12 @@
-# mypy: disable-error-code=no-redef
-
 """
 title: Module-level visitor mixins for llvmliteir.
 """
 
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import astx
 
 from llvmlite import ir
-from plum import Function
 
 from irx.analysis.resolved_nodes import SemanticClass
 from irx.builder.core import (
@@ -23,6 +20,9 @@ from irx.builder.diagnostics import require_semantic_metadata
 from irx.builder.lowering.classes import ClassVisitorMixin
 from irx.builder.types import is_fp_type, is_int_type
 from irx.typecheck import typechecked
+
+if TYPE_CHECKING:
+    from irx.builder.backend import Visitor
 
 
 @typechecked
@@ -168,6 +168,8 @@ class ModuleVisitorMixin(ClassVisitorMixin):
         parameters:
           node: Syntax node to process.
         """
+        if TYPE_CHECKING:
+            assert isinstance(self, Visitor)
         self._translate_modules([node])
 
     @VisitorCore.visit.dispatch
@@ -279,7 +281,7 @@ class ModuleVisitorMixin(ClassVisitorMixin):
             dispatch_global.initializer = dispatch_initializer
 
     # Plum adds dispatch beyond the Callable type inferred for visit.
-    @cast(Function, VisitorCore.visit).dispatch
+    @VisitorCore.visit.dispatch
     def visit(self, node: astx.ClassDefStmt) -> None:
         """
         title: Lower methods after module object layouts are declared.

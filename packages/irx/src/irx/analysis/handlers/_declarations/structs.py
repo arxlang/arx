@@ -1,7 +1,3 @@
-# mypy: disable-error-code=no-redef
-# mypy: disable-error-code=attr-defined
-# mypy: disable-error-code=untyped-decorator
-
 """
 title: Declaration struct visitors.
 summary: Resolve struct field metadata and reject invalid by-value recursive

@@ -1,6 +1,3 @@
-# mypy: disable-error-code=no-redef
-# mypy: disable-error-code=attr-defined
-# mypy: disable-error-code=untyped-decorator
 """
 title: Lower resolved nullable operations through focused Arrow primitives.
 """

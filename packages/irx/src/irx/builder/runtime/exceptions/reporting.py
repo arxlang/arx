@@ -154,7 +154,7 @@ def parse_exception_output(stderr: str) -> ExceptionReport | None:
             continue
         try:
             report = ExceptionReport(
-                role=role,  # type: ignore[arg-type]
+                role=role,
                 code=decode_field(parts[2]),
                 type_name=decode_field(parts[3]),
                 source=decode_field(parts[4]),

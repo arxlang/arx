@@ -8,8 +8,6 @@ attributes:
   __all__: Names exported from this module.
 """
 
-from typing import cast
-
 from llvmlite import ir
 from public import private
 
@@ -73,7 +71,7 @@ class StringIRMixin:
         """
         func_name = "strcmp_inline"
         if func_name in self._llvm.module.globals:
-            return cast(ir.Function, self._llvm.module.get_global(func_name))
+            return self._llvm.module.get_global(func_name)
 
         func_type = ir.FunctionType(
             self._llvm.BOOLEAN_TYPE,
@@ -136,7 +134,7 @@ class StringIRMixin:
         """
         func_name = "strlen_inline"
         if func_name in self._llvm.module.globals:
-            return cast(ir.Function, self._llvm.module.get_global(func_name))
+            return self._llvm.module.get_global(func_name)
 
         func_type = ir.FunctionType(
             self._llvm.SIZE_T_TYPE,

@@ -1,5 +1,3 @@
-# mypy: disable-error-code=no-redef
-
 """
 title: Resolve source annotation contracts before nominal class analysis.
 attributes:
@@ -51,7 +49,7 @@ from irx.diagnostics import (
     source_location_from_loc,
 )
 from irx.native import BuiltinClassBinding
-from irx.typecheck import typechecked
+from irx.typecheck import copy_type, typechecked
 
 
 @private
@@ -870,6 +868,7 @@ class AnnotationTree:
         )
         return FailedInferenceType()
 
+    @copy_type(argument)
     @dispatch
     def argument(self, value: astx.LiteralInteger) -> astx.DataType:
         """
@@ -881,6 +880,7 @@ class AnnotationTree:
         """
         return value
 
+    @copy_type(argument)
     @dispatch
     def argument(self, value: astx.types.AnyType) -> astx.DataType:
         """

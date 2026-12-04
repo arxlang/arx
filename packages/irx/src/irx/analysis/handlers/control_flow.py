@@ -1,5 +1,3 @@
-# mypy: disable-error-code=no-redef
-
 """
 title: Control-flow semantic visitors.
 summary: Handle returns, loops, and branch-level validation while using shared
@@ -8,7 +6,7 @@ summary: Handle returns, loops, and branch-level validation while using shared
 
 from __future__ import annotations
 
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import astx
 
@@ -66,6 +64,9 @@ from irx.analysis.validation import (
 )
 from irx.diagnostics import DiagnosticCodes
 from irx.typecheck import typechecked
+
+if TYPE_CHECKING:
+    from irx.analysis.analyzer import SemanticAnalyzer
 
 
 @typechecked
@@ -694,6 +695,8 @@ class ControlFlowVisitorMixin(SemanticVisitorMixinBase):
         parameters:
           node: Syntax node to process.
         """
+        if TYPE_CHECKING:
+            assert isinstance(self, SemanticAnalyzer)
         self._semantic(node).resolved_resource_store = None
         with self.context.scope("for-count"):
             self.visit(node.initializer)
@@ -924,7 +927,7 @@ class ControlFlowVisitorMixin(SemanticVisitorMixinBase):
                 "$with.manager",
                 manager_type,
                 mutability=astx.MutabilityKind.constant,
-                value=node.manager,
+                value=cast(astx.Expr, node.manager),
                 loc=node.manager.loc,
             )
             manager_symbol = self.registry.declare_local(

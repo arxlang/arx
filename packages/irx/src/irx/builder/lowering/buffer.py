@@ -1,5 +1,3 @@
-# mypy: disable-error-code=no-redef
-
 """
 title: Low-level buffer/view lowering for llvmliteir.
 summary: Lower the IRx buffer/view substrate as plain structs and explicit

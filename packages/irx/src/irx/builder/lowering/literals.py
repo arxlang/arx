@@ -1,12 +1,10 @@
-# mypy: disable-error-code=no-redef
-
 """
 title: Literal visitor mixins for llvmliteir.
 """
 
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import astx
 
@@ -30,6 +28,9 @@ from irx.builder.lowering.sequences import lower_sequence_query
 from irx.builder.lowering.sets import lower_set_operation
 from irx.builder.lowering.text import lower_text_operation
 from irx.typecheck import typechecked
+
+if TYPE_CHECKING:
+    from irx.builder.backend import Visitor
 
 
 @typechecked
@@ -116,10 +117,7 @@ class LiteralVisitorMixin(ClassVisitorMixin):
         if isinstance(type_, (astx.ClassType, astx.WeakClassType)):
             return ir.Constant(llvm_type, None)
         if isinstance(type_, (astx.ListType, astx.RuntimeSetType)):
-            return cast(
-                ir.Constant,
-                cast(Any, self)._empty_list_value_for_type(type_),
-            )
+            return cast(Any, self)._empty_list_value_for_type(type_)
         if isinstance(
             type_,
             (
@@ -144,6 +142,8 @@ class LiteralVisitorMixin(ClassVisitorMixin):
         parameters:
           node: Syntax node to process.
         """
+        if TYPE_CHECKING:
+            assert isinstance(self, Visitor)
         depth = len(self.cleanup_stack)
         info = getattr(node, "semantic", None)
         if not lower_set_operation(self, node):
@@ -614,6 +614,8 @@ class LiteralVisitorMixin(ClassVisitorMixin):
         parameters:
           node: Syntax node to process.
         """
+        if TYPE_CHECKING:
+            assert isinstance(self, Visitor)
         if lower_collection_access(self, node):
             return
         info = getattr(node, "semantic", None)

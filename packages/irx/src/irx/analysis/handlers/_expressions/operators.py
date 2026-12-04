@@ -1,7 +1,3 @@
-# mypy: disable-error-code=no-redef
-# mypy: disable-error-code=attr-defined
-# mypy: disable-error-code=untyped-decorator
-
 """
 title: Expression operator visitors.
 summary: Analyze unary, binary, cast, and print expressions plus
@@ -12,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import replace
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import astx
 
@@ -103,6 +99,9 @@ from irx.diagnostics import (
 )
 from irx.typecheck import typechecked
 
+if TYPE_CHECKING:
+    from irx.analysis.analyzer import SemanticAnalyzer
+
 
 @typechecked
 class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
@@ -122,6 +121,8 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
         parameters:
           node: Syntax node to process.
         """
+        if TYPE_CHECKING:
+            assert isinstance(self, SemanticAnalyzer)
         info = self._semantic(node)
         info.resolved_assignment = None
         info.resolved_aug_assignment = None
@@ -246,6 +247,8 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
         parameters:
           node: Syntax node to process.
         """
+        if TYPE_CHECKING:
+            assert isinstance(self, SemanticAnalyzer)
         expected = self._semantic(node).literal_context
         self._semantic(node).literal_context = None
         if expected is not None:
@@ -709,6 +712,8 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
         parameters:
           node: Syntax node to process.
         """
+        if TYPE_CHECKING:
+            assert isinstance(self, SemanticAnalyzer)
         self._semantic(node).resource_ownership = None
         self._semantic(node).resolved_set_operation = None
         self._semantic(node).resolved_resource_store = None

@@ -1,5 +1,3 @@
-# mypy: disable-error-code=no-redef
-
 """
 title: Common collection method lowering.
 summary: Lower backend-neutral list, tuple, set, and dictionary query nodes
@@ -417,10 +415,7 @@ class CollectionVisitorMixin(VisitorMixinBase):
         builder.branch(cond_block)
 
         builder.position_at_start(exit_block)
-        return cast(
-            ir.Value,
-            builder.load(result_addr, name="collection_search_result_value"),
-        )
+        return builder.load(result_addr, name="collection_search_result_value")
 
     def _initial_list_search_result(
         self,
@@ -624,14 +619,11 @@ class CollectionVisitorMixin(VisitorMixinBase):
             ir.Constant(self._llvm.INT32_TYPE, 1),
             name=f"collection_literal_count_inc_{index}",
         )
-        return cast(
-            ir.Value,
-            self._llvm.ir_builder.select(
-                match,
-                incremented,
-                result,
-                name=f"collection_literal_count_{index}",
-            ),
+        return self._llvm.ir_builder.select(
+            match,
+            incremented,
+            result,
+            name=f"collection_literal_count_{index}",
         )
 
     def _next_literal_index_result(
@@ -659,14 +651,11 @@ class CollectionVisitorMixin(VisitorMixinBase):
             not_found,
             name=f"collection_literal_index_should_set_{index}",
         )
-        return cast(
-            ir.Value,
-            self._llvm.ir_builder.select(
-                should_set,
-                ir.Constant(self._llvm.INT32_TYPE, index),
-                result,
-                name=f"collection_literal_index_{index}",
-            ),
+        return self._llvm.ir_builder.select(
+            should_set,
+            ir.Constant(self._llvm.INT32_TYPE, index),
+            result,
+            name=f"collection_literal_index_{index}",
         )
 
     @VisitorCore.visit.dispatch

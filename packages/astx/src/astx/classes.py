@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import copy
 
-from typing import Iterable, Optional, cast
+from typing import Iterable, Optional
 
 from public import public
 
@@ -178,11 +178,11 @@ class ClassDeclStmt(StatementType):
             methods_dict = {"methods": self.methods.get_struct(simplified)}
 
         value: DictDataTypesStruct = {
-            **cast(DictDataTypesStruct, bases_dict),
-            **cast(DictDataTypesStruct, decors_dict),
-            **cast(DictDataTypesStruct, metaclass_dict),
-            **cast(DictDataTypesStruct, attrs_dict),
-            **cast(DictDataTypesStruct, methods_dict),
+            **bases_dict,
+            **decors_dict,
+            **metaclass_dict,
+            **attrs_dict,
+            **methods_dict,
         }
         return value
 
@@ -387,7 +387,7 @@ class EnumDeclStmt(StatementType):
             attrs_dict = {"attributes": self.attributes.get_struct(simplified)}
 
         value = {
-            **cast(DictDataTypesStruct, attrs_dict),
+            **attrs_dict,
         }
         return self._prepare_struct(key, value, simplified)
 
@@ -505,9 +505,9 @@ class StructDeclStmt(StatementType):
             methods_dict = {"methods": self.methods.get_struct(simplified)}
 
         value: DictDataTypesStruct = {
-            **cast(DictDataTypesStruct, decors_dict),
-            **cast(DictDataTypesStruct, attrs_dict),
-            **cast(DictDataTypesStruct, methods_dict),
+            **decors_dict,
+            **attrs_dict,
+            **methods_dict,
         }
 
         return self._prepare_struct(key, value, simplified)
@@ -604,9 +604,9 @@ class StructDefStmt(StructDeclStmt):
             methods_dict = {"methods": self.methods.get_struct(simplified)}
 
         value: DictDataTypesStruct = {
-            **cast(DictDataTypesStruct, decors_dict),
-            **cast(DictDataTypesStruct, attrs_dict),
-            **cast(DictDataTypesStruct, methods_dict),
+            **decors_dict,
+            **attrs_dict,
+            **methods_dict,
         }
 
         return self._prepare_struct(key, value, simplified)

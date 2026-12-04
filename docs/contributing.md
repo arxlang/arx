@@ -52,6 +52,10 @@ makim docs.check
 makim docs.build
 ```
 
+Before pushing commits or opening a pull request, stage new files and run
+`makim all.lint` at the repository root. Review any fixes made by hooks and
+rerun the full command until it passes.
+
 Native toolchain-dependent checks require Clang and, for Arrow features, a C++
 compiler.
 
@@ -104,7 +108,8 @@ tests, and Arx examples.
 - Follow the Python requirements in package manifests and the
   [tested environment matrix](support-matrix.md#current-matrix).
 - Ruff uses a 79-character line length.
-- Mypy is strict.
+- Package type checks run ty on source files and Ruff checks for missing
+  argument and return annotations.
 - Public and internal symbols follow the repository's Douki-style Python
   docstring convention.
 - Prefer guard clauses and small focused helpers.

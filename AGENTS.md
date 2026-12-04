@@ -359,7 +359,7 @@ Arx-to-LLVM binding exists.
   safety. Avoid unrelated refactors and formatting churn.
 - Comment non-obvious intent and constraints, not code that is already clear.
 - Python uses four-space indentation. Ruff uses a 79-character line length and
-  double-quoted formatting. Mypy is strict.
+  double-quoted formatting. ty checks types and Ruff requires annotations.
 - Python docstrings use Douki-style content blocks. Keep them present and
   synchronized for new or updated public symbols; `douki sync` must remain
   idempotent.
@@ -564,6 +564,11 @@ package suites, Arx language checks, and lint gates. Do not assume a change is
 portable because it passes on only one Python version. Native build and
 execution checks may additionally require Clang and a C++ toolchain.
 
+Before every push and before opening or updating a PR, run `makim all.lint` from
+the repository root. It runs every pre-commit hook on all tracked files. Stage
+new files first. If a hook edits files or fails, review the changes, fix the
+cause, and rerun the full gate until it passes on the tree being pushed.
+
 Always report exactly which checks ran, their results, and any environment or
 toolchain blockers. Do not imply that an unrun check passed.
 
@@ -616,7 +621,8 @@ Before finalizing a change, verify as applicable:
 - [ ] frontend, ASTx, semantics, lowering, runtime, and exports remain aligned
 - [ ] syntax changes update manifest, lexer, parser, tests, affected executable
       examples, editor consumers, and necessary workflow/restriction guidance
-- [ ] touched code passes relevant Ruff, mypy, Douki, and unit checks
+- [ ] the final tree passes `makim all.lint` before every push and PR, plus
+      relevant package tests
 - [ ] generated LLVM and native boundaries are validated where affected
 - [ ] necessary guide/architecture/safety changes are synchronized; source
       contracts are accurate; handwritten API duplication has not increased;

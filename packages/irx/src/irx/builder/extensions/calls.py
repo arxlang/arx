@@ -1,4 +1,3 @@
-# mypy: disable-error-code=no-redef
 """
 title: Narrow LLVM services for resolved call-plan emission.
 """

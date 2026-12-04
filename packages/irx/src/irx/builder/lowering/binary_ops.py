@@ -1,12 +1,10 @@
-# mypy: disable-error-code=no-redef
-
 """
 title: Binary-operator visitor mixins for llvmliteir.
 """
 
 from __future__ import annotations
 
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import astx
 
@@ -67,6 +65,9 @@ from irx.builder.types import is_fp_type, is_int_type
 from irx.builder.vector import emit_add, emit_int_div, is_vector
 from irx.typecheck import typechecked
 
+if TYPE_CHECKING:
+    from irx.builder.backend import Visitor
+
 
 @typechecked
 class BinaryOpVisitorMixin(ClassVisitorMixin):
@@ -106,7 +107,7 @@ class BinaryOpVisitorMixin(ClassVisitorMixin):
             target_type=numeric.target_type,
         )
 
-    @VisitorCore.visit.dispatch  # type: ignore[attr-defined,untyped-decorator]
+    @VisitorCore.visit.dispatch
     def visit(self, node: astx.AugAssign) -> None:
         """
         title: Load, compute, and store a resolved scalar compound mutation.
@@ -789,6 +790,8 @@ class BinaryOpVisitorMixin(ClassVisitorMixin):
         parameters:
           node: Syntax node to process.
         """
+        if TYPE_CHECKING:
+            assert isinstance(self, Visitor)
         if cast(NullableVisitorMixin, self).lower_column_operation(node):
             return
         llvm_lhs, llvm_rhs, _unsigned = self._load_binary_operands(node)
@@ -827,6 +830,8 @@ class BinaryOpVisitorMixin(ClassVisitorMixin):
         parameters:
           node: Syntax node to process.
         """
+        if TYPE_CHECKING:
+            assert isinstance(self, Visitor)
         if cast(NullableVisitorMixin, self).lower_column_operation(node):
             return
         llvm_lhs, llvm_rhs, _unsigned = self._load_binary_operands(node)
@@ -855,6 +860,8 @@ class BinaryOpVisitorMixin(ClassVisitorMixin):
         parameters:
           node: Syntax node to process.
         """
+        if TYPE_CHECKING:
+            assert isinstance(self, Visitor)
         if cast(NullableVisitorMixin, self).lower_column_operation(node):
             return
         llvm_lhs, llvm_rhs, _unsigned = self._load_binary_operands(node)

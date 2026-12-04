@@ -1,10 +1,8 @@
-# mypy: disable-error-code=no-redef
-
 """
 title: System/runtime visitor mixins for llvmliteir.
 """
 
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import astx
 
@@ -35,6 +33,9 @@ from irx.builder.runtime import safe_pop
 from irx.builder.types import is_int_type
 from irx.typecheck import typechecked
 
+if TYPE_CHECKING:
+    from irx.builder.backend import Visitor
+
 
 @typechecked
 class SystemVisitorMixin(ClassVisitorMixin):
@@ -49,6 +50,8 @@ class SystemVisitorMixin(ClassVisitorMixin):
         parameters:
           node: Syntax node to process.
         """
+        if TYPE_CHECKING:
+            assert isinstance(self, Visitor)
         if isinstance(
             node.target_type, (astx.NullableType, astx.WeakClassType)
         ) and isinstance(node.value, astx.LiteralNone):

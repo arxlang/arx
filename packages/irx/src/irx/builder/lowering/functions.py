@@ -1,10 +1,8 @@
-# mypy: disable-error-code=no-redef
-
 """
 title: Function visitor mixins for llvmliteir.
 """
 
-from typing import Any, Sequence, cast
+from typing import TYPE_CHECKING, Any, Sequence, cast
 
 import astx
 
@@ -71,6 +69,9 @@ from irx.builtins.collections.list import (
 )
 from irx.diagnostics import DiagnosticCodes
 from irx.typecheck import typechecked
+
+if TYPE_CHECKING:
+    from irx.builder.backend import Visitor
 
 
 @typechecked
@@ -772,7 +773,7 @@ class FunctionVisitorMixin(ClassVisitorMixin):
         )
         return builder.extract_value(value, 0)
 
-    @VisitorCore.visit.dispatch  # type: ignore[attr-defined,untyped-decorator]
+    @VisitorCore.visit.dispatch
     def visit(self, node: astx.FunctionCall) -> None:
         """
         title: Visit FunctionCall nodes.
@@ -1198,6 +1199,8 @@ class FunctionVisitorMixin(ClassVisitorMixin):
         parameters:
           node: Syntax node to process.
         """
+        if TYPE_CHECKING:
+            assert isinstance(self, Visitor)
         function = self._semantic_function(
             node,
             label="function definition",
