@@ -58,13 +58,19 @@ math_contract = load_test_module(
 )
 
 
-def test_list_smoke_compiles_lazy_range_and_materialization() -> None:
+def test_list_smoke_compiles_lazy_range_and_materialization(
+    tmp_path: Path,
+) -> None:
     """
     title: Compile the actual wheel fixture against the current range contract.
+    parameters:
+      tmp_path: Directory for the file-backed wheel consumer.
     """
+    source = tmp_path / "list_smoke.x"
+    source.write_text(wheel_smoke.LIST_MODULE, encoding="utf-8")
     compiler = Compiler()
     artifact = compiler.compile(
-        compiler.parse_string(wheel_smoke.LIST_MODULE),
+        compiler.parse_file(source),
         kind=ArtifactKind.LLVM_IR,
     )
     assert artifact.llvm_ir is not None
