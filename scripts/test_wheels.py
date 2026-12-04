@@ -310,10 +310,16 @@ NATIVE_MODULE = """```
 title: Installed external native package smoke
 ```
 import Resource from native_fixture.owned
+import (Samples, Meter) from native_fixture.samples
 fn write_payload() -> none:
   ```
   title: write_payload
   ```
+  sample: Samples[i32] = Samples(7)
+  alias: Samples[i32] = sample
+  alias.set_value(11)
+  assert sample.read() == 11
+  assert Meter(13).read() == 13
   resource: Resource = Resource(size=1)
   assert resource.note(label="wheel π", value=cast(2, f64)) == 0
   assert resource.write(path="native-smoke.jpg") == 0
@@ -446,7 +452,7 @@ import irx
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from arxpy import ArxError, Compiler
+from arxpy import ArtifactKind, ArxError, Compiler
 from irx.table_io import (
     read_csv, write_csv, read_parquet, write_parquet, where,
 )
@@ -559,6 +565,11 @@ for source_name in (
             f"{source_name} returned {result.exit_code}: {result.stderr}"
         )
 
+compiler.compile_file(root / "native_smoke.x", kind=ArtifactKind.OBJECT,
+                      output=root / "native_smoke.o")
+subprocess.run([sys.executable, "-m", "arx", str(root / "native_smoke.x"),
+                "--output-file", str(root / "native-cli"), "--run"],
+               check=True)
 with pa.ipc.open_stream(root / "math-output.arrow") as stream:
     math_result = stream.read_all()
 expected_math = pa.table({

@@ -23,7 +23,10 @@ from llvmlite import binding as llvm
 from arx.codegen import ArxBuilder
 from arx.io import ArxIO
 from arx.lexer import Lexer
+from arx.main import inject_ambient_builtin_imports
 from arx.parser import Parser
+from arxpy import Compiler
+from arxpy.compiler import program_context
 from irx.builder.runtime.linking import link_executable
 from irx.builder.runtime.registry import get_default_runtime_feature_registry
 from irx.typecheck import typechecked
@@ -52,11 +55,17 @@ def check_generated_ownership(
     """
     calls = "".join(f"  {name}()\n" for name in tests)
     main = f"\nfn main() -> i32:\n{calls}  return 0\n"
-    ArxIO.string_to_buffer(fixture.read_text(encoding="utf-8") + main)
     builder = ArxBuilder()
-    module = llvm.parse_assembly(
-        builder.translate(Parser().parse(Lexer().lex()))
-    )
+    if tests:
+        ArxIO.string_to_buffer(fixture.read_text(encoding="utf-8") + main)
+        generated = builder.translate(Parser().parse(Lexer().lex()))
+    else:
+        program = Compiler().parse_file(fixture)
+        inject_ambient_builtin_imports(program.module)
+        context = program_context(program)
+        assert context is not None
+        generated = builder.translate_modules(*context)
+    module = llvm.parse_assembly(generated)
     module.verify()
     primary = work / f"{fixture.stem}.o"
     primary.write_bytes(builder.translator.target_machine.emit_object(module))
@@ -160,6 +169,15 @@ def main() -> None:
             UBSAN_OPTIONS="halt_on_error=1:print_stacktrace=1",
         )
         subprocess.run([str(executable)], cwd=work, env=env, check=True)
+        check_generated_ownership(
+            root / "packages/arx/tests/fixtures/native-package/consumer.x",
+            (),
+            work,
+            flags,
+            env,
+            cc,
+            cxx,
+        )
         fixtures = root / "packages/arx/tests/arx"
         check_generated_ownership(
             fixtures / "test_text.x",

@@ -4,6 +4,7 @@ title: External native package configuration, origins, linking, and lifetimes.
 
 from __future__ import annotations
 
+import ctypes
 import shutil
 import subprocess
 import sys
@@ -31,8 +32,11 @@ from .native_support import NativeObjectCache
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "native-package"
 DOC = "```\ntitle: Native dependency consumer\n```\n"
 BODY = """import Resource from native_fixture.owned
+import Meter from native_fixture.samples
 import native_fixture.bridge as bridge
 fn exercise() -> i32:
+  meter: Meter = Meter(23)
+  assert meter.read() == 23
   resource: Resource = Resource(size=2)
   alias: Resource = resource
   assert alias.note(label="Unicode π", value=cast(2, f64)) == 0
@@ -249,7 +253,7 @@ def test_native_manifest_roundtrip_non_bmp_paths() -> None:
 @pytest.mark.parametrize(
     "replacement",
     [
-        ("version = 1", "version = 2"),
+        ("version = 2", "version = 1"),
         ('kind = "c_source"', 'kind = "shared_library"'),
         ('features = ["backend"]', 'features = ["unknown"]'),
         ('features = ["backend"]', 'features = ["backend", 2]'),
@@ -403,7 +407,7 @@ def test_native_root_configuration_error_is_structured(tmp_path: Path) -> None:
     source = project(tmp_path)
     manifest = source.parents[1] / ".arxproject.toml"
     manifest.write_text(
-        manifest.read_text().replace("version = 1", "version = 2")
+        manifest.read_text().replace("version = 2", "version = 1")
     )
     compiler = Compiler()
     with pytest.raises(CompileError) as error:
@@ -716,3 +720,322 @@ def test_paired_native_test_module(tmp_path: Path) -> None:
         pytest.skip("native execution requires a C compiler")
     result = ArxTestRunner(paths=(str(test),)).run()
     assert result.failed == 0 and result.passed == 1
+
+
+def test_native_class_lifetime(tmp_path: Path) -> None:
+    """
+    title: Verify wrapper cleanup and status guards on both exit paths.
+    parameters:
+      tmp_path: Temporary project and compiler outputs.
+    """
+    source = project(tmp_path)
+    source.write_text((FIXTURE / "consumer.x").read_text())
+    compiler = Compiler()
+    checked = compiler.check(compiler.parse_file(source))
+    module = compiler.compile(checked, kind=ArtifactKind.LLVM_IR).llvm_ir
+    assert module is not None
+    parsed = llvm.parse_assembly(module)
+    parsed.verify()
+    guarded: set[str] = set()
+    for function in parsed.functions:
+        blocks = {
+            block.name: list(block.instructions) for block in function.blocks
+        }
+        for instructions in blocks.values():
+            for index, instruction in enumerate(instructions):
+                if instruction.opcode != "call":
+                    continue
+                operands = list(instruction.operands)
+                name = operands[-1].name
+                if name not in {"sample_read", "sample_create"}:
+                    continue
+                compare, branch = instructions[index + 1 :]
+                assert "icmp ne i32" in str(compare)
+                assert next(iter(compare.operands)) == instruction
+                condition, success, failure = branch.operands
+                assert condition == compare
+                output = operands[-2]
+                loads = {
+                    block
+                    for block, ops in blocks.items()
+                    if any(
+                        op.opcode == "load"
+                        and next(iter(op.operands)) == output
+                        for op in ops
+                    )
+                }
+                assert loads == {success.name}
+                assert failure.name != success.name
+                guarded.add(name)
+    assert guarded == {"sample_create", "sample_read"}
+    program = compiler.compile(checked, output=tmp_path / "handles")
+    result = compiler.run(program)
+    assert result.exit_code == 0, result.stderr
+
+
+@pytest.mark.parametrize(
+    ("target", "old", "new", "message"),
+    [
+        (
+            "main",
+            "Samples[i32]",
+            "Samples[i64]",
+            "no native class specialization",
+        ),
+        (
+            "samples.xi",
+            "value: element",
+            "value: str",
+            "unsupported native class signature",
+        ),
+        (
+            "manifest",
+            'set_value = "sample_set"',
+            'other = "sample_set"',
+            "exact method coverage",
+        ),
+        (
+            "manifest",
+            'read = "sample_read"',
+            'read = "sample_create"',
+            "conflicting native ABI",
+        ),
+        (
+            "manifest",
+            'read = "sample_read"',
+            'read = "fixture_alive"',
+            "conflicting native ABI",
+        ),
+        (
+            "manifest",
+            "arguments = []",
+            'arguments = ["i32"]',
+            "empty arguments",
+        ),
+        (
+            "manifest",
+            'release = "sample_release"',
+            'release = "irx_illegal"',
+            "reserved",
+        ),
+        (
+            "manifest",
+            '.samples.Samples"',
+            '.samples.Missing"',
+            ".xi declaration",
+        ),
+    ],
+)
+def test_native_class_check_rejects(
+    tmp_path: Path, target: str, old: str, new: str, message: str
+) -> None:
+    """
+    title: Reject invalid interfaces and associations before LLVM.
+    parameters:
+      tmp_path: Temporary project and compiler outputs.
+      target: Fixture file to modify.
+      old: Original declaration or manifest value.
+      new: Invalid replacement under test.
+      message: Expected diagnostic text.
+    """
+    source = project(tmp_path)
+    source.write_text((FIXTURE / "consumer.x").read_text())
+    path = {
+        "main": source,
+        "samples.xi": source.parent / "native_fixture" / "samples.xi",
+        "manifest": source.parents[1] / ".arxproject.toml",
+    }[target]
+    path.write_text(path.read_text().replace(old, new))
+    compiler = Compiler()
+    with pytest.raises(CompileError) as error:
+        compiler.check(compiler.parse_file(source))
+    assert any(message in d.message for d in error.value.diagnostics), (
+        error.value.diagnostics
+    )
+
+
+def test_rust_handle_archive(tmp_path: Path) -> None:
+    """
+    title: Link a producer-built Rust archive through the same class ABI.
+    parameters:
+      tmp_path: Temporary project and compiler outputs.
+    """
+    rustc = shutil.which("rustc")
+    if rustc is None:
+        pytest.skip("Rust archive producer requires rustc")
+    source = project(tmp_path)
+    root = source.parents[1]
+    native = root / "native"
+    subprocess.run(
+        [
+            rustc,
+            "--edition=2021",
+            "--crate-type=staticlib",
+            "-C",
+            "panic=abort",
+            str(native / "meter.rs"),
+            "-o",
+            str(native / "libmeter.a"),
+        ],
+        check=True,
+    )
+    manifest = root / ".arxproject.toml"
+    previous, meter = manifest.read_text().split(
+        '[[native.classes."native_fixture.samples.Meter"]]'
+    )
+    manifest.write_text(
+        previous
+        + '[[native.classes."native_fixture.samples.Meter"]]'
+        + meter.replace('create = "sample_create"', 'create = "rust_create"')
+        .replace('release = "sample_release"', 'release = "rust_release"')
+        .replace('read = "sample_read"', 'read = "rust_read"')
+        + "\n[[native.features.backend.artifacts]]\n"
+        'kind="static_library"\npath="native/libmeter.a"\n'
+    )
+    source.write_text(
+        DOC + "import Meter from native_fixture.samples\n"
+        "fn main() -> i32:\n  meter: Meter = Meter(19)\n"
+        "  assert meter.read() == 19\n  return 0\n"
+    )
+    compiler = Compiler()
+    result = compiler.run(
+        compiler.compile_file(source, output=tmp_path / "rust-meter")
+    )
+    assert result.exit_code == 0, result.stderr
+
+
+def test_native_class_status_report(tmp_path: Path) -> None:
+    """
+    title: Surface the failing native operation and signed status.
+    parameters:
+      tmp_path: Temporary project and compiler outputs.
+    """
+    source = project(tmp_path)
+    source.write_text(
+        DOC + "import Meter from native_fixture.samples\n"
+        "fn main() -> i32:\n  return Meter(99).read()\n"
+    )
+    compiler = Compiler()
+    result = compiler.run(
+        compiler.compile_file(source, output=tmp_path / "fail")
+    )
+    assert result.exit_code != 0 and result.exception is not None
+    assert result.exception.message == "sample_read failed with status 12"
+    assert result.exception.code == "ARX-RUNTIME-NATIVE-CLASS-001"
+
+
+def test_version_one_free_function_package(tmp_path: Path) -> None:
+    """
+    title: Preserve existing version-one consumer manifests and calls.
+    parameters:
+      tmp_path: Temporary project and compiler outputs.
+    """
+    source = project(tmp_path)
+    manifest = source.parents[1] / ".arxproject.toml"
+    manifest.write_text(
+        manifest.read_text()
+        .split('[native.modules."native_fixture.samples"]')[0]
+        .replace("version = 2", "version = 1")
+    )
+    source.write_text(
+        DOC + "import fixture_alive from native_fixture.bridge\n"
+        "fn main() -> i32:\n  return fixture_alive()\n"
+    )
+    compiler = Compiler()
+    result = compiler.run(
+        compiler.compile_file(source, output=tmp_path / "v1")
+    )
+    assert result.exit_code == 0, result.stderr
+
+
+def test_native_adapter_rejects_stale_tokens(tmp_path: Path) -> None:
+    """
+    title: Reject stale and invalid tokens without touching output storage.
+    parameters:
+      tmp_path: Directory for the compiled test adapter.
+    """
+    cc = shutil.which("clang")
+    if cc is None:
+        pytest.skip("adapter checks require clang")
+    library = tmp_path / "sample.so"
+    subprocess.run(
+        [
+            cc,
+            "-shared",
+            "-fPIC",
+            str(FIXTURE / "native" / "fixture.c"),
+            "-o",
+            str(library),
+        ],
+        check=True,
+    )
+    adapter = ctypes.CDLL(str(library))
+    integer = ctypes.c_int32
+    token = ctypes.c_int64
+    adapter.sample_create.argtypes = [integer, ctypes.POINTER(token)]
+    adapter.sample_create.restype = integer
+    adapter.sample_read.argtypes = [token, ctypes.POINTER(integer)]
+    adapter.sample_read.restype = integer
+    adapter.sample_release.argtypes = [token]
+    adapter.sample_release.restype = None
+    original, replacement = token(), token()
+    assert adapter.sample_create(-1, ctypes.byref(original)) == 7
+    assert original.value == 0
+    assert adapter.sample_create(3, ctypes.byref(original)) == 0
+    adapter.sample_release(original)
+    assert adapter.sample_create(5, ctypes.byref(replacement)) == 0
+    assert replacement.value > original.value > 0
+    for invalid in (0, -1, original.value):
+        result = integer(37)
+        assert adapter.sample_read(invalid, ctypes.byref(result)) != 0
+        assert result.value == 37
+        adapter.sample_release(invalid)
+    assert adapter.sample_alive() == 1
+    adapter.sample_release(replacement)
+    assert adapter.sample_drops() == 2
+
+
+def test_native_class_shared_release_and_specializations(
+    tmp_path: Path,
+) -> None:
+    """
+    title: Keep concrete class methods independent and share compatible ABIs.
+    parameters:
+      tmp_path: Temporary package with two declared specializations.
+    """
+    source = project(tmp_path)
+    package = source.parent / "native_fixture"
+    bridge = package / "bridge.xi"
+    bridge.write_text(
+        bridge.read_text()
+        + "type Token = i64\nfn sample_release(token: Token) -> none\n"
+    )
+    manifest = source.parents[1] / ".arxproject.toml"
+    content = manifest.read_text()
+    start = content.index(
+        '[[native.classes."native_fixture.samples.Samples"]]'
+    )
+    end = content.index('[[native.classes."native_fixture.samples.Meter"]]')
+    narrow = (
+        content[start:end]
+        .replace('"i32"', '"i16"')
+        .replace('"sample_create"', '"narrow_create"')
+        .replace('"sample_read"', '"narrow_read"')
+        .replace('"sample_set"', '"narrow_set"')
+    )
+    manifest.write_text(content + narrow)
+    source.write_text(
+        DOC + "import Samples from native_fixture.samples\n"
+        "import sample_alive from native_fixture.bridge\n"
+        "fn main() -> i32:\n  x: Samples[i32] = Samples(7)\n"
+        "  y: Samples[i16] = Samples(11)\n"
+        "  assert x.read() == 7\n  assert y.read() == 11\n"
+        "  return sample_alive()\n"
+    )
+    compiler = Compiler()
+    checked = compiler.check(compiler.parse_file(source))
+    ir = compiler.compile(checked, kind=ArtifactKind.LLVM_IR).llvm_ir
+    assert ir is not None
+    llvm.parse_assembly(ir).verify()
+    assert 'call i32 @"narrow_create"(i16 signext' in ir
+    assert 'call i32 @"sample_create"(i32' in ir

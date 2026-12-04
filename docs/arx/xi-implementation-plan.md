@@ -2,8 +2,9 @@
 
 **Delivery status.** M1 merged in
 [#287](https://github.com/arxlang/arx/pull/287). M2 merged in
-[#288](https://github.com/arxlang/arx/pull/288). This change implements M3.
-M4–M6 are planned. Each milestone below identifies the owning files, the
+[#288](https://github.com/arxlang/arx/pull/288). M3 merged in
+[#289](https://github.com/arxlang/arx/pull/289). This change implements M4. M5
+and M6 are planned. Each milestone below identifies the owning files, the
 interfaces carried forward, and the required proof.
 
 ## Agreed class annotation syntax and milestone acceptance
@@ -542,8 +543,8 @@ still use the same ABI.
 
 ## M4. Bind a third-party stateful class through a documented C ABI
 
-**Author-facing example (proposed).** `acme/samples.xi` imports the same `List`
-contract. Applications construct a specialization and use its declared method.
+**Author-facing example.** `acme/samples.xi` imports the same `List` contract.
+Applications construct a specialization and use its declared method.
 
 ```arx
 import List from stdlib.typing
@@ -566,9 +567,9 @@ fn check_samples() -> i32:
   return 0
 ```
 
-**Manifest contract (proposed version 2).** Keep the existing `native.features`
-and `native.modules` tables and add a package-owned `native.classes` table. Here
-the class's module maps to a feature containing the adapter. `arguments` lists
+**Manifest contract (version 2).** Keep the existing `native.features` and
+`native.modules` tables and add a package-owned `native.classes` table. Here the
+class's module maps to a feature containing the adapter. `arguments` lists
 canonical annotation values in declaration order. An ordinary class uses an
 empty list. Each supported specialization has one explicit record.
 
@@ -630,11 +631,11 @@ methods = { read = "acme_samples_i32_read" }
    wrapper. The final drop invokes `release` exactly once.
    `builder/lowering/classes.py:lower_class_construct` and `class_drop_function`
    consume constructor/drop metadata. In `builder/lowering/functions.py` route
-   `lower_instance_method` using the resolved method plan. Typed records in
-   `analysis/resolved_nodes.py` carry the chosen native symbol, ABI
-   argument/result types, ownership and error behavior. No raw pointer is
-   exposed to Arx source. A token denotes a validated table entry. Specify
-   adapter synchronization if its token table is shared.
+   `lower_instance_method` using the resolved method plan. The `NATIVE_HANDLE`
+   fact carries the selected symbol, scalar ABI and operation role into
+   lowering. No raw pointer is exposed to Arx source. A token denotes a
+   validated table entry. Specify adapter synchronization if its token table is
+   shared.
 4. **Producer obligations.** The native author exports the specified C calling
    convention and exact-width types and supplies an artifact for the target. C++
    wraps its implementation behind C linkage and translates exceptions. Rust can
@@ -734,7 +735,7 @@ top-level native declaration in `.x`. C linkage, LLVM external declarations, IRx
 FFI validation and host-provided intrinsics remain necessary. At this baseline
 an `extern` class-method modifier parses but
 `DeclarationClassMethodVisitorMixin._normalize_class_method_signature` rejects
-it. There is no working external class-method ABI to preserve. Use M4 as the
+it. The M4 adapter defines the external class-method ABI. Use it as the
 migration target for supported foreign methods. Retain ordinary abstract method
 declarations and their existing behavior.
 

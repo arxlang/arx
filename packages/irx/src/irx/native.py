@@ -54,6 +54,75 @@ class BuiltinClassBinding(ClassImplementationBinding):
             raise ValueError("unknown built-in collection family")
 
 
+@public
+@typechecked
+@dataclass(frozen=True)
+class NativeClassSpecialization:
+    """
+    title: C entry points for one concrete package class.
+    attributes:
+      arguments: Canonical scalar names in declaration order.
+      create_symbol: Validated exported C name.
+      release_symbol: Validated exported C name.
+      method_symbols: ABI signatures already claimed in this compilation.
+    """
+
+    arguments: tuple[str, ...]
+    create_symbol: str
+    release_symbol: str
+    method_symbols: Mapping[str, str]
+
+    def __post_init__(self) -> None:
+        """
+        title: Freeze and validate package-supplied ABI names.
+        """
+        names = (
+            self.create_symbol,
+            self.release_symbol,
+            *self.method_symbols.values(),
+        )
+        if any(
+            re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", n) is None
+            or n.startswith(("irx_", "llvm."))
+            or n == "main"
+            for n in names
+        ):
+            raise ValueError("invalid or reserved native class symbol")
+        object.__setattr__(
+            self, "method_symbols", MappingProxyType(dict(self.method_symbols))
+        )
+
+
+@public
+@typechecked
+@dataclass(frozen=True)
+class NativeHandleClassBinding(ClassImplementationBinding):
+    """
+    title: Bind a package-owned interface to checked handle adapters.
+    attributes:
+      declaration: Package-owned bodyless class declaration.
+      features: Package features supplying the native adapter.
+      specializations: Concrete adapters supported by this provider.
+    """
+
+    features: tuple[str, ...]
+    specializations: tuple[NativeClassSpecialization, ...]
+
+    def __post_init__(self) -> None:
+        """
+        title: Require a feature and unique specialization keys.
+        """
+        keys = {entry.arguments for entry in self.specializations}
+        if (
+            not self.features
+            or not keys
+            or len(keys) != len(self.specializations)
+        ):
+            raise ValueError(
+                "missing feature or duplicate native class specialization"
+            )
+
+
 NativeArtifactKind = Literal[
     "c_source", "cxx_source", "object", "static_library"
 ]
