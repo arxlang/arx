@@ -8,3 +8,5 @@ fn fixture_write(token: i64, path: str, kind: i32) -> i32
 fn fixture_release(token: i64) -> i32
 fn fixture_alive() -> i32
 fn fixture_releases() -> i32
+fn sample_alive() -> i32
+fn sample_drops() -> i32

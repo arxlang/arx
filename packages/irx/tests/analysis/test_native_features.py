@@ -11,7 +11,9 @@ import pytest
 
 from irx.analysis import ParsedModule, SemanticError, analyze_modules
 from irx.analysis.compute import ComputeOperation, ComputePlan
+from irx.analysis.exception_types import builtin_exception_module
 from irx.analysis.extensions.records import CALL_PLAN
+from irx.analysis.native_handles import NATIVE_HANDLE, NativeHandleCall
 from irx.analysis.resolved_nodes import SemanticInfo
 from irx.builder import Builder
 from irx.builder.runtime.registry import get_default_runtime_feature_registry
@@ -20,12 +22,14 @@ from irx.native import (
     ComputeKernel,
     NativeArtifact,
     NativeBinding,
+    NativeClassSpecialization,
     NativeFeature,
+    NativeHandleClassBinding,
 )
 from llvmlite import binding as llvm
 from typeguard import TypeCheckError
 
-from ..conftest import StaticImportResolver
+from ..conftest import StaticImportResolver, make_module
 
 
 def unavailable(
@@ -626,3 +630,128 @@ def test_table_io_host_capability_validates_shape(invalid: str) -> None:
                 ),
             ),
         )
+
+
+@pytest.mark.parametrize("generic", [False, True])
+def test_host_handle_provider(generic: bool) -> None:
+    """
+    title: Check and lower package capabilities supplied by a direct IRx host.
+    parameters:
+      generic: Select a class with a named scalar annotation slot.
+    """
+    loc = astx.SourceLocation(1, 1, source_name="device.xi")
+    slot = astx.AnnotationName(("T",), loc=loc)
+    contract = astx.AnnotationContractDecl(
+        "Scalar",
+        (
+            astx.AnnotationPattern(
+                (astx.AnnotationSlot("T", "Any", "required", loc),)
+            ),
+        ),
+        loc=loc,
+    )
+    value = slot if generic else astx.UInt16()
+    init = astx.FunctionPrototype(
+        "__init__",
+        astx.Arguments(astx.Argument("seed", value)),
+        astx.NoneType(),
+        loc=loc,
+    )
+    read = astx.FunctionPrototype("read", astx.Arguments(), value, loc=loc)
+    reset = astx.FunctionPrototype(
+        "reset", astx.Arguments(), astx.NoneType(), loc=loc
+    )
+    for proto in (init, read, reset):
+        proto.receiver_name = "self"
+    interface = astx.ClassInterfaceDecl(
+        "Device",
+        methods=(init, read, reset),
+        annotation_contract=contract if generic else None,
+        loc=loc,
+    )
+    methods = {"read": "host_read", "reset": "host_reset"}
+    spec = NativeClassSpecialization(
+        ("u16",) if generic else (), "host_create", "host_drop", methods
+    )
+    methods.clear()
+    feature = NativeFeature("package:fixture:device:adapter")
+    provider = NativeHandleClassBinding(interface, (feature.name,), (spec,))
+    exceptions = builtin_exception_module()
+    module = make_module(
+        "device",
+        astx.ImportFromStmt(
+            [astx.AliasExpr("RuntimeError")], module=exceptions.key
+        ),
+        interface,
+    )
+    if generic:
+        module.type_aliases = (
+            astx.TypeAliasDecl(
+                "Concrete",
+                astx.AnnotationApply(
+                    astx.AnnotationName(("Device",), loc=loc),
+                    (astx.UInt16(),),
+                    loc=loc,
+                ),
+                loc=loc,
+            ),
+        )
+    root = ParsedModule(
+        "device",
+        module,
+        native_features=(feature,),
+        class_bindings=(provider,),
+    )
+    resolver = StaticImportResolver({exceptions.key: exceptions})
+    session = analyze_modules(root, resolver)
+    wrapper = next(
+        node
+        for node in session.modules["device"].ast.nodes
+        if isinstance(node, astx.ClassDefStmt)
+    )
+    method = next(m for m in wrapper.methods if m.prototype.name == "read")
+    returned = method.body.nodes[0]
+    assert isinstance(returned, astx.FunctionReturn)
+    call = returned.value
+    assert isinstance(call, NativeHandleCall)
+    plan = cast(SemanticInfo, call.semantic).facts.require(NATIVE_HANDLE)
+    assert (plan.role, plan.symbol, plan.parameters, plan.result) == (
+        "method",
+        "host_read",
+        ("i64",),
+        "u16",
+    )
+    assert plan.features == (feature.name,)
+    assert method.prototype is not read
+    builder = Builder()
+    output = builder.translate_modules(root, resolver)
+    llvm.parse_assembly(output).verify()
+    assert 'call i32 @"host_create"(i16 zeroext' in output
+    assert 'call void @"host_drop"' in output
+    assert (
+        feature.name
+        in builder.translator.runtime_features.active_feature_names()
+    )
+    with pytest.raises(ValueError, match="declared module feature"):
+        ParsedModule("device", module, class_bindings=(provider,))
+    with pytest.raises(ValueError, match="duplicate native class"):
+        NativeHandleClassBinding(interface, (feature.name,), (spec, spec))
+
+
+def test_unregistered_native_handle_call() -> None:
+    """
+    title: Reject a host-built adapter call outside its registered class.
+    """
+    body = astx.Block()
+    body.append(
+        astx.FunctionReturn(NativeHandleCall("host_read", (), astx.Int32()))
+    )
+    module = make_module(
+        "client",
+        astx.FunctionDef(
+            astx.FunctionPrototype("main", astx.Arguments(), astx.Int32()),
+            body,
+        ),
+    )
+    with pytest.raises(SemanticError, match="requires its package binding"):
+        analyze_modules(ParsedModule("client", module), unavailable)

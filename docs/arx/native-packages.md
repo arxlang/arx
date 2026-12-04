@@ -103,3 +103,61 @@ Native compilation is a trusted build operation, not a sandbox for malicious
 dependencies. Compiler fixtures verify exact delivery of an existing JPEG and
 arbitrary binary bytes; real rendering/encoding and image correctness must be
 implemented and tested in the external library.
+
+## Native handle classes
+
+A package can publish a stateful class directly in its module’s `.xi` file.
+Declare the constructor and methods with `self`. Use fixed-width integer inputs,
+an integer or `none` method result, and `none` for the constructor.
+
+````arx
+```
+title: Package-owned sample interface
+```
+
+import List from stdlib.typing
+
+@[List]
+class Samples:
+  fn __init__(self, initial: element) -> none
+  fn read(self) -> element
+````
+
+Set `native.version = 2` and map the module to its usual artifact feature. Each
+supported specialization has one entry. Use an empty `arguments` list for a
+plain class. The compiler checks method coverage and ABI compatibility during
+semantic analysis. Version 1 continues to support free functions.
+
+```toml
+[native.modules."demo_native.samples"]
+features = ["backend"]
+
+[[native.classes."demo_native.samples.Samples"]]
+arguments = ["i32"]
+create = "sample_create"
+release = "sample_release"
+methods = { read = "sample_read" }
+```
+
+An application can write `sample: Samples[i32] = Samples(7)` and call
+`sample.read()`. Aliases share an ordinary Arx class reference. The final
+reference releases the native resource, including during exception cleanup.
+
+| C export                                                     | Adapter contract                                                                                                                                       |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `int32_t sample_create(int32_t initial, int64_t *out_token)` | On success, write a positive table token and return zero. On failure, roll back partial work and leave the caller’s zero-initialized output untouched. |
+| `int32_t sample_read(int64_t token, int32_t *out)`           | Validate the borrowed token. Write the result only on success. A method returning `none` omits this output parameter.                                  |
+| `void sample_release(int64_t token)`                         | Dispose of the live entry without unwinding. The wrapper invokes this once after a successful construction.                                            |
+
+A nonzero status raises `RuntimeError` with the operation and status before the
+wrapper reads the output. A successful constructor that returns an invalid token
+also raises. Keep allocations in the adapter and use generation-checked tokens
+to reject stale entries. Synchronize lookup, mutation and release when threads
+share a table.
+
+C++ producers export the functions with `extern "C"` and translate exceptions to
+status codes. Rust producers export `extern "C"` functions, prevent panic
+unwinding, and ship a target-compatible static archive plus its required system
+libraries. The fixture builds an archive with
+`rustc --edition=2021 --crate-type=staticlib -C panic=abort meter.rs -o libmeter.a`.
+The consuming package lists the archive as a `static_library` artifact.

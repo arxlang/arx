@@ -30,6 +30,12 @@ from irx.analysis.context import SemanticContext
 from irx.analysis.facts import FactKey, SemanticFact
 from irx.analysis.module_interfaces import ParsedModule
 from irx.analysis.module_symbols import qualified_class_name
+from irx.analysis.native_handles import (
+    SCALAR_NAMES,
+    SCALARS,
+    NativeHandleOperation,
+    materialize_handle,
+)
 from irx.analysis.numeric_policy import integer_bounds
 from irx.analysis.resolved_nodes import (
     FailedInferenceType,
@@ -48,7 +54,7 @@ from irx.diagnostics import (
     DiagnosticRelatedInformation,
     source_location_from_loc,
 )
-from irx.native import BuiltinClassBinding
+from irx.native import BuiltinClassBinding, NativeHandleClassBinding
 from irx.typecheck import copy_type, typechecked
 
 
@@ -450,12 +456,22 @@ class AnnotationResolver:
       resolving_aliases: Alias identities active during target resolution.
       builtins: Native collection providers keyed by canonical class
         identity.
+      handles: Registered package class interfaces.
+      handle_classes: Validated wrappers keyed by scalar specialization.
+      native_operations: Adapter plans keyed by generated call identity.
     """
 
     context: SemanticContext
     declarations: dict[Key, astx.AST] = field(default_factory=dict)
     type_aliases: dict[Key, astx.TypeAliasDecl] = field(default_factory=dict)
     resolving_aliases: set[Key] = field(default_factory=set)
+    native_operations: dict[int, NativeHandleOperation] = field(
+        default_factory=dict
+    )
+    handles: dict[Key, NativeHandleClassBinding] = field(default_factory=dict)
+    handle_classes: dict[Key, dict[tuple[str, ...], astx.ClassDefStmt]] = (
+        field(default_factory=dict)
+    )
     builtins: dict[Key, BuiltinClassBinding] = field(default_factory=dict)
     classes: dict[Key, astx.ClassDefStmt] = field(default_factory=dict)
     contracts: dict[Key, astx.AnnotationContractDecl] = field(
@@ -629,6 +645,65 @@ class AnnotationResolver:
                 module_key=key[0],
             )
 
+    def prepare_handle(
+        self,
+        key: Key,
+        handle: NativeHandleClassBinding,
+        symbols: dict[str, tuple[str, ...]],
+    ) -> None:
+        """
+        title: Validate declared specializations in their owning scope.
+        parameters:
+          key: Declaring module and class name.
+          handle: Package-owned interface binding.
+          symbols: ABI signatures already claimed in this compilation.
+        """
+        cls = handle.declaration
+        contract = self.contracts_for_class.get(key)
+        prepared = self.handle_classes.setdefault(key, {})
+        for spec in handle.specializations:
+            slots: dict[str, astx.DataType] = {}
+            if any(arg not in SCALARS for arg in spec.arguments):
+                self.context.diagnostics.add(
+                    "unsupported native class type argument", node=cls
+                )
+                continue
+            if contract is not None:
+                use = astx.AnnotationApply(
+                    astx.AnnotationName((key[1],), loc=cls.loc),
+                    tuple(SCALARS[s]() for s in spec.arguments),
+                    loc=cls.loc,
+                )
+                bound = bind_annotation(contract, use, self.context)
+                if bound is None:
+                    continue
+                slots = {
+                    name: t for name, t in bound.arguments if name is not None
+                }
+            elif spec.arguments:
+                self.context.diagnostics.add(
+                    "plain native classes require empty arguments", node=cls
+                )
+                continue
+            tree = AnnotationTree(self, key[0], slots)
+            methods = tuple(
+                cast(
+                    astx.FunctionPrototype, tree.rewrite(copy.deepcopy(proto))
+                )
+                for proto in cls.methods
+            )
+            wrapper = materialize_handle(
+                handle,
+                spec,
+                methods,
+                symbols,
+                self.native_operations,
+                self.context,
+            )
+            prepared[spec.arguments] = wrapper
+            if contract is None:
+                self.generated[key] = wrapper
+
     def specialize(
         self,
         key: Key,
@@ -650,6 +725,25 @@ class AnnotationResolver:
         )
         name = key[1] + "$" + hashlib.sha256(encoded.encode()).hexdigest()
         concrete = (key[0], name)
+        if concrete not in self.generated and key in self.handle_classes:
+            arguments = tuple(
+                SCALAR_NAMES.get(type(t), "") for _, t in bound.arguments
+            )
+            wrapper = self.handle_classes[key].get(arguments)
+            if wrapper is None:
+                self.context.diagnostics.add(
+                    f"no native class specialization for '{key[1]}' "
+                    "and these arguments",
+                    node=use,
+                    related=self.related(key),
+                )
+                return None
+            wrapper.name = name
+            self.origins[concrete] = key
+            info = SemanticInfo()
+            info.facts = info.facts.with_fact(BOUND_ANNOTATION, bound)
+            setattr(wrapper, "semantic", info)
+            self.generated[concrete] = wrapper
         if concrete not in self.generated and self.active.get(key) != concrete:
             if key in self.active:
                 self.context.diagnostics.add(
@@ -1242,6 +1336,13 @@ def prepare_annotations(
                 )
                 if isinstance(implementation, BuiltinClassBinding):
                     resolver.builtins[key] = implementation
+                elif isinstance(implementation, NativeHandleClassBinding):
+                    resolver.handles[key] = implementation
+                    resolver.classes[key] = astx.ClassDefStmt(
+                        node.name,
+                        annotation_contract=node.annotation_contract,
+                        loc=node.loc,
+                    )
                 else:
                     context.diagnostics.add(
                         f"class interface '{node.name}' requires "
@@ -1304,6 +1405,36 @@ def prepare_annotations(
             module_key=key[0],
         )
     affected = affected | resolver.register_type_defs(bindings)
+    context.diagnostics.raise_if_errors()
+    symbols: dict[str, tuple[str, ...]] = {}
+    for key, handle in resolver.handles.items():
+        with context.in_module(key[0]):
+            resolver.prepare_handle(key, handle, symbols)
+    if symbols:
+        abi_names: dict[type, str] = {**SCALAR_NAMES, astx.NoneType: "void"}
+        for module in modules:
+            tree = AnnotationTree(resolver, module.key)
+            for proto in module.ast.nodes:
+                if (
+                    not isinstance(proto, astx.FunctionPrototype)
+                    or proto.name not in symbols
+                    or not getattr(proto, "is_extern", False)
+                ):
+                    continue
+                with context.in_module(module.key):
+                    types = (
+                        proto.return_type,
+                        *(arg.type_ for arg in proto.args),
+                    )
+                    signature = tuple(
+                        abi_names.get(type(tree.rewrite(t)), "") for t in types
+                    )
+                    if symbols[proto.name] != signature:
+                        context.diagnostics.add(
+                            "conflicting native ABI for symbol "
+                            f"'{proto.name}'",
+                            node=proto,
+                        )
     context.diagnostics.raise_if_errors()
     views: dict[str, ParsedModule] = {}
     for module in modules:

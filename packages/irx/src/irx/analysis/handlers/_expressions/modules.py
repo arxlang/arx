@@ -41,6 +41,11 @@ from irx.analysis.handlers.base import (
     SemanticVisitorMixinBase,
 )
 from irx.analysis.iterables import resolve_iteration_builtin
+from irx.analysis.native_handles import (
+    NATIVE_HANDLE,
+    SCALARS,
+    NativeHandleCall,
+)
 from irx.analysis.numeric_literals import contextualize_literal
 from irx.analysis.ownership import (
     list_resource_ownership,
@@ -851,6 +856,31 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
         self._set_type(
             node, cast(astx.DataType | None, getattr(node, "type_", None))
         )
+
+    @SemanticAnalyzerCore.visit.dispatch
+    def visit(self, node: NativeHandleCall) -> None:
+        """
+        title: Check wrapper operands and attach their adapter plan.
+        parameters:
+          node: Generated call inside a native class method.
+        """
+        resolver = self.context.annotations
+        plan = resolver.native_operations.get(id(node)) if resolver else None
+        if plan is None:
+            self.context.diagnostics.add(
+                "native class call requires its package binding", node=node
+            )
+            self._set_type(node, FailedInferenceType())
+            return
+        for argument, expected in zip(node.args, plan.parameters, strict=True):
+            self.visit(argument)
+            if not isinstance(self._expr_type(argument), SCALARS[expected]):
+                self.context.diagnostics.add(
+                    "native class operand type mismatch", node=argument
+                )
+        self._set_type(node, node.type_)
+        info = self._semantic(node)
+        info.facts = info.facts.with_fact(NATIVE_HANDLE, plan)
 
     @SemanticAnalyzerCore.visit.dispatch
     def visit(self, node: astx.FunctionCall) -> None:

@@ -813,6 +813,15 @@ def _validate_data(data: dict[str, Any]) -> None:
     _validate_environment(data.get("environment"))
     if "native" in data:
         native = NativeConfig.from_data(data["native"])
+        for name, entries in native.classes.items():
+            if name.rpartition(".")[0] not in native.modules:
+                raise ArxProjectError(
+                    f"native class '{name}' requires a mapped module"
+                )
+            if len({item.arguments for item in entries}) != len(entries):
+                raise ArxProjectError(
+                    f"duplicate native class specialization for '{name}'"
+                )
         for names in native.modules.values():
             for name in names:
                 if name not in native.features:

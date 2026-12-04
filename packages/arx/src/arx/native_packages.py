@@ -11,7 +11,13 @@ from pathlib import Path, PureWindowsPath
 import astx
 
 from irx.analysis.module_interfaces import ParsedModule
-from irx.native import NativeArtifact, NativeBinding, NativeFeature
+from irx.native import (
+    NativeArtifact,
+    NativeBinding,
+    NativeClassSpecialization,
+    NativeFeature,
+    NativeHandleClassBinding,
+)
 from packaging.utils import canonicalize_name
 
 from arx import settings
@@ -183,7 +189,37 @@ def prepare_module(
         if isinstance(node, astx.FunctionPrototype)
         and getattr(node, "is_extern", False)
     )
-    if not declarations:
+    interfaces = {
+        node.name: node
+        for node in module.nodes
+        if isinstance(node, astx.ClassInterfaceDecl)
+    }
+    classes: list[NativeHandleClassBinding] = []
+    for full_name, entries in native.classes.items():
+        module_name, _, name = full_name.rpartition(".")
+        if module_name != key:
+            continue
+        interface = interfaces.get(name)
+        if interface is None or expected.interface is None:
+            raise settings.ArxProjectError(
+                f"native class '{full_name}' requires its .xi declaration"
+            )
+        try:
+            classes.append(
+                NativeHandleClassBinding(
+                    interface,
+                    qualified,
+                    tuple(
+                        NativeClassSpecialization(
+                            e.arguments, e.create, e.release, e.methods
+                        )
+                        for e in entries
+                    ),
+                )
+            )
+        except ValueError as error:
+            raise settings.ArxProjectError(str(error)) from error
+    if not declarations and not classes:
         raise settings.ArxProjectError(
             f"native module '{key}' has no extern declarations"
         )
@@ -192,6 +228,7 @@ def prepare_module(
         module,
         key,
         str(origin),
+        class_bindings=tuple(classes),
         native_features=tuple(
             resolve_feature(
                 qualified_name, native.features[name], manifest.parent

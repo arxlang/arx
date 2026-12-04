@@ -7,7 +7,7 @@ package = "native_fixture"
 src_dir = "src"
 
 [native]
-version = 1
+version = 2
 
 [native.features.backend]
 
@@ -18,3 +18,18 @@ include_dirs = ["native"]
 
 [native.modules."native_fixture.bridge"]
 features = ["backend"]
+
+[native.modules."native_fixture.samples"]
+features = ["backend"]
+
+[[native.classes."native_fixture.samples.Samples"]]
+arguments = ["i32"]
+create = "sample_create"
+release = "sample_release"
+methods = { read = "sample_read", set_value = "sample_set", adjust = "sample_adjust" }
+
+[[native.classes."native_fixture.samples.Meter"]]
+arguments = []
+create = "sample_create"
+release = "sample_release"
+methods = { read = "sample_read" }

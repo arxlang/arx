@@ -12,6 +12,7 @@ from public import private
 from irx.analysis.arrow_conversion import ARROW_RESOURCES
 from irx.analysis.extensions.records import CALL_PLAN, CallPlan
 from irx.analysis.memory import ClassHandlePlan
+from irx.analysis.native_handles import NATIVE_HANDLE, NativeHandleCall
 from irx.analysis.ownership import resource_ownership
 from irx.analysis.resolved_nodes import (
     CallingConvention,
@@ -54,6 +55,8 @@ from irx.builder.lowering.sequences import adapt_sequence
 from irx.builder.lowering.sets import lower_set_operation
 from irx.builder.lowering.text import lower_text_operation
 from irx.builder.runtime import safe_pop
+from irx.builder.runtime.features import declare_external_function
+from irx.builder.runtime.file import FILE_ERROR_CAPACITY
 from irx.builder.runtime.record_batch_api import is_checked_native_facade
 from irx.builder.state import (
     CleanupAction,
@@ -772,6 +775,116 @@ class FunctionVisitorMixin(ClassVisitorMixin):
             exception_role="TypeError",
         )
         return builder.extract_value(value, 0)
+
+    @VisitorCore.visit.dispatch
+    def visit(self, node: NativeHandleCall) -> None:
+        """
+        title: Call a checked adapter and guard each output before use.
+        parameters:
+          node: Generated call inside a native class method.
+        """
+        info: SemanticInfo = require_semantic_metadata(
+            getattr(node, "semantic", None),
+            node=node,
+            metadata="native class adapter",
+            context="native class",
+        )
+        plan = info.facts.require(NATIVE_HANDLE, node=node)
+        visitor = cast("Visitor", self)
+        for feature in plan.features:
+            self.activate_runtime_feature(feature)
+        builder = self._llvm.ir_builder
+        arguments = []
+        for operand in node.args:
+            self.visit(operand)
+            arguments.append(
+                require_lowered_value(
+                    safe_pop(self.result_stack),
+                    node=operand,
+                    context=plan.symbol,
+                )
+            )
+        types: list[ir.Type] = [
+            ir.IntType(int(name[1:])) for name in plan.parameters
+        ]
+        i32 = ir.IntType(32)
+        if plan.role == "release":
+            release = declare_external_function(
+                self._llvm.module,
+                plan.symbol,
+                ir.FunctionType(ir.VoidType(), types),
+            )
+            with builder.if_then(
+                builder.icmp_signed(
+                    ">", arguments[0], ir.Constant(ir.IntType(64), 0)
+                )
+            ):
+                builder.call(release, arguments)
+            return
+        output = None
+        if plan.result:
+            result_type = ir.IntType(int(plan.result[1:]))
+            output = self.create_entry_block_alloca(
+                "native.output", result_type
+            )
+            if plan.role == "create":
+                builder.store(ir.Constant(result_type, 0), output)
+            arguments.append(output)
+            types.append(result_type.as_pointer())
+        adapter = declare_external_function(
+            self._llvm.module, plan.symbol, ir.FunctionType(i32, types)
+        )
+        extensions = {
+            index: ("signext" if scalar.startswith("i") else "zeroext",)
+            for index, scalar in enumerate(plan.parameters)
+            if scalar in {"i8", "i16", "u8", "u16"}
+        }
+        for index, (attribute,) in extensions.items():
+            adapter.args[index].add_attribute(attribute)
+        status = builder.call(adapter, arguments, arg_attrs=extensions)
+        with builder.if_then(
+            builder.icmp_signed("!=", status, ir.Constant(i32, 0)),
+            likely=False,
+        ):
+            message = visitor.file_error_buffer()
+            formatter = self.require_runtime_symbol("libc", "snprintf")
+            builder.call(
+                formatter,
+                [
+                    message,
+                    ir.Constant(
+                        formatter.function_type.args[1], FILE_ERROR_CAPACITY
+                    ),
+                    visitor.exception_string(
+                        f"{plan.symbol} failed with status %d"
+                    ),
+                    status,
+                ],
+            )
+            visitor.raise_runtime_exception(
+                node,
+                "RuntimeError",
+                message,
+                code="ARX-RUNTIME-NATIVE-CLASS-001",
+            )
+        if output is not None:
+            value = builder.load(output)
+            if plan.role == "create":
+                with builder.if_then(
+                    builder.icmp_signed(
+                        "<=", value, ir.Constant(value.type, 0)
+                    ),
+                    likely=False,
+                ):
+                    visitor.raise_runtime_exception(
+                        node,
+                        "RuntimeError",
+                        visitor.exception_string(
+                            f"{plan.symbol} returned an invalid token"
+                        ),
+                        code="ARX-RUNTIME-NATIVE-CLASS-001",
+                    )
+            self.result_stack.append(value)
 
     @VisitorCore.visit.dispatch
     def visit(self, node: astx.FunctionCall) -> None:

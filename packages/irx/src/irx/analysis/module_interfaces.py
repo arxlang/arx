@@ -21,6 +21,7 @@ from irx.native import (
     ClassImplementationBinding,
     NativeBinding,
     NativeFeature,
+    NativeHandleClassBinding,
     TableIOOperation,
 )
 from irx.typecheck import typechecked
@@ -123,6 +124,12 @@ class ParsedModule:
                 if binding.family in families:
                     raise ValueError("duplicate native collection family")
                 families.add(binding.family)
+            elif isinstance(binding, NativeHandleClassBinding):
+                available = {f.name for f in self.native_features}
+                if not set(binding.features) <= available:
+                    raise ValueError(
+                        "native class requires a declared module feature"
+                    )
         validate_file_registration(self.native_file_class, self.ast)
         validate_exception_registration(self.exception_classes, self.ast)
         for declaration in self.native_arrow_classes:
