@@ -46,6 +46,7 @@ from irx.typecheck import typechecked
 
 
 @private
+@typechecked
 class AnnotationSite(Enum):
     """
     title: Position at which the concrete type must be usable.

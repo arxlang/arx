@@ -210,7 +210,8 @@ class ParserCore(ParserMixinBase):
                 and not self.is_type_alias_decl_start()
             ):
                 raise ParserException(
-                    "Interfaces accept imports, aliases and bodyless functions"
+                    "Interfaces accept imports, type aliases, annotation "
+                    "contracts and bodyless functions"
                 )
             if self._is_operator(";"):
                 self.tokens.get_next_token()

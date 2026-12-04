@@ -491,6 +491,9 @@ def test_paired_module_aliases_and_imports(tmp_path: Path) -> None:
     [
         ("fn item() -> i32", "fn item() -> i32:\n  return 1", "duplicate"),
         ("type Item = i32", "type Item = i64", "duplicate"),
+        ("type Shape[Any]", "type Shape = i32", "duplicate"),
+        ("type Shape = i32", "type Shape[Any]", "duplicate"),
+        ("type Shape[Any]", "class Shape:\n  value: i32", "duplicate"),
         ("import stdlib.math as m", "import stdlib.memory as m", "duplicate"),
         ("type Item = Row", "type Row = Item", "cyclic"),
     ],
