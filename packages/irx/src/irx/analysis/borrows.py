@@ -9,6 +9,7 @@ import astx
 from public import private
 
 from irx.analysis.class_lifecycle import lifecycle_children
+from irx.analysis.collection_base import collection_base_access
 from irx.analysis.context import BorrowAccessCheck, SemanticContext
 from irx.analysis.handlers.base import SemanticAnalyzerCore
 from irx.analysis.numeric_literals import numeric_constant
@@ -594,6 +595,21 @@ def analyze_call_borrow_operand(
         place = (
             ResolvedBorrowPlace(root, root.type_) if root is not None else None
         )
+    elif symbol is not None and isinstance(symbol.type_, astx.ClassType):
+        analyzer.visit(source)
+        projected = collection_base_access(analyzer, source, operand.access)
+        if projected is None:
+            analyzer.context.diagnostics.add(
+                "only native collection subclasses can be "
+                "borrowed as collections",
+                node=operand,
+            )
+            place = None
+        else:
+            assert projected.semantic.resolved_type is not None
+            place = ResolvedBorrowPlace(
+                symbol, projected.semantic.resolved_type, field=projected
+            )
     elif isinstance(
         source,
         (

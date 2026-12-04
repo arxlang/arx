@@ -27,6 +27,7 @@ from irx.analysis.class_lifecycle import (
     validate_file_fields,
     validate_hook,
 )
+from irx.analysis.collection_base import CollectionBaseField
 from irx.analysis.handlers._declarations.class_methods import (
     IMPLICIT_METHOD_RECEIVER_NAME,
     DeclarationClassMethodVisitorMixin,
@@ -158,7 +159,9 @@ class DeclarationClassMemberVisitorMixin(DeclarationClassMethodVisitorMixin):
                     node=attribute,
                     code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,
                 )
-            if isinstance(
+            if isinstance(attribute, CollectionBaseField):
+                pass
+            elif isinstance(
                 attribute_type,
                 (astx.ListType, astx.Bytes, astx.RuntimeSetType),
             ):

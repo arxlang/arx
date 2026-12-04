@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 @typechecked
 def lower_materialization(
     visitor: VisitorCore,
-    node: astx.FunctionCall,
+    node: astx.AST,
     plan: ResolvedMaterialization,
 ) -> None:
     """

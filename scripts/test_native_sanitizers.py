@@ -191,6 +191,24 @@ def main() -> None:
             cxx,
         )
         check_generated_ownership(
+            fixtures / "test_collection_inheritance.x",
+            ("test_native_collection_subclasses",),
+            work,
+            flags,
+            env,
+            cc,
+            cxx,
+        )
+        check_generated_ownership(
+            fixtures / "test_sets.x",
+            ("test_set_errors_and_growth",),
+            work,
+            flags,
+            env,
+            cc,
+            cxx,
+        )
+        check_generated_ownership(
             fixtures / "test_class_lifecycle.x",
             (
                 "test_const_field_borrows",

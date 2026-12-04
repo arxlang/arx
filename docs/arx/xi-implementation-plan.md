@@ -2,8 +2,8 @@
 
 **Delivery status.** M1 merged in
 [#287](https://github.com/arxlang/arx/pull/287).
-[#288](https://github.com/arxlang/arx/pull/288) is the single M2 implementation
-PR. M3–M6 are planned. Each milestone below identifies the owning files, the
+M2 merged in [#288](https://github.com/arxlang/arx/pull/288).
+This change implements M3. M4–M6 are planned. Each milestone below identifies the owning files, the
 interfaces carried forward, and the required proof.
 
 ## Agreed class annotation syntax and milestone acceptance
@@ -517,6 +517,15 @@ existing runtime semantics.
    missing mapping or conflicting signature fails analysis. Do not promise a new
    method because it parses. Keep native list/set storage, C exports and
    copy/move rules intact.
+
+6. **Inherit native classes and their annotation signatures.** A source
+   subclass inherits its base's annotation contract through module aliases and
+   further subclasses. The instance owns one native descriptor for its entire
+   lifetime. Subclass methods can use the contract's named element slot.
+   Ordinary assignment shares the class handle. A class-defined `__copy__`
+   controls copying the subclass and its fields. A call-scoped base borrow
+   pins the instance and checks exclusivity across aliases. Destruction releases
+   the descriptor once, including after an exception during construction.
 
 **Proof.** Run existing `test_lists.x`, `test_sets.x`,
 `packages/irx/tests/test_dynamic_list.py`, `test_set.py` and the existing list

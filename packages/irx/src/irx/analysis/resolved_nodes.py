@@ -23,6 +23,7 @@ from irx.analysis.numeric_policy import (
     classify_numeric_conversion,
 )
 from irx.builtins.collections.sets import SetCode
+from irx.native import BuiltinClassBinding
 from irx.typecheck import typechecked
 
 
@@ -1331,6 +1332,7 @@ class SemanticBinding:
       class_: Class being processed.
       module: Module to process.
       type_def: Effective source declaration defining the class annotation.
+      builtin_class: '...'
     """
 
     kind: str
@@ -1341,6 +1343,7 @@ class SemanticBinding:
     class_: SemanticClass | None = None
     module: SemanticModule | None = None
     type_def: astx.AnnotationContractDecl | None = None
+    builtin_class: BuiltinClassBinding | None = None
 
 
 @public

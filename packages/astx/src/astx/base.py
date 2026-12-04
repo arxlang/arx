@@ -68,10 +68,14 @@ class SourceLocation:
       line: Source line coordinate.
       col: Source column coordinate.
       source_name: Optional filename or resource origin.
+      end_line: '...'
+      end_col: '...'
     """
 
     line: int
     col: int
+    end_line: int | None = None
+    end_col: int | None = None
 
     def __init__(
         self, line: int, col: int, *, source_name: str | None = None
@@ -225,6 +229,7 @@ class ASTKind(Enum):
     AnnotationApplyKind = -908
     AnnotationGroupKind = -909
     PackExpansionKind = -910
+    ClassInterfaceDeclKind = -911
 
     # subscrpts
     SubscriptExprKind = -1000

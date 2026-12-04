@@ -22,6 +22,7 @@ from irx.analysis.resolved_nodes import ResolvedExceptionType, SemanticBinding
 from irx.diagnostics import DiagnosticBag, DiagnosticCodes
 from irx.native import (
     BUILTIN_RUNTIME_FEATURES,
+    ClassImplementationBinding,
     ComputeKernel,
     MemoryOperation,
     NativeFeature,
@@ -79,6 +80,7 @@ def _declared_importable_names(module: astx.Module) -> set[str]:
             (
                 astx.StructDefStmt,
                 astx.ClassDefStmt,
+                astx.ClassInterfaceDecl,
                 astx.AnnotationContractDecl,
             ),
         ):
@@ -112,6 +114,7 @@ class CompilationSession:
       runtime_exception_types: Types of runtime exception.
       _resolution_cache: Resolution cache.
       _probe_cache: Probe cache.
+      class_bindings: '...'
     """
 
     root: ParsedModule
@@ -127,6 +130,9 @@ class CompilationSession:
         default=BUILTIN_RUNTIME_FEATURES, init=False
     )
     native_features: dict[str, NativeFeature] = field(default_factory=dict)
+    class_bindings: dict[int, ClassImplementationBinding] = field(
+        default_factory=dict
+    )
     native_bindings: dict[int, tuple[str, ...]] = field(default_factory=dict)
     native_table_io: dict[int, TableIOOperation] = field(default_factory=dict)
     native_compute: dict[int, ComputeKernel] = field(default_factory=dict)
@@ -186,6 +192,8 @@ class CompilationSession:
         parameters:
           module: Module to process.
         """
+        for class_binding in module.class_bindings:
+            self.class_bindings[id(class_binding.declaration)] = class_binding
         for feature in module.native_features:
             known_artifacts = {
                 (artifact.kind, artifact.path): artifact

@@ -290,6 +290,7 @@ class ExpressionParserMixin(ParserMixinBase):
             if (
                 expr.name not in self.known_class_names
                 and expr.name not in self.imported_type_names
+                and expr.name not in {"list", "set"}
                 and len(parts) == 1
             ):
                 return None
@@ -384,25 +385,6 @@ class ExpressionParserMixin(ParserMixinBase):
                 finally:
                     self.tokens.ignore_indentation = previous_layout
                 self._consume_operator(")")
-                if (
-                    member_name == "append"
-                    and isinstance(expr, astx.Identifier)
-                    and self._is_list_name(expr.name)
-                ):
-                    if template_args is not None:
-                        raise ParserException(
-                            "List append does not accept template arguments."
-                        )
-                    if keywords:
-                        raise ParserException(
-                            "List append does not accept keywords."
-                        )
-                    if len(args) != 1:
-                        raise ParserException(
-                            "List append expects exactly one argument."
-                        )
-                    expr = astx.ListAppend(expr, args[0])
-                    continue
                 class_name = self._class_name_from_expr(expr)
                 if class_name is not None:
                     expr = astx.StaticMethodCall(

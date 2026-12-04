@@ -703,14 +703,6 @@ def test_empty_call_arguments_are_rejected(call: str) -> None:
         _parse_module(f"fn read() -> none:\n  {call}\n")
 
 
-def test_require_explicit_list_parameter_borrow() -> None:
-    """
-    title: Diagnose the previous implicit list parameter spelling.
-    """
-    with pytest.raises(ParserException, match="List parameters require"):
-        _parse_module("fn read(items: list[i32]) -> none:\n  return none\n")
-
-
 @pytest.mark.parametrize("text", ["+=", ";", ":", "&", "&&", "|", "<<", ">>"])
 def test_compound_operator_detection_ignores_literal_contents(
     text: str,
@@ -1037,7 +1029,7 @@ def test_elif_branch_bindings_do_not_leak() -> None:
     )
     branch = tree.nodes[0]
     assert isinstance(branch, astx.IfStmt)
-    assert isinstance(branch.then.nodes[1], astx.ListAppend)
+    assert isinstance(branch.then.nodes[1], astx.MethodCall)
     assert branch.else_ is not None
     alternative = branch.else_.nodes[0]
     assert isinstance(alternative, astx.IfStmt)
@@ -1771,8 +1763,8 @@ def test_grouped_type_annotations_preserve_block_layout() -> None:
     argument = read.prototype.args.nodes[0]
     assert argument.borrow_access is astx.BorrowAccess.read_only
     parameter = argument.type_
-    assert isinstance(parameter, astx.ListType)
-    assert isinstance(parameter.element_types[0], astx.Int32)
+    assert isinstance(parameter, astx.AnnotationApply)
+    assert isinstance(parameter.arguments[0], astx.Int32)
     assert isinstance(read.prototype.return_type, astx.Int32)
     assert len(read.body.nodes) == 2
     assert isinstance(read.body.nodes[0].type_, astx.Int32)

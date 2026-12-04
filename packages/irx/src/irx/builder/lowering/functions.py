@@ -772,12 +772,23 @@ class FunctionVisitorMixin(ClassVisitorMixin):
         )
         return builder.extract_value(value, 0)
 
-    @VisitorCore.visit.dispatch
+    @VisitorCore.visit.dispatch  # type: ignore[attr-defined,untyped-decorator]
     def visit(self, node: astx.FunctionCall) -> None:
         """
         title: Visit FunctionCall nodes.
         parameters:
           node: Syntax node to process.
+        """
+        depth = len(self.cleanup_stack)
+        self.lower_function_call(node)
+        cast(VisitorCore, self).end_collection_loans(depth)
+
+    @private
+    def lower_function_call(self, node: astx.FunctionCall) -> None:
+        """
+        title: Emit a resolved call with any projected collection loans live.
+        parameters:
+          node: Analyzed call.
         """
         if lower_set_operation(cast(VisitorCore, self), node):
             return
@@ -805,7 +816,7 @@ class FunctionVisitorMixin(ClassVisitorMixin):
             return
         if isinstance(info, SemanticInfo) and info.resolved_method_call:
             result = self.lower_instance_method(
-                node, node.args[0], info.resolved_method_call
+                node, next(iter(node.args)), info.resolved_method_call
             )
             if result is not None:
                 self._register_call_result_cleanup(node, result)
@@ -898,7 +909,24 @@ class FunctionVisitorMixin(ClassVisitorMixin):
         parameters:
           node: Syntax node to process.
         """
+        depth = len(self.cleanup_stack)
+        self.lower_method_call(node)
+        cast(VisitorCore, self).end_collection_loans(depth)
+
+    @private
+    def lower_method_call(self, node: astx.MethodCall) -> None:
+        """
+        title: Emit a resolved call with any projected collection loans live.
+        parameters:
+          node: Analyzed call.
+        """
         if lower_set_operation(cast(VisitorCore, self), node):
+            return
+        info = getattr(node, "semantic", None)
+        if isinstance(info, SemanticInfo) and info.materialization is not None:
+            lower_materialization(
+                cast(VisitorCore, self), node, info.materialization
+            )
             return
         if lower_collection_access(cast(VisitorCore, self), node):
             return

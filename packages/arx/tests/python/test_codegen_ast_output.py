@@ -3617,13 +3617,15 @@ def test_collection_access_paths_have_equivalent_semantics() -> None:
         normalized = inferred_info.normalized_collection
         assert normalized is not None
         if isinstance(typed, astx.MethodCall):
-            # Only metadata pairs change to generic calls on both sides.
-            assert typed.method_name in {"nrows", "ncols"}
+            assert typed.method_name in {"append", "nrows", "ncols"}
             assert typed_info.normalized_collection is not None
             assert type(typed_info.normalized_collection) is type(normalized)
-            assert isinstance(typed_info.resolved_type, astx.Int64)
+            expected = (
+                astx.Int32 if typed.method_name == "append" else astx.Int64
+            )
+            assert isinstance(typed_info.resolved_type, expected)
         else:
-            # List append and both column forms keep their unmigrated paths.
+            # Both column forms use dedicated nodes for a typed frame.
             assert typed_info.normalized_collection is None
             assert type(normalized) is type(typed)
         assert same_type(typed_info.resolved_type, inferred_info.resolved_type)
@@ -3896,6 +3898,8 @@ def test_metadata_counts_preserve_evaluation_and_lifetimes(
         ("keys: set[f64]", "set keys must be integers, Booleans or strings"),
         ("keys: list[set[i32]]", "sets inside containers/unions"),
         ("keys: auto = set()", "annotate empty sets"),
+        ("keys: auto = set(1)", "typed list or set"),
+        ("keys: auto = set(1, 2)", "zero or one positional"),
         ('keys: set[i32] = {1}\nkeys.add("text")', "set.add argument"),
         (
             "keys: set[i32] = {1}\n"
@@ -3972,7 +3976,11 @@ def test_annotation_class_import_identity(tmp_path: Path) -> None:
     entry = tmp_path / "main.x"
     entry.write_text(source, encoding="utf-8")
     ArxIO.string_to_buffer(source)
-    root = ParsedModule("main", Parser().parse(Lexer().lex()), str(entry))
+    root = ParsedModule(
+        "main",
+        inject_ambient_builtin_imports(Parser().parse(Lexer().lex())),
+        str(entry),
+    )
     session = analyze_modules(root, FileImportResolver((str(entry),)))
     type_def = session.visible_bindings["cells"]["Cell"].type_def
     assert type_def is not None and type_def.name == "Pair"
@@ -4125,3 +4133,51 @@ def test_explicit_constructor_type_mismatch() -> None:
     )
     with pytest.raises(SemanticError, match="cannot assign"):
         ArxBuilder().translate(Parser().parse(Lexer().lex()))
+
+
+def test_nullable_set_key_span() -> None:
+    """
+    title: Report one semantic diagnostic covering the entire key.
+    """
+    line = "  keys: set[i64 | none] = set()"
+    ArxIO.string_to_buffer(f"fn main() -> i32:\n{line}\n  return 0\n")
+    with pytest.raises(SemanticError) as error:
+        ArxBuilder().translate(Parser().parse(Lexer().lex()))
+    (diagnostic,) = error.value.diagnostics.diagnostics
+    assert diagnostic.code == DiagnosticCodes.SEMANTIC_TYPE_MISMATCH
+    location = diagnostic.resolved_source()
+    assert location is not None
+    assert (location.line, location.col, location.end_col) == (
+        2,
+        line.index("i64") + 1,
+        line.index("]") + 1,
+    )
+
+
+def test_imported_native_subclass_signature(tmp_path: Path) -> None:
+    """
+    title: An imported subclass carries its inherited annotation signature.
+    parameters:
+      tmp_path: '...'
+    """
+    (tmp_path / "models.x").write_text(
+        "```\ntitle: Native subclasses\n```\n"
+        "import list as Base from builtins.collections\n"
+        "class History(Base):\n  fn record(self, item: element) -> none:\n"
+        "    self.append(item)\n"
+        "class Journal(History):\n  label: i32 = 1\n",
+        encoding="utf-8",
+    )
+    source = (
+        "```\ntitle: Consume a subclass by alias\n```\n"
+        "import Journal as Log from models\n"
+        "fn main() -> i32:\n  journal: Log[i32] = Log()\n"
+        "  journal.record(8)\n  return journal[0] - 8\n"
+    )
+    entry = tmp_path / "main.x"
+    entry.write_text(source, encoding="utf-8")
+    ArxIO.string_to_buffer(source)
+    root = ParsedModule("main", Parser().parse(Lexer().lex()), str(entry))
+    llvm.parse_assembly(
+        ArxBuilder().translate_modules(root, FileImportResolver((str(entry),)))
+    ).verify()

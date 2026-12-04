@@ -36,6 +36,7 @@ from irx.analysis.class_lifecycle import (
     reject_hook_call,
 )
 from irx.analysis.collection_access import resolve_collection_access
+from irx.analysis.collection_base import CollectionBaseAccess
 from irx.analysis.file_io import (
     resolve_file_method,
     validate_file_method_arguments,
@@ -63,8 +64,10 @@ from irx.analysis.resolved_nodes import (
     SemanticClass,
     SemanticClassMember,
 )
+from irx.analysis.sequences import resolve_materialization
+from irx.analysis.sets import resolve_set_constructor
 from irx.analysis.text import resolve_text_call, text_error
-from irx.analysis.types import display_type_name, is_string_type
+from irx.analysis.types import display_type_name, is_string_type, same_type
 from irx.analysis.validation import validate_call
 from irx.diagnostics import DiagnosticCodes
 from irx.typecheck import typechecked
@@ -144,6 +147,21 @@ class ExpressionClassAccessVisitorMixin(ExpressionClassSupportVisitorMixin):
           node: Syntax node to process.
         """
         self._semantic(node).resolved_class_construction = None
+        if isinstance(node.specialization, astx.RuntimeSetType):
+            self._semantic(node).literal_context = node.specialization
+            resolve_set_constructor(cast(SemanticAnalyzerCore, self), node)
+            return
+        if isinstance(node.specialization, astx.ListType):
+            resolve_materialization(
+                cast(SemanticAnalyzerCore, self), node, binary=False
+            )
+            if self._expr_type(node) is not None and not same_type(
+                self._expr_type(node), node.specialization
+            ):
+                self.context.diagnostics.add(
+                    "list constructor element types must match", node=node
+                )
+            return
         if isinstance(node.specialization, astx.ClassType):
             concrete = self._resolve_class_from_type(
                 node.specialization,
@@ -178,6 +196,14 @@ class ExpressionClassAccessVisitorMixin(ExpressionClassSupportVisitorMixin):
           node: Constructor call being checked.
         returns: Whether this call names an annotation declaration.
         """
+        if binding is not None and binding.builtin_class is not None:
+            if binding.builtin_class.family == "set":
+                resolve_set_constructor(cast(SemanticAnalyzerCore, self), node)
+            else:
+                resolve_materialization(
+                    cast(SemanticAnalyzerCore, self), node, binary=False
+                )
+            return True
         if binding is None or binding.kind not in {
             "annotation_class",
             "annotation_contract",
@@ -842,6 +868,8 @@ class ExpressionClassAccessVisitorMixin(ExpressionClassSupportVisitorMixin):
         parameters:
           node: Syntax node to process.
         """
+        if isinstance(node, CollectionBaseAccess):
+            return
         self._semantic(node).normalized_collection = None
         self._semantic(node).resource_ownership = None
         self.visit(node.value)

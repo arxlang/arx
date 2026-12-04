@@ -35,6 +35,7 @@ class ImportParserMixin(ParserMixinBase):
         if (
             module_path
             in {
+                builtins.BUILTIN_COLLECTION_MODULE,
                 builtins.BUILTIN_FILE_MODULE,
                 builtins.BUILTIN_EXCEPTION_MODULE,
             }

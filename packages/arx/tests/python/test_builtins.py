@@ -28,6 +28,7 @@ def test_bundled_builtin_package_data_is_present() -> None:
     title: Bundled builtin sources are present in package resources.
     """
     assert builtins.list_builtin_modules() == (
+        "collections",
         "exceptions",
         "files",
     )
@@ -150,6 +151,7 @@ def test_ambient_imports_do_not_require_a_range_module() -> None:
     assert [item.module for item in implicit_imports] == [
         "builtins.files",
         "builtins.exceptions",
+        "builtins.collections",
     ]
 
 

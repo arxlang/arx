@@ -105,6 +105,8 @@ def _has_top_level_binding_name(
       binding_name: Name of binding.
     returns: Whether one module already binds a top-level name.
     """
+    if any(alias.name == binding_name for alias in module.type_aliases):
+        return True
     for node in module.nodes:
         if isinstance(node, (astx.ImportStmt, astx.ImportFromStmt)):
             for alias in node.names:
@@ -130,6 +132,7 @@ def _has_top_level_binding_name(
                 node,
                 (
                     astx.AnnotationContractDecl,
+                    astx.ClassInterfaceDecl,
                     astx.StructDefStmt,
                     astx.ClassDefStmt,
                     astx.VariableDeclaration,
@@ -150,11 +153,12 @@ def inject_ambient_builtin_imports(module: astx.Module) -> astx.Module:
     returns: 'Result of this operation: inject compiler-provided builtin
       bindings into one module AST.'
     """
-    from arx.builtin_files import needs_file_builtin  # noqa: PLC0415
+    from arx.builtin_files import native_builtin_names  # noqa: PLC0415
 
     if module.name == arx_builtins.BUILTIN_EXCEPTION_MODULE:
         return module
-    needs_file = needs_file_builtin(module)
+    needed = native_builtin_names(module)
+    needs_file = arx_builtins.BUILTIN_FILE in needed
     implicit_imports = arx_builtins.get_ambient_builtin_imports(module.name)
     missing_imports: list[astx.ImportFromStmt] = []
 
@@ -167,7 +171,11 @@ def inject_ambient_builtin_imports(module: astx.Module) -> astx.Module:
         names = tuple(
             alias.name
             for alias in import_node.names
-            if not _has_imported_name(module, module_name, alias.name)
+            if (
+                module_name != arx_builtins.BUILTIN_COLLECTION_MODULE
+                or alias.name in needed
+            )
+            and not _has_imported_name(module, module_name, alias.name)
             and not _has_top_level_binding_name(module, alias.name)
         )
         if not names:
@@ -627,6 +635,9 @@ class FileImportResolver:
             ast=module_ast,
             display_name=requested_specifier,
             origin=builtin_asset.origin,
+            class_bindings=arx_builtins.collection_bindings(module_ast)
+            if requested_specifier == arx_builtins.BUILTIN_COLLECTION_MODULE
+            else (),
             exception_classes=tuple(
                 node
                 for node in module_ast.nodes

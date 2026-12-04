@@ -908,10 +908,9 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
             info.resolved_type = None
             resolve_iteration_builtin(cast(SemanticAnalyzerCore, self), node)
             return
-        if (
-            node.fn in {"list", "bytes", "set"}
-            and self.bindings.resolve(node.fn) is None
-        ):
+        binding = self.bindings.resolve(node.fn)
+        builtin = binding.builtin_class if binding is not None else None
+        if builtin is not None or (node.fn == "bytes" and binding is None):
             info.resolved_call = None
             info.resolved_callable = None
             info.resolved_function = None
@@ -922,10 +921,14 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
                     code=DiagnosticCodes.SEMANTIC_UNRESOLVED_NAME,
                 )
                 return
-            if node.fn == "set":
+            if builtin is not None and builtin.family == "set":
                 resolve_set_constructor(cast(SemanticAnalyzerCore, self), node)
             else:
-                resolve_materialization(cast(SemanticAnalyzerCore, self), node)
+                resolve_materialization(
+                    cast(SemanticAnalyzerCore, self),
+                    node,
+                    binary=builtin is None,
+                )
             return
         if info.resolved_text_operation is not None:
             info.resource_ownership = None

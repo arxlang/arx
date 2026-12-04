@@ -2,5 +2,5 @@
 title: Reusable positional type annotation contracts
 ```
 
-type List[Any]
-type Set[Any]
+type List[element: Any]
+type Set[element: Any]

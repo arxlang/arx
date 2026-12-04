@@ -20,7 +20,14 @@ from public import private
 from irx.analysis.arrow_conversion import contains_arrow
 from irx.analysis.borrows import analyze_list_index_base, check_borrow_access
 from irx.analysis.class_lifecycle import contains_class
-from irx.analysis.collection_access import resolve_collection_access
+from irx.analysis.collection_access import (
+    attach_collection_operation,
+    resolve_collection_access,
+)
+from irx.analysis.collection_base import (
+    CollectionBaseAccess,
+    collection_base_access,
+)
 from irx.analysis.collections import (
     collection_contains_types,
     collection_supports_sequence_search,
@@ -575,6 +582,15 @@ class ExpressionLiteralVisitorMixin(SemanticVisitorMixinBase):
         info.range_access = False
         info.sequence_access = None
         self.visit(node.base)
+        analyzer = cast(SemanticAnalyzerCore, self)
+        base = collection_base_access(
+            analyzer, node.base, astx.BorrowAccess.read_only
+        )
+        if base is not None:
+            attach_collection_operation(
+                analyzer, node, astx.CollectionLength(base)
+            )
+            return
         if isinstance(self._expr_type(node.base), astx.RangeType):
             info.range_access = True
             self._set_type(node, astx.Int64())
@@ -1199,7 +1215,12 @@ class ExpressionLiteralVisitorMixin(SemanticVisitorMixinBase):
             borrow_list_projection(node.value)
 
         target_ownership = symbol_resource_ownership(assignment_symbol)
-        if target_ownership is None:
+        if (
+            isinstance(node.base, CollectionBaseAccess)
+            and node.base.access is astx.BorrowAccess.exclusive
+        ):
+            pass
+        elif target_ownership is None:
             self.context.diagnostics.add(
                 "list append target is missing ownership metadata",
                 node=node.base,

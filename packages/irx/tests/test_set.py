@@ -432,10 +432,7 @@ def test_runtime_set_algebra_from_ast() -> None:
         _set_local("left", _integer_keys(1, 2, 1)),
         _set_local(
             "right",
-            astx.FunctionCall(
-                "set",
-                [astx.ListExpr([astx.LiteralInt32(2), astx.LiteralInt32(3)])],
-            ),
+            _integer_keys(2, 3),
         ),
         _set_local("original", _set_call("left", "copy")),
     ]
@@ -519,14 +516,13 @@ def test_runtime_set_typed_keys_from_ast() -> None:
     """
     title: Verify Boolean key storage and preserve strings returned by pop.
     """
-    empty = astx.FunctionCall("set", [])
-    astx.set_template_args(empty, (astx.String(),))
+    empty = astx.SetExpr([])
     module = make_main_module(
         _set_local("words", empty, astx.String()),
         _set_call("words", "add", astx.LiteralString("word")),
         _set_local(
             "saved",
-            astx.FunctionCall("set", [astx.Identifier("words")]),
+            _set_call("words", "copy"),
             astx.String(),
         ),
         astx.VariableDeclaration(
@@ -543,17 +539,8 @@ def test_runtime_set_typed_keys_from_ast() -> None:
         ),
         _set_local(
             "flags",
-            astx.FunctionCall(
-                "set",
-                [
-                    astx.ListExpr(
-                        [
-                            astx.LiteralBoolean(True),
-                            astx.LiteralBoolean(False),
-                            astx.LiteralBoolean(True),
-                        ]
-                    )
-                ],
+            astx.SetExpr(
+                [astx.LiteralBoolean(value) for value in (True, False, True)]
             ),
             astx.Boolean(),
         ),
@@ -586,17 +573,7 @@ def test_runtime_set_typed_keys_from_ast() -> None:
             astx.SetExpr([astx.LiteralFloat64(0.5)]),
             "set keys must be integers",
         ),
-        (astx.FunctionCall("set", []), "annotate empty sets"),
-        (
-            astx.FunctionCall("set", [astx.LiteralInt32(1)]),
-            "typed list or set",
-        ),
-        (
-            astx.FunctionCall(
-                "set", [astx.LiteralInt32(1), astx.LiteralInt32(2)]
-            ),
-            "zero or one positional",
-        ),
+        (astx.FunctionCall("set", []), "cannot resolve function 'set'"),
         (_set_call("keys", "index"), "unknown set method"),
         (_set_call("keys", "add"), "set.add expects 1 positional arguments"),
         (

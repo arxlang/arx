@@ -440,9 +440,10 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
         return (
             collection_type is astx.RuntimeSetType
             and isinstance(operand, astx.FunctionCall)
-            and operand.fn == "set"
+            and (binding := self.bindings.resolve(operand.fn)) is not None
+            and binding.builtin_class is not None
+            and binding.builtin_class.family == "set"
             and not astx.get_template_args(operand)
-            and self.bindings.resolve(operand.fn) is None
             and self.context.scopes.resolve(operand.fn) is None
         )
 

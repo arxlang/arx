@@ -122,7 +122,10 @@ def contextualize_literal(
             literal_semantic(base).literal_context = target
         return
     if isinstance(value, (astx.ListExpr, astx.SetExpr)) or (
-        isinstance(value, astx.FunctionCall) and value.fn == "set"
+        isinstance(
+            value, (astx.FunctionCall, astx.MethodCall, astx.ClassConstruct)
+        )
+        and isinstance(target, astx.RuntimeSetType)
     ):
         literal_semantic(value).literal_context = target
         return

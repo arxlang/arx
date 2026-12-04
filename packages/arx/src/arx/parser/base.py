@@ -28,7 +28,6 @@ class ParserMixinBase:
     attributes:
       bin_op_precedence: Bin op precedence.
       indent_level: Indent level.
-      list_scopes: List scopes.
       known_class_names: Known class names.
       imported_type_names: Imported type names.
       weak_type_names: Local spellings of the memory type constructor.
@@ -51,7 +50,6 @@ class ParserMixinBase:
     in_annotation_class: bool = False
     bin_op_precedence: dict[str, int]
     indent_level: int
-    list_scopes: list[set[str]]
     known_class_names: set[str]
     imported_type_names: set[str]
     weak_type_names: set[str]
@@ -122,7 +120,6 @@ class ParserMixinBase:
     def _push_value_scope(
         self,
         declared_names: tuple[str, ...] = (),
-        declared_lists: tuple[str, ...] = (),
         declared_tensors: dict[str, TensorBinding | None] | None = None,
         declared_dataframes: dict[str, DataFrameBinding | None] | None = None,
     ) -> None:
@@ -130,12 +127,10 @@ class ParserMixinBase:
         title: Push one visible-name scope.
         parameters:
           declared_names: Declared names.
-          declared_lists: Declared lists.
           declared_tensors: Declared tensors.
           declared_dataframes: Declared dataframes.
         """
         del declared_names
-        del declared_lists
         del declared_tensors
         del declared_dataframes
         raise NotImplementedError
@@ -211,25 +206,6 @@ class ParserMixinBase:
         parameters:
           name: Name identifying the declaration or operation.
         returns: Whether one visible name is declared as a DataFrame.
-        """
-        del name
-        raise NotImplementedError
-
-    def _declare_list_name(self, name: str) -> None:
-        """
-        title: Record one visible list binding in the current scope.
-        parameters:
-          name: Name identifying the declaration or operation.
-        """
-        del name
-        raise NotImplementedError
-
-    def _is_list_name(self, name: str) -> bool:
-        """
-        title: Return whether one visible name is declared as a list.
-        parameters:
-          name: Name identifying the declaration or operation.
-        returns: Whether one visible name is declared as a list.
         """
         del name
         raise NotImplementedError
@@ -455,7 +431,6 @@ class ParserMixinBase:
         self,
         allow_docstring: bool = False,
         declared_names: tuple[str, ...] = (),
-        declared_lists: tuple[str, ...] = (),
         declared_tensors: dict[str, TensorBinding | None] | None = None,
         declared_dataframes: dict[str, DataFrameBinding | None] | None = None,
     ) -> astx.Block:
@@ -464,7 +439,6 @@ class ParserMixinBase:
         parameters:
           allow_docstring: Whether to use allow docstring.
           declared_names: Declared names.
-          declared_lists: Declared lists.
           declared_tensors: Declared tensors.
           declared_dataframes: Declared dataframes.
         returns: Parsed one block of nodes.
@@ -472,7 +446,6 @@ class ParserMixinBase:
         del (
             allow_docstring,
             declared_names,
-            declared_lists,
             declared_tensors,
             declared_dataframes,
         )
@@ -580,14 +553,17 @@ class ParserMixinBase:
     def parse_class_decl(
         self,
         prefix: astx.AnnotationName | astx.AnnotationPattern | None = None,
-    ) -> astx.ClassDefStmt:
+        *,
+        interface: bool = False,
+    ) -> astx.ClassDefStmt | astx.ClassInterfaceDecl:
         """
         title: Parse one class declaration.
         parameters:
           prefix: Selected contract or inline annotation pattern.
+          interface: '...'
         returns: Parsed one class declaration.
         """
-        del prefix
+        del prefix, interface
         raise NotImplementedError
 
     def parse_declaration_prefixes(

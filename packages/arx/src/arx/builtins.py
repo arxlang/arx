@@ -14,6 +14,9 @@ import astx
 import astx as irx_astx
 
 from irx.analysis.exception_types import EXCEPTION_HIERARCHY
+from irx.native import BuiltinClassBinding
+from irx.typecheck import typechecked
+from public import private
 
 Traversable: TypeAlias = Any
 
@@ -27,6 +30,7 @@ BUILTIN_DATAFRAME = "dataframe"
 BUILTIN_ISINSTANCE = "isinstance"
 BUILTIN_OPEN = "open"
 BUILTIN_FILE = "File"
+BUILTIN_COLLECTION_MODULE = "builtins.collections"
 BUILTIN_FILE_MODULE = "builtins.files"
 BUILTIN_EXCEPTION_MODULE = "builtins.exceptions"
 EXCEPTION_BUILTIN_NAMES = tuple(name for name, _ in EXCEPTION_HIERARCHY)
@@ -76,10 +80,13 @@ _AMBIENT_BUILTIN_BINDINGS = (
         AmbientBuiltinBinding(name=name, module=BUILTIN_EXCEPTION_MODULE)
         for name in EXCEPTION_BUILTIN_NAMES
     ),
+    AmbientBuiltinBinding("list", BUILTIN_COLLECTION_MODULE),
+    AmbientBuiltinBinding("set", BUILTIN_COLLECTION_MODULE),
 )
 
 __all__ = [
     "BUILTIN_CAST",
+    "BUILTIN_COLLECTION_MODULE",
     "BUILTIN_DATAFRAME",
     "BUILTIN_EXCEPTION_MODULE",
     "BUILTIN_FILE",
@@ -270,6 +277,30 @@ def load_builtin_module(specifier: str) -> BuiltinModuleAsset:
         source=source,
         is_package=is_package,
         companion=resources[1] if len(resources) == 2 else None,
+    )
+
+
+@private
+@typechecked
+def collection_bindings(
+    module: astx.Module,
+) -> tuple[BuiltinClassBinding, ...]:
+    """
+    title: Bind the declarations loaded from the bundled collection resource.
+    parameters:
+      module: Module parsed from the reserved resource.
+    returns: Implementation bindings by declaration identity.
+    """
+    by_name = {
+        node.name: node
+        for node in module.nodes
+        if isinstance(node, astx.ClassInterfaceDecl)
+    }
+    if set(by_name) != {"list", "set"}:
+        raise ValueError("invalid bundled collection declarations")
+    return (
+        BuiltinClassBinding(by_name["list"], "list"),
+        BuiltinClassBinding(by_name["set"], "set"),
     )
 
 

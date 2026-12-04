@@ -30,7 +30,6 @@ class ParserCore(ParserMixinBase):
     attributes:
       bin_op_precedence: Bin op precedence.
       indent_level: Indent level.
-      list_scopes: List scopes.
       known_class_names: Known class names.
       imported_type_names: Imported type names.
       weak_type_names: Local spellings of the memory type constructor.
@@ -49,7 +48,6 @@ class ParserCore(ParserMixinBase):
 
     bin_op_precedence: dict[str, int] = {}
     indent_level: int = 0
-    list_scopes: list[set[str]]
     known_class_names: set[str]
     imported_type_names: set[str]
     weak_type_names: set[str]
@@ -100,7 +98,6 @@ class ParserCore(ParserMixinBase):
             "%": 40,
         }
         self.indent_level = 0
-        self.list_scopes = [set()]
         self.known_class_names = set()
         self.imported_type_names = set()
         self.weak_type_names = set()
@@ -120,7 +117,6 @@ class ParserCore(ParserMixinBase):
         title: Reset the Parser static variables.
         """
         self.indent_level = 0
-        self.list_scopes = [set()]
         self.known_class_names = set()
         self.forward_aliases.clear()
         self.imported_type_names = set()
@@ -206,6 +202,10 @@ class ParserCore(ParserMixinBase):
                 not in (
                     TokenKind.kw_import,
                     TokenKind.kw_function,
+                    TokenKind.kw_class,
+                )
+                and not (
+                    self._is_operator("@") and self._peek_token().value == "["
                 )
                 and not self.is_type_alias_decl_start()
             ):
@@ -220,6 +220,14 @@ class ParserCore(ParserMixinBase):
 
             if self._is_operator("@"):
                 prefixes = self.parse_declaration_prefixes()
+                if interface and (
+                    prefixes.decorators
+                    or prefixes.template_params
+                    or self.tokens.cur_tok.kind != TokenKind.kw_class
+                ):
+                    raise ParserException(
+                        "expected a class interface declaration"
+                    )
                 if prefixes.decorators:
                     if (
                         self.tokens.cur_tok.kind != TokenKind.kw_function
@@ -242,7 +250,11 @@ class ParserCore(ParserMixinBase):
                             "template parameter blocks are only allowed "
                             "before functions or methods"
                         )
-                    tree.nodes.append(self.parse_class_decl(prefixes.contract))
+                    tree.nodes.append(
+                        self.parse_class_decl(
+                            prefixes.contract, interface=interface
+                        )
+                    )
                     allow_module_docstring = False
                     continue
 
@@ -336,7 +348,7 @@ class ParserCore(ParserMixinBase):
                 continue
 
             if self.tokens.cur_tok.kind == TokenKind.kw_class:
-                tree.nodes.append(self.parse_class_decl())
+                tree.nodes.append(self.parse_class_decl(interface=interface))
                 allow_module_docstring = False
                 continue
 
@@ -410,7 +422,6 @@ class ParserCore(ParserMixinBase):
     def _push_value_scope(
         self,
         declared_names: tuple[str, ...] = (),
-        declared_lists: tuple[str, ...] = (),
         declared_tensors: dict[str, TensorBinding | None] | None = None,
         declared_dataframes: (
             dict[str, DataFrameBinding | None] | None
@@ -420,12 +431,10 @@ class ParserCore(ParserMixinBase):
         title: Push one visible-name scope for expression disambiguation.
         parameters:
           declared_names: Declared names.
-          declared_lists: Declared lists.
           declared_tensors: Declared tensors.
           declared_dataframes: Declared dataframes.
         """
         self.value_scopes.append(set(declared_names))
-        self.list_scopes.append(set(declared_lists))
         self.tensor_scopes.append(dict(declared_tensors or {}))
         self.dataframe_scopes.append(dict(declared_dataframes or {}))
 
@@ -434,7 +443,6 @@ class ParserCore(ParserMixinBase):
         title: Pop the most recent visible-name scope.
         """
         self.value_scopes.pop()
-        self.list_scopes.pop()
         self.tensor_scopes.pop()
         self.dataframe_scopes.pop()
 
@@ -515,32 +523,6 @@ class ParserCore(ParserMixinBase):
             strict=True,
         ):
             if name in dataframe_scope:
-                return True
-            if name in value_scope:
-                return False
-        return False
-
-    def _declare_list_name(self, name: str) -> None:
-        """
-        title: Record one visible list binding in the current scope.
-        parameters:
-          name: Name identifying the declaration or operation.
-        """
-        self.list_scopes[-1].add(name)
-
-    def _is_list_name(self, name: str) -> bool:
-        """
-        title: Return whether one visible name is declared as a list.
-        parameters:
-          name: Name identifying the declaration or operation.
-        returns: Whether one visible name is declared as a list.
-        """
-        for value_scope, list_scope in zip(
-            reversed(self.value_scopes),
-            reversed(self.list_scopes),
-            strict=True,
-        ):
-            if name in list_scope:
                 return True
             if name in value_scope:
                 return False

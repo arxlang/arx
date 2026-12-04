@@ -17,6 +17,43 @@ from public import private, public
 
 from irx.typecheck import typechecked
 
+BuiltinCollectionFamily = Literal["list", "set"]
+
+
+@public
+@typechecked
+@dataclass(frozen=True)
+class ClassImplementationBinding:
+    """
+    title: Associate an implementation with one host-selected class interface.
+    attributes:
+      declaration: Actual class declaration from the host module.
+    """
+
+    declaration: astx.ClassInterfaceDecl
+
+
+@public
+@typechecked
+@dataclass(frozen=True)
+class BuiltinClassBinding(ClassImplementationBinding):
+    """
+    title: Select an existing native collection implementation.
+    attributes:
+      family: Native storage and operation family.
+      declaration: '...'
+    """
+
+    family: BuiltinCollectionFamily
+
+    def __post_init__(self) -> None:
+        """
+        title: Require a supported native collection family.
+        """
+        if self.family not in get_args(BuiltinCollectionFamily):
+            raise ValueError("unknown built-in collection family")
+
+
 NativeArtifactKind = Literal[
     "c_source", "cxx_source", "object", "static_library"
 ]

@@ -16,6 +16,7 @@ from llvmlite.ir import DoubleType, FloatType, HalfType
 from plum import dispatch
 from public import private
 
+from irx.analysis.collection_base import CollectionBaseAccess
 from irx.buffer import BUFFER_VIEW_TYPE_NAME
 
 try:  # FP128 may not exist depending on llvmlite build.
@@ -621,6 +622,18 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
                     cast(Any, self).propagate_pending_exception()
         finally:
             self.cleanup_stack = original
+
+    @private
+    def end_collection_loans(self, depth: int) -> None:
+        """
+        title: Release the base projections acquired while evaluating a call.
+        parameters:
+          depth: Cleanup stack depth before evaluating call operands.
+        """
+        for action in reversed(self.cleanup_stack[depth:]):
+            if action.collection_loan:
+                action.emitter()
+                self.cleanup_stack.remove(action)
 
     def _emit_temporary_cleanups(self, start_depth: int) -> None:
         """
@@ -1625,6 +1638,7 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
         member_name: str,
         layout: SemanticClassLayout,
         field: SemanticClassLayoutField,
+        collection_access: astx.BorrowAccess | None = None,
     ) -> ir.Value:
         """
         title: Lower one resolved class-instance field slot to an address.
@@ -1646,6 +1660,35 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
         lifetime = cast(ClassVisitorMixin, self)
         lifetime.class_operation(receiver, "require", base_value)
         lifetime.class_pin(receiver, base_value)
+        if collection_access is not None:
+            raw = lifetime.class_raw(base_value)
+            acquire = self.require_runtime_symbol(
+                "class", "irx_class_borrow_collection"
+            )
+            exclusive = ir.Constant(
+                self._llvm.INT32_TYPE,
+                int(collection_access is astx.BorrowAccess.exclusive),
+            )
+            status = self._llvm.ir_builder.call(acquire, [raw, exclusive])
+            self._guard_runtime_condition(
+                receiver,
+                self._llvm.ir_builder.icmp_signed(
+                    "==", status, ir.Constant(status.type, 0)
+                ),
+                code="ARX-RUNTIME-CLASS-001",
+                message="conflicting native collection borrow",
+                block_name="collection.borrow",
+            )
+            release = self.require_runtime_symbol(
+                "class", "irx_class_end_collection_borrow"
+            )
+
+            def release_loan() -> None:
+                self._llvm.ir_builder.call(release, [raw])
+
+            self.cleanup_stack.append(
+                CleanupAction(release_loan, collection_loan=True)
+            )
         descriptor_index = next(
             header.storage_index
             for header in layout.header_fields
@@ -1700,6 +1743,9 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
                 member_name=resolved_class_field_access.member.name,
                 layout=resolved_class_field_access.class_.layout,
                 field=resolved_class_field_access.field,
+                collection_access=node.access
+                if isinstance(node, CollectionBaseAccess)
+                else None,
             )
 
         resolved_field_access = getattr(
