@@ -1039,3 +1039,73 @@ def test_native_class_shared_release_and_specializations(
     llvm.parse_assembly(ir).verify()
     assert 'call i32 @"narrow_create"(i16 signext' in ir
     assert 'call i32 @"sample_create"(i32' in ir
+
+
+@pytest.mark.parametrize("keyword", ["extern", "fn"])
+def test_native_signature_parity(tmp_path: Path, keyword: str) -> None:
+    """
+    title: Preserve the linked platform ABI, visibility, defaults and errors.
+    parameters:
+      tmp_path: Temporary project directory.
+      keyword: Implementation or interface declaration spelling.
+    """
+    source = project(tmp_path)
+    interface = source.parent / "native_fixture" / "platform.xi"
+    implementation = interface.with_suffix(".x")
+    signature = f'{keyword} atoi(text: str = "42") -> private :: i32\n'
+    wrapper = 'fn answer() -> i32:\n  return atoi() + atoi(text="7")\n'
+    if keyword == "extern":
+        interface.unlink()
+        implementation.write_text(DOC + signature + wrapper)
+    else:
+        interface.write_text(DOC + signature)
+        implementation.write_text(DOC + wrapper)
+    source.write_text(
+        DOC + "import answer from native_fixture.platform\n"
+        "fn main() -> i32:\n  return answer() - 49\n"
+    )
+    compiler = Compiler()
+    checked = compiler.check(compiler.parse_file(source))
+    emitted = compiler.compile(checked, kind=ArtifactKind.LLVM_IR)
+    assert emitted.llvm_ir is not None
+    llvm.parse_assembly(emitted.llvm_ir).verify()
+    if shutil.which("clang") is not None:
+        binary = compiler.compile(checked, output=tmp_path / "answer")
+        assert compiler.run(binary).exit_code == 0
+
+    source.write_text(DOC + "import atoi from native_fixture.platform\n")
+    with pytest.raises(CompileError) as hidden:
+        compiler.check(compiler.parse_file(source))
+    assert any("private" in d.message for d in hidden.value.diagnostics), (
+        hidden.value.diagnostics
+    )
+
+    if keyword == "fn":
+        implementation.unlink()
+    declaration = interface if keyword == "fn" else implementation
+    declaration.write_text(DOC + f"{keyword} invalid() -> bytes\n")
+    with pytest.raises(CompileError) as error:
+        compiler.check(compiler.parse_file(declaration))
+    assert any(
+        diagnostic.code == DiagnosticCodes.FFI_INVALID_SIGNATURE
+        for diagnostic in error.value.diagnostics
+    )
+
+
+def test_package_template_cannot_claim_compute_provider(
+    tmp_path: Path,
+) -> None:
+    """
+    title: A mapped ordinary package cannot implement a polymorphic C function.
+    parameters:
+      tmp_path: Temporary project directory.
+    """
+    source = project(tmp_path)
+    interface = source.parent / "native_fixture" / "platform.xi"
+    interface.write_text(DOC + "@<T: f64>\nfn sqrt(value: T) -> T\n")
+    compiler = Compiler()
+    with pytest.raises(CompileError) as error:
+        compiler.check(compiler.parse_file(interface))
+    assert any(
+        "must have a definition" in d.message for d in error.value.diagnostics
+    ), error.value.diagnostics

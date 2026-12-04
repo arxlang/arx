@@ -191,7 +191,8 @@ class ParserCore(ParserMixinBase):
                     TokenKind.kw_class,
                 )
                 and not (
-                    self._is_operator("@") and self._peek_token().value == "["
+                    self._is_operator("@")
+                    and self._peek_token().value in ("[", "<")
                 )
                 and not self.is_type_alias_decl_start()
             ):
@@ -206,11 +207,7 @@ class ParserCore(ParserMixinBase):
 
             if self._is_operator("@"):
                 prefixes = self.parse_declaration_prefixes()
-                if interface and (
-                    prefixes.decorators
-                    or prefixes.template_params
-                    or self.tokens.cur_tok.kind != TokenKind.kw_class
-                ):
+                if interface and prefixes.decorators:
                     raise ParserException(
                         "expected a class interface declaration"
                     )
@@ -249,7 +246,10 @@ class ParserCore(ParserMixinBase):
                         "annotation must be followed by a declaration"
                     )
                 if prefixes.template_params:
-                    if self.tokens.cur_tok.kind == TokenKind.kw_extern:
+                    if (
+                        not interface
+                        and self.tokens.cur_tok.kind == TokenKind.kw_extern
+                    ):
                         tree.nodes.append(
                             self.parse_extern(prefixes.template_params)
                         )
@@ -261,7 +261,9 @@ class ParserCore(ParserMixinBase):
                             "before functions or methods"
                         )
                     tree.nodes.append(
-                        self.parse_function(prefixes.template_params)
+                        self.parse_interface_function(prefixes.template_params)
+                        if interface
+                        else self.parse_function(prefixes.template_params)
                     )
                     allow_module_docstring = False
                     continue

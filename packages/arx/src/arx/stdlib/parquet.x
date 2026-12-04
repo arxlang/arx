@@ -5,35 +5,6 @@ summary: Native Arrow-backed file I/O and scoped streaming.
 
 import (Schema, RecordBatch) from stdlib.arrow
 
-extern irx_rb_api_parquet_frame(box: ArrowParquetHandle) -> dataframe[...]
-extern irx_rb_api_parquet_write_frame(box: ArrowParquetHandle, frame: dataframe[...]) -> none
-extern read_parquet(path: str) -> dataframe[...]
-extern write_parquet(frame: dataframe[...], path: str) -> none
-
-extern irx_rb_api_parquet_new() -> ArrowParquetHandle
-extern irx_rb_api_parquet_destroy(box: ArrowParquetHandle) -> none
-extern irx_rb_api_parquet_close(box: ArrowParquetHandle) -> none
-extern irx_rb_api_parquet_next(box: ArrowParquetHandle) -> i32
-extern irx_rb_api_parquet_batch(box: ArrowParquetHandle, out: ArrowBatchHandle) -> none
-extern irx_rb_api_parquet_schema(box: ArrowParquetHandle, out: ArrowSchemaHandle) -> none
-extern irx_rb_api_parquet_write(box: ArrowParquetHandle, batch: ArrowBatchHandle) -> none
-extern irx_rb_api_parquet_open_read(box: ArrowParquetHandle, path: str, batch_size: i64) -> none
-extern irx_rb_api_parquet_open_read_as(box: ArrowParquetHandle, path: str, schema: ArrowSchemaHandle, batch_size: i64) -> none
-extern irx_rb_api_parquet_open_write(box: ArrowParquetHandle, path: str, schema: ArrowSchemaHandle, compression: str, row_group_size: i64) -> none
-extern irx_rb_api_options_new() -> ArrowOptionsHandle
-extern irx_rb_api_options_destroy(box: ArrowOptionsHandle) -> none
-extern irx_rb_api_options_int(box: ArrowOptionsHandle, name: str, value: i64) -> none
-extern irx_rb_api_options_text(box: ArrowOptionsHandle, name: str, value: str) -> none
-extern irx_rb_api_parquet_read_options(box: ArrowParquetHandle, path: str, options: ArrowOptionsHandle) -> none
-extern irx_rb_api_parquet_write_options(box: ArrowParquetHandle, path: str, schema: ArrowSchemaHandle, options: ArrowOptionsHandle) -> none
-
-extern where(column: str, operation: str) -> ParquetFilter
-extern irx_rb_api_options_filters(box: ArrowOptionsHandle, filters: ArrowOptionsHandle) -> none
-extern irx_rb_api_filter_i64(out: ArrowOptionsHandle, source: ArrowOptionsHandle, column: str, operation: str, value: i64) -> none
-extern irx_rb_api_filter_f64(out: ArrowOptionsHandle, source: ArrowOptionsHandle, column: str, operation: str, value: f64) -> none
-extern irx_rb_api_filter_bool(out: ArrowOptionsHandle, source: ArrowOptionsHandle, column: str, operation: str, value: i32) -> none
-extern irx_rb_api_filter_text(out: ArrowOptionsHandle, source: ArrowOptionsHandle, column: str, operation: str, value: str) -> none
-extern irx_rb_api_filter_null(out: ArrowOptionsHandle, source: ArrowOptionsHandle, column: str, operation: str) -> none
 
 class ParquetFilter:
   ```

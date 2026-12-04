@@ -263,10 +263,6 @@ class DeclarationParserMixin(ParserMixinBase):
           template_params: Template parameters on the declaration.
         returns: The foreign prototype requiring a provider.
         """
-        if template_params:
-            raise ParserException(
-                "Interface functions cannot declare templates"
-            )
         prototype = self.parse_foreign_prototype(template_params, "interface")
         prototype.requires_native_provider = True
         return prototype

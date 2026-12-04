@@ -417,21 +417,24 @@ fn main() -> i32:
 
 
 @pytest.mark.parametrize(
-    "declaration",
+    ("declaration", "line"),
     [
-        "fn native() -> i32:\n  return 0",
-        "extern native() -> i32",
-        "var value: i32 = 1",
-        "class Example:",
-        "assert true",
-        "@<T: i32>\nfn native(value: T) -> T",
+        ("fn native() -> i32:\n  return 0", 4),
+        ("extern native() -> i32", 4),
+        ("var value: i32 = 1", 4),
+        ("class Example:", 4),
+        ("assert true", 4),
+        ("@decorate\nfn native(value: i32) -> i32", 4),
+        ("@<T: i32>\nextern native(value: T) -> T", 5),
+        ("@<T: i32>\nfn native(value: T) -> T:\n  return value", 5),
     ],
 )
-def test_interface_string_grammar(declaration: str) -> None:
+def test_interface_string_grammar(declaration: str, line: int) -> None:
     """
     title: Locate rejected interface declarations.
     parameters:
       declaration: Invalid declaration under test.
+      line: Physical line containing the invalid syntax.
     """
     with pytest.raises(ParseError) as caught:
         Compiler().parse_string(
@@ -439,21 +442,30 @@ def test_interface_string_grammar(declaration: str) -> None:
         )
     error = caught.value.diagnostics[0]
     assert error.filename == "sample.xi"
-    assert error.line == 4
+    assert error.line == line
 
 
-def test_interface_string_has_no_native_provider() -> None:
+@pytest.mark.parametrize(
+    ("signature", "line"),
+    [("fn native() -> i32", 4), ("@<T: i32>\nfn native(value: T) -> T", 5)],
+)
+def test_interface_string_has_no_native_provider(
+    signature: str, line: int
+) -> None:
     """
     title: Giving a string an interface filename cannot grant a native binding.
+    parameters:
+      signature: Ordinary or templated interface declaration.
+      line: Physical line of the bodyless function.
     """
     compiler = Compiler()
     program = compiler.parse_string(
-        MODULE_DOCSTRING + "fn native() -> i32\n", filename="module.xi"
+        MODULE_DOCSTRING + signature + "\n", filename="module.xi"
     )
     with pytest.raises(CompileError) as caught:
         compiler.check(program)
     error = caught.value.diagnostics[0]
-    assert (error.filename, error.line) == ("module.xi", 4)
+    assert (error.filename, error.line) == ("module.xi", line)
     assert "native provider" in error.message
 
 

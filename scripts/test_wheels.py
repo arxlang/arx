@@ -68,14 +68,20 @@ REQUIRED_ARX_STDLIB_ASSETS = (
     "arx/native/temporal.c",
     "arx/stdlib/__init__.x",
     "arx/stdlib/arrow.x",
+    "arx/stdlib/arrow.xi",
     "arx/stdlib/csv.x",
+    "arx/stdlib/csv.xi",
     "arx/stdlib/http.x",
     "arx/stdlib/json.x",
     "arx/stdlib/math.x",
-    "arx/stdlib/memory.x",
+    "arx/stdlib/math.xi",
+    "arx/stdlib/memory.xi",
     "arx/stdlib/parquet.x",
+    "arx/stdlib/parquet.xi",
     "arx/stdlib/socket.x",
+    "arx/stdlib/socket.xi",
     "arx/stdlib/temporal.x",
+    "arx/stdlib/temporal.xi",
     "arx/stdlib/toml.x",
     "arx/stdlib/typing.xi",
     "arx/stdlib/yaml.x",
@@ -214,6 +220,8 @@ fn answer(value: i32 = 0) -> i32:
 CLASS_MODULE = """```
 title: Installed wheel class lifecycle smoke
 ```
+import (downgrade, upgrade, weak) from stdlib.memory
+
 class Counter:
   ```
   title: Counter
@@ -246,6 +254,8 @@ fn use() -> none:
   title: use
   ```
   counter: Counter = make()
+  watcher: weak[Counter] = downgrade(counter)
+  assert not is_null(upgrade(watcher))
   alias: Counter = counter
   counter = Counter()
   assert alias.value == 7
@@ -262,6 +272,8 @@ fn main() -> i32:
 LIST_MODULE = """```
 title: Installed wheel lazy range and list smoke
 ```
+import copy from stdlib.memory
+
 fn main() -> i32:
   ```
   title: main
@@ -275,6 +287,8 @@ fn main() -> i32:
   assert total == 6
   values: list[i32] = list(range(1, 4))
   assert len(values) == 3
+  duplicate: list[i32] = copy(values)
+  duplicate[0] = 9
   assert values[0] == 1
   return values[2] - 3
 """
@@ -310,6 +324,7 @@ NATIVE_MODULE = """```
 title: Installed external native package smoke
 ```
 import Resource from native_fixture.owned
+import atoi as from_text from native_fixture.platform
 import (Samples, Meter) from native_fixture.samples
 fn write_payload() -> none:
   ```
@@ -328,6 +343,7 @@ fn main() -> i32:
   ```
   title: main
   ```
+  assert from_text(text="42") == 42
   write_payload()
   return 0
 """

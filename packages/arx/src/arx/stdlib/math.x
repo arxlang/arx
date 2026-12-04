@@ -14,12 +14,6 @@ summary: >-
   overloads are unsupported.
 ```
 
-@<T: f64 | nullable[f64] | series[f64] | series[nullable[f64]]>
-extern sqrt(value: T) -> T
-
-@<T: f64 | nullable[f64] | series[f64] | series[nullable[f64]]>
-extern exp(value: T) -> T
-
 type SignedInteger = i8 | i16 | i32 | i64
 
 @<T: SignedInteger>

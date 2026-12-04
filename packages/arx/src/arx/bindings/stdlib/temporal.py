@@ -11,6 +11,8 @@ from irx.native import NativeArtifact, NativeBinding, NativeFeature
 from irx.typecheck import typechecked
 from public import private
 
+from arx.bindings.stdlib import interface_functions
+
 
 @private
 @typechecked
@@ -40,10 +42,8 @@ def prepare_temporal_module(module: astx.Module, origin: str) -> ParsedModule:
         native_features=(feature,),
         native_bindings=tuple(
             NativeBinding(node, (feature.name,))
-            for node in module.nodes
-            if isinstance(node, astx.FunctionPrototype)
-            and node.name in names
-            and getattr(node, "is_extern", False)
+            for node in interface_functions(module)
+            if node.name in names
         ),
         lazy_declarations=True,
         temporal_storage_casts=True,

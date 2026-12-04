@@ -5,21 +5,6 @@ summary: Native Arrow-backed file I/O and scoped streaming.
 
 import (Schema, RecordBatch) from stdlib.arrow
 
-extern irx_rb_api_csv_frame(box: ArrowCsvHandle) -> dataframe[...]
-extern irx_rb_api_csv_write_frame(box: ArrowCsvHandle, frame: dataframe[...]) -> none
-extern read_csv(path: str) -> dataframe[...]
-extern write_csv(frame: dataframe[...], path: str) -> none
-
-extern irx_rb_api_csv_new() -> ArrowCsvHandle
-extern irx_rb_api_csv_destroy(box: ArrowCsvHandle) -> none
-extern irx_rb_api_csv_close(box: ArrowCsvHandle) -> none
-extern irx_rb_api_csv_next(box: ArrowCsvHandle) -> i32
-extern irx_rb_api_csv_batch(box: ArrowCsvHandle, out: ArrowBatchHandle) -> none
-extern irx_rb_api_csv_schema(box: ArrowCsvHandle, out: ArrowSchemaHandle) -> none
-extern irx_rb_api_csv_write(box: ArrowCsvHandle, batch: ArrowBatchHandle) -> none
-extern irx_rb_api_csv_open_read(box: ArrowCsvHandle, path: str, delimiter: str, header: i32, block_size: i32) -> none
-extern irx_rb_api_csv_open_read_as(box: ArrowCsvHandle, path: str, schema: ArrowSchemaHandle, delimiter: str, header: i32, block_size: i32) -> none
-extern irx_rb_api_csv_open_write(box: ArrowCsvHandle, path: str, schema: ArrowSchemaHandle, delimiter: str, header: i32) -> none
 
 class CSVStream:
   ```

@@ -196,8 +196,11 @@ Functions remain keyword-first: `fn name(...) -> [modifiers ::] T:`. The
 optional group controls the callable declaration, not the return type. Module
 functions accept `public` (the default) or `private`; method-only policies are
 described in [classes](classes.md). Argument binding modifiers remain separate,
-for example `fn distance(record: const :: str) -> private :: i64:`. Externs keep
-`extern name(...) -> [public|private ::] T` without a body.
+for example `fn distance(record: const :: str) -> private :: i64:`. A native
+function in `.xi` uses `fn name(...) -> [public|private ::] T` without a body or
+trailing colon. The legacy top-level `extern` spelling in `.x` is deprecated in
+the next minor release. See
+[the migration example](native-packages.md#migrating-a-standalone-declaration).
 
 Callable signatures may wrap parameters, modifier groups, the return type, and
 the closing body colon across lines. Continuation indentation does not change

@@ -4,9 +4,11 @@
 [#287](https://github.com/arxlang/arx/pull/287). M2 merged in
 [#288](https://github.com/arxlang/arx/pull/288). M3 merged in
 [#289](https://github.com/arxlang/arx/pull/289). M4 merged in
-[#294](https://github.com/arxlang/arx/pull/294) at `5f61520`. This change
-implements M5. M6 remains planned. Each milestone below identifies the owning
-files, the interfaces carried forward, and the required proof.
+[#294](https://github.com/arxlang/arx/pull/294) at `5f61520`. M5 merged in
+[#295](https://github.com/arxlang/arx/pull/295) at `26e13d0`. This change
+implements M6, the final implementation milestone. Each milestone below
+identifies the owning files, the interfaces carried forward, and the required
+proof.
 
 ## Agreed class annotation syntax and milestone acceptance
 
@@ -816,6 +818,24 @@ declarations and their existing behavior.
    C/C++ linkage in runtime headers. If a parity row is blocked, record its
    failing fixture and retain working syntax for that case. Do not announce
    removal or issue deprecation notices in M1.
+
+**M6 handoff.** The audit at `26e13d0` found 138 bundled declarations.
+`arrow.xi` contains 77, `parquet.xi` 27, `csv.xi` 14, `socket.xi` 12,
+`temporal.xi` three, `memory.xi` three and `math.xi` two. Memory is
+interface-only. The other six retain their implementation files. The package
+fixture’s scalar bridge already used `bridge.xi` at this baseline. The platform
+fixture maps `atoi` to the default C runtime. Compiler registration uses the
+original interface prototypes, including explicit providers for template
+operations. Legacy syntax, programmatic ASTx prototypes and native class method
+registration keep their existing entry points. The target for documented
+deprecation is 1.35.0. Selection of a removal release belongs to the release
+owner.
+
+With Python 3.14 on Linux and runtime type checks disabled, resolving these
+seven modules with a fresh resolver took a median of 2.66 s on `26e13d0`
+(2.43–3.22 s) and 0.40 s with M6 (0.38–0.63 s). Each measurement used one
+warm-up and five timed runs. Companion files add module docstrings. Reusing the
+checked Douki schema avoids rechecking the schema for each docstring.
 
 ## Cross-milestone verification and handoff
 

@@ -16,6 +16,11 @@ kind = "c_source"
 path = "native/fixture.c"
 include_dirs = ["native"]
 
+[native.features.platform]
+
+[native.modules."native_fixture.platform"]
+features = ["platform"]
+
 [native.modules."native_fixture.bridge"]
 features = ["backend"]
 

@@ -31,9 +31,10 @@ atomic publication explicitly when existing output must survive a failed write;
 see the [safe-write contract](#encryption-and-safe-writes) for its limits.
 
 Option declarations and validation live in `irx.analysis.table_io`,
-`irx.parquet_options`, and `packages/arx/src/arx/stdlib/parquet.x`. The
-generated {@api python:irx:irx.table_io} reference supplies Python signatures;
-the workflow and safety rules below apply to the native engine.
+`irx.parquet_options`, and `packages/arx/src/arx/stdlib/parquet.x` and its
+`parquet.xi` interface. The generated {@api python:irx:irx.table_io} reference
+supplies Python signatures; the workflow and safety rules below apply to the
+native engine.
 
 Explicit keywords override an options snapshot **even when equal to a default**.
 Selections and filters replace, not append to, the corresponding settings. The

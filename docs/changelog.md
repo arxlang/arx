@@ -1,6 +1,12 @@
 # Release Notes
 ---
 
+**Migration for the next minor release (target 1.35.0).** Top-level `extern`
+in Arx implementation files is deprecated. Move `extern vendor_call(x: i32)
+-> i32` from `bridge.x` to `fn vendor_call(x: i32) -> i32` in `bridge.xi`
+and map the module to its native feature. The legacy spelling still compiles.
+See the [native package migration guide](arx/native-packages.md#migrating-a-standalone-declaration).
+
 # [1.34.0](https://github.com/arxlang/arx/compare/1.33.0...1.34.0) (2026-12-03)
 
 

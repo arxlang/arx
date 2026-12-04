@@ -283,21 +283,24 @@ fn add(x: i32, y: i32) -> i32:
   return x + y
 ````
 
-## Extern Prototypes
+## Native function declarations
 
-Arx also supports external function declarations:
-
-[Native package metadata](native-packages.md) can supply build/link requirements
-for resolved extern declarations. Calls retain normal parameter/keyword binding;
-the compiler does not infer a native dependency from a function's name.
+Declare a C function with a bodyless `fn` in a module’s `.xi` file. The
+declaration names the exported symbol. Parameters retain their ordinary names
+and defaults for Arx callers.
 
 ````arx
 ```
-title: Extern prototype example
-summary: Declares an external function signature.
+title: Interface for a native provider
 ```
-extern putchard(x: i32) -> i32
+fn vendor_call(x: i32) -> i32
 ````
+
+The earlier spelling, `extern vendor_call(x: i32) -> i32` in `.x`, is deprecated
+starting with the next minor release (target 1.35.0). Existing declarations
+still compile. See
+[native packages](native-packages.md#migrating-a-standalone-declaration) for the
+provider mapping, including directly linked system functions.
 
 ## Native file construction
 

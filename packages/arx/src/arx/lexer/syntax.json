@@ -1,5 +1,5 @@
 {
-  "syntax_pack_version": "0.22.0",
+  "syntax_pack_version": "0.23.0",
   "language": "arx",
   "status": "draft",
   "source_of_truth": "Canonical lexical source for editor tooling and lexer tables.",
@@ -16,7 +16,7 @@
       "function_prototype"
     ],
     "class_interface": "optional @[contract] before class name: with indented bodyless method signatures",
-    "function_prototype": "fn name(parameters) -> return_type"
+    "function_prototype": "optional @<template parameters> before a bodyless fn name(parameters) -> [public|private ::] return_type"
   },
 
   "keywords": {
@@ -247,7 +247,7 @@
       "start": "@<",
       "separator": ",",
       "end": ">",
-      "targets": ["function", "method", "extern"]
+      "targets": ["function", "method", "extern", "function_prototype"]
     },
     "explicit_template_call": {
       "uses_angle_brackets": true
