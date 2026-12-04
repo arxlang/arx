@@ -25,8 +25,8 @@ questions.** By default this skill **does not publish or edit remote state**.
 
 ## Checklist
 
-1. Every released package in the lockstep set (Arx, ASTx, IRx, ArxPy, ArxJIT,
-   AIX) has consistent version/dependency references and matching release
+1. Every released package in the lockstep set (Arx, ASTx, IRx, ArxPy, and
+   ArxJIT) has consistent version/dependency references and matching release
    replacements; inspect consumers rather than relying only on strings in root
    manifest.
 2. If dependencies changed, regenerate with root `poetry lock`. Never hand-edit

@@ -6,8 +6,8 @@ Arx is pre-production. Only the latest released package set and the current
 development branch receive routine fixes. Older releases may be useful for
 reproduction but are not maintained as security or compatibility branches.
 
-All six packages use lockstep release versions. Mixing package versions is not a
-supported configuration unless a package manifest explicitly permits it.
+All five packages use lockstep release versions. Mixing package versions is not
+a supported configuration unless a package manifest explicitly permits it.
 
 ## Supported environment
 

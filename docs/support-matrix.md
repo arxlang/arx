@@ -85,7 +85,7 @@ shapes.
 
 ## Wheel gate
 
-The `wheel-smoke` CI job builds all six lockstep packages once, installs those
+The `wheel-smoke` CI job builds all five lockstep packages once, installs those
 wheels together in a fresh virtual environment, and checks:
 
 - lockstep versions, `Requires-Python`, typing markers, and identical Apache-2.0

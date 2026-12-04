@@ -1,8 +1,8 @@
 # Contributing
 
-ArxLang is developed as a six-package monorepo. Contributions should respect the
-boundary between source frontends, AST modeling, semantic analysis, and native
-runtime behavior.
+ArxLang is developed as a five-package monorepo. Contributions should respect
+the boundary between source frontends, AST modeling, semantic analysis, and
+native runtime behavior.
 
 ## Package ownership
 
@@ -10,7 +10,6 @@ runtime behavior.
 - `packages/astx`: shared language-agnostic AST nodes
 - `packages/irx`: semantics, LLVM lowering, diagnostics, and native runtime
 - `packages/arxpy`: Python-facing compiler API
-- `packages/aix`: toy symbolic-language experiment and CLI
 - `packages/arxjit`: Python decorator, extraction, validation, and future JIT
 
 New language syntax belongs in a frontend. New reusable nodes belong in ASTx.
@@ -38,7 +37,6 @@ makim arx.unittests
 makim astx.unittests
 makim irx.unittests
 makim arxpy.unittests
-makim aix.unittests
 makim arxjit.unittests
 ```
 

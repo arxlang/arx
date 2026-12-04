@@ -6,7 +6,6 @@ packages=(
   packages/irx
   packages/arx
   packages/arxpy
-  packages/aix
   packages/arxjit
 )
 

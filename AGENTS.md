@@ -221,7 +221,7 @@ to explain behavior, restrictions, or historical changes.
 
 ## Repository And Architecture
 
-The root project is the development metaproject for six Python packages:
+The root project is the development metaproject for five Python packages:
 
 - `packages/arx/` (`arxlang`): Arx surface syntax, source/package discovery,
   lexer, parser, CLI, stdlib, examples, and compiled-language tests. It emits
@@ -235,8 +235,6 @@ The root project is the development metaproject for six Python packages:
   foundational integration package.
 - `packages/arxjit/` (`arxjit`): a developing Numba-style Python frontend.
   Native dispatch is not complete; `@jit` currently executes Python fallback.
-- `packages/aix/` (`airx`): a toy symbolic-language experiment, not the design
-  authority for Arx.
 
 The main compiler pipeline is:
 
@@ -497,7 +495,7 @@ extract -> validate -> resolve_signature -> lower
   ownership, cleanup, diagnostics, overflow, and data-integrity coverage.
 - Arx Python tests live in `packages/arx/tests/python/`; compiled Arx tests live
   in `packages/arx/tests/arx/`.
-- ASTx, IRx, ArxPy, ArxJIT, and AIX tests live under their respective
+- ASTx, IRx, ArxPy, and ArxJIT tests live under their respective
   `packages/<name>/tests/` trees.
 - Parser or syntax changes need lexer/parser coverage and at least one relevant
   example or compiled-language test; reuse existing coverage where sufficient.
