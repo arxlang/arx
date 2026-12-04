@@ -1,5 +1,3 @@
-# mypy: disable-error-code=no-redef
-
 """
 title: Resolve collection access from semantic receiver types.
 """
@@ -15,7 +13,7 @@ from irx.analysis.ownership import resource_ownership
 from irx.analysis.sets import MUTATING_COLLECTION_METHODS, resolve_set_method
 from irx.builtins.collections.sets import set_element_type
 from irx.diagnostics import DiagnosticCodes
-from irx.typecheck import typechecked
+from irx.typecheck import copy_type, typechecked
 
 
 @private
@@ -65,6 +63,7 @@ def resolve_collection_access(
     )
 
 
+@copy_type(resolve_collection_access)
 @dispatch
 @typechecked
 def resolve_collection_access(
@@ -144,6 +143,7 @@ def resolve_collection_access(
     return attach_collection_operation(analyzer, node, operation)
 
 
+@copy_type(resolve_collection_access)
 @dispatch
 @typechecked
 def resolve_collection_access(
@@ -165,6 +165,7 @@ def resolve_collection_access(
     )
 
 
+@copy_type(resolve_collection_access)
 @dispatch
 @typechecked
 def resolve_collection_access(

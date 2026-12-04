@@ -1,6 +1,3 @@
-# mypy: disable-error-code=no-redef
-# mypy: disable-error-code=untyped-decorator
-
 """
 title: Expression Tensor visitors.
 summary: Handle tensor literals, views, indexing, and lifetime helper

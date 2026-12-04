@@ -186,7 +186,7 @@ def visualize_image(ast: ReprStruct, direction: Direction = "TD") -> None:
       ast: AST.
       direction: Direction.
     """
-    _display(  # type: ignore
+    _display(
         {"text/vnd.mermaid": ast_to_mermaid(ast, direction=direction)},
         raw=True,
     )

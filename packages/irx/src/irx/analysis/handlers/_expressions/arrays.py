@@ -1,7 +1,3 @@
-# mypy: disable-error-code=no-redef
-# mypy: disable-error-code=untyped-decorator
-# mypy: disable-error-code=attr-defined
-
 """
 title: Expression array visitors.
 summary: Handle array-specific semantic helpers that are separate from tensor

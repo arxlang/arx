@@ -658,7 +658,9 @@ def test_collection_binding_requires_trusted_declaration() -> None:
 
 
 def test_collection_methods_must_match_provider_signature() -> None:
-    """title: Reject an invalid intrinsic before lowering its callers."""
+    """
+    title: Reject an invalid intrinsic before lowering its callers.
+    """
     resolver = main_module.FileImportResolver(())
     module = resolver._load_builtin_module("builtins.collections")
     declaration = next(

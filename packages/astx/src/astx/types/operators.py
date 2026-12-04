@@ -44,7 +44,7 @@ class DataTypeOps(DataType):
         """
         return BinaryOp("+", self, other)
 
-    def __eq__(self, other: DataType) -> BinaryOp:  # type: ignore
+    def __eq__(self, other: DataType) -> BinaryOp:  # ty: ignore[incompatible-method-override]
         """
         title: Overload the magic `eq` method.
         parameters:
@@ -117,7 +117,7 @@ class DataTypeOps(DataType):
         """
         return BinaryOp("*", self, other)
 
-    def __ne__(self, other: DataType) -> BinaryOp:  # type: ignore
+    def __ne__(self, other: DataType) -> BinaryOp:  # ty: ignore[incompatible-method-override]
         """
         title: Overload the magic `ne` method.
         parameters:

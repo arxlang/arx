@@ -1,6 +1,3 @@
-# mypy: disable-error-code=no-redef
-# mypy: disable-error-code=attr-defined
-
 """
 title: Generator lowering visitors for llvmliteir.
 summary: Lower the initial IRx generator MVP as factory functions plus internal
@@ -9,9 +6,9 @@ summary: Lower the initial IRx generator MVP as factory functions plus internal
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import astx
 
@@ -38,6 +35,9 @@ from irx.builder.state import ExceptionTarget
 from irx.diagnostics import DiagnosticCodes
 from irx.typecheck import typechecked
 
+if TYPE_CHECKING:
+    from irx.builder.backend import Visitor
+
 GENERATOR_STATE_FIELD_INDEX = 0
 GENERATOR_EXHAUSTED_FIELD_INDEX = 1
 
@@ -63,7 +63,7 @@ class GeneratorVisitorMixin(VisitorMixinBase):
     @contextmanager
     def generator_function_scope(
         self, generator: ResolvedGeneratorFunction
-    ) -> Iterator[None]:
+    ) -> Generator[None, None, None]:
         """
         title: Isolate status and cleanup state in factory and resume frames.
         parameters:
@@ -248,6 +248,8 @@ class GeneratorVisitorMixin(VisitorMixinBase):
           generator: Generator.
         returns: The frame type and symbol-slot map for one generator.
         """
+        if TYPE_CHECKING:
+            assert isinstance(self, Visitor)
         function = generator.function
         existing = self._generator_frame_types.get(function.symbol_id)
         existing_slots = self._generator_frame_slots_by_symbol_id.get(
@@ -320,6 +322,8 @@ class GeneratorVisitorMixin(VisitorMixinBase):
         returns: 'Result of this operation: declare or return the internal
           resume function.'
         """
+        if TYPE_CHECKING:
+            assert isinstance(self, Visitor)
         function = generator.function
         existing = self._generator_resume_functions.get(function.symbol_id)
         if existing is not None:
@@ -639,6 +643,8 @@ class GeneratorVisitorMixin(VisitorMixinBase):
         returns: 'Result of this operation: emit the public generator factory
           function.'
         """
+        if TYPE_CHECKING:
+            assert isinstance(self, Visitor)
         function = generator.function
         factory = cast(Any, self)._declare_semantic_function(function)
         if function.symbol_id in self._emitted_function_bodies:

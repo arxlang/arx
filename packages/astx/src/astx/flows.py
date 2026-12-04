@@ -92,7 +92,7 @@ class IfStmt(StatementType):
         value: ReprStruct = {
             **cast(DictDataTypesStruct, if_condition),
             **cast(DictDataTypesStruct, if_then),
-            **cast(DictDataTypesStruct, if_else),
+            **if_else,
         }
 
         return self._prepare_struct(key, value, simplified)
@@ -167,7 +167,7 @@ class IfExpr(Expr):
         value: ReprStruct = {
             **cast(DictDataTypesStruct, if_condition),
             **cast(DictDataTypesStruct, if_then),
-            **cast(DictDataTypesStruct, if_else),
+            **if_else,
         }
 
         return self._prepare_struct(key, value, simplified)
@@ -1064,7 +1064,7 @@ class SwitchStmt(StatementType):
 
         value: DictDataTypesStruct = {
             "value": self.value.get_struct(simplified),
-            **cast(DictDataTypesStruct, {"cases": case_dict}),
+            **{"cases": case_dict},
         }
         return self._prepare_struct(key, value, simplified)
 

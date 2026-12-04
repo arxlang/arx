@@ -1,6 +1,3 @@
-# mypy: disable-error-code=attr-defined
-# mypy: disable-error-code=untyped-decorator
-
 """
 title: Expression mutation helpers.
 summary: Resolve assignment and mutation targets, including class-field

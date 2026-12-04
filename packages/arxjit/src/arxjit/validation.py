@@ -1,4 +1,3 @@
-# mypy: disable-error-code=no-redef
 """
 title: Python-subset validation for arxjit.
 summary: 'Second stage of the arxjit pipeline: walk the ast node produced
@@ -23,6 +22,7 @@ from __future__ import annotations
 import ast
 import builtins
 
+from irx.typecheck import copy_type
 from plum import dispatch
 
 from arxjit.diagnostics import Diagnostic
@@ -367,6 +367,7 @@ class _SubsetValidator:
         )
         self._reject(node, message)
 
+    @copy_type(visit)
     @dispatch
     def visit(self, node: ast.Return) -> None:
         """
@@ -377,6 +378,7 @@ class _SubsetValidator:
         if node.value is not None:
             self.visit(node.value)
 
+    @copy_type(visit)
     @dispatch
     def visit(self, node: ast.Assign) -> None:
         """
@@ -391,6 +393,7 @@ class _SubsetValidator:
             )
         self.visit(node.value)
 
+    @copy_type(visit)
     @dispatch
     def visit(self, node: ast.If) -> None:
         """
@@ -402,6 +405,7 @@ class _SubsetValidator:
         self.validate_statements(node.body)
         self.validate_statements(node.orelse)
 
+    @copy_type(visit)
     @dispatch
     def visit(self, node: ast.While) -> None:
         """
@@ -419,6 +423,7 @@ class _SubsetValidator:
             )
         self.validate_statements(node.body)
 
+    @copy_type(visit)
     @dispatch
     def visit(self, node: ast.For) -> None:
         """
@@ -480,6 +485,7 @@ class _SubsetValidator:
         for argument in iterable.args:
             self.visit(argument)
 
+    @copy_type(visit)
     @dispatch
     def visit(self, node: ast.Expr) -> None:
         """
@@ -503,6 +509,7 @@ class _SubsetValidator:
             node, "standalone expression statements are not supported"
         )
 
+    @copy_type(visit)
     @dispatch
     def visit(self, node: ast.Pass) -> None:
         """
@@ -511,6 +518,7 @@ class _SubsetValidator:
           node: Syntax node to process.
         """
 
+    @copy_type(visit)
     @dispatch
     def visit(self, node: ast.Name) -> None:
         """
@@ -530,6 +538,7 @@ class _SubsetValidator:
                 " or argument (closures and globals are not supported)",
             )
 
+    @copy_type(visit)
     @dispatch
     def visit(self, node: ast.Constant) -> None:
         """
@@ -542,6 +551,7 @@ class _SubsetValidator:
         kind = type(node.value).__name__
         self._reject(node, f"{kind} literals are not supported")
 
+    @copy_type(visit)
     @dispatch
     def visit(self, node: ast.BinOp) -> None:
         """
@@ -557,6 +567,7 @@ class _SubsetValidator:
         self.visit(node.left)
         self.visit(node.right)
 
+    @copy_type(visit)
     @dispatch
     def visit(self, node: ast.UnaryOp) -> None:
         """
@@ -571,6 +582,7 @@ class _SubsetValidator:
             )
         self.visit(node.operand)
 
+    @copy_type(visit)
     @dispatch
     def visit(self, node: ast.BoolOp) -> None:
         """
@@ -583,6 +595,7 @@ class _SubsetValidator:
         for value in node.values:
             self.visit(value)
 
+    @copy_type(visit)
     @dispatch
     def visit(self, node: ast.Compare) -> None:
         """
@@ -601,6 +614,7 @@ class _SubsetValidator:
         for comparator in node.comparators:
             self.visit(comparator)
 
+    @copy_type(visit)
     @dispatch
     def visit(self, node: ast.Call) -> None:
         """

@@ -26,6 +26,10 @@ force-push.
 4. Run focused relevant checks, then review the **whole** branch diff against
    the actual upstream base. Examine staged/untracked files separately if
    working locally.
+5. Stage new files and run `makim all.lint` at the repository root before every
+   push, including follow-up commits, and before opening or updating the PR. Fix
+   failures, inspect hook edits, and rerun all hooks on all files until the
+   final tree passes. Report the result in the PR.
 
 ## PR quality gate
 

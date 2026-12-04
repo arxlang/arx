@@ -1,6 +1,3 @@
-# mypy: disable-error-code=no-redef
-# mypy: disable-error-code=untyped-decorator
-
 """
 title: Expression buffer-view visitors.
 summary: Handle buffer-view descriptors, indexing, writes, and lifetime

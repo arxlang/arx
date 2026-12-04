@@ -1,4 +1,3 @@
-# mypy: disable-error-code=no-redef
 """
 title: Python AST to ASTx lowering for arxjit.
 summary: 'Fourth stage of the arxjit pipeline: turn the ast node
@@ -42,6 +41,7 @@ from astx.base import NO_SOURCE_LOCATION
 from astx.types.base import AnyType
 from irx.analysis.numeric_literals import default_numeric_literal_type
 from irx.analysis.numeric_policy import lossless_common_numeric_type
+from irx.typecheck import copy_type
 from plum import dispatch
 from public import private
 
@@ -338,6 +338,7 @@ class Lowerer:
         kind = type(node).__name__
         raise self.reject(node, f"cannot lower a {kind} statement to astx yet")
 
+    @copy_type(statement)
     @dispatch
     def statement(self, node: ast.Pass) -> astx.AST | None:
         """
@@ -350,6 +351,7 @@ class Lowerer:
         """
         return None
 
+    @copy_type(statement)
     @dispatch
     def statement(self, node: ast.Expr) -> astx.AST | None:
         """
@@ -369,6 +371,7 @@ class Lowerer:
             node, "cannot lower a standalone expression statement to astx"
         )
 
+    @copy_type(statement)
     @dispatch
     def statement(self, node: ast.Return) -> astx.AST | None:
         """
@@ -412,6 +415,7 @@ class Lowerer:
             node, f"cannot lower a {kind} expression to astx yet"
         )
 
+    @copy_type(expression)
     @dispatch
     def expression(
         self, node: ast.Constant, expected: SigType
@@ -461,6 +465,7 @@ class Lowerer:
         checked = self.literal_value(node, value, expected, target)
         return target.literal(checked, loc=location(self.extracted, node))
 
+    @copy_type(expression)
     @dispatch
     def expression(self, node: ast.Name, expected: SigType) -> astx.DataType:
         """
@@ -478,6 +483,7 @@ class Lowerer:
         """
         return astx.Variable(name=node.id, loc=location(self.extracted, node))
 
+    @copy_type(expression)
     @dispatch
     def expression(self, node: ast.BinOp, expected: SigType) -> astx.DataType:
         """
@@ -508,6 +514,7 @@ class Lowerer:
             self.expression(node.right, expected),
         )
 
+    @copy_type(expression)
     @dispatch
     def expression(
         self, node: ast.UnaryOp, expected: SigType
@@ -566,6 +573,7 @@ class Lowerer:
             loc=location(self.extracted, node),
         )
 
+    @copy_type(expression)
     @dispatch
     def expression(
         self, node: ast.Compare, expected: SigType
@@ -615,6 +623,7 @@ class Lowerer:
             self.expression(comparator, operand_type),
         )
 
+    @copy_type(expression)
     @dispatch
     def expression(self, node: ast.BoolOp, expected: SigType) -> astx.DataType:
         """
@@ -728,6 +737,7 @@ class Lowerer:
             node, f"cannot infer the type of a {kind} expression"
         )
 
+    @copy_type(infer)
     @dispatch
     def infer(self, node: ast.Constant) -> SigType:
         """
@@ -755,6 +765,7 @@ class Lowerer:
         name = type(value).__name__
         raise self.reject(node, f"cannot infer the type of a {name} literal")
 
+    @copy_type(infer)
     @dispatch
     def infer(self, node: ast.Name) -> SigType:
         """
@@ -775,6 +786,7 @@ class Lowerer:
             )
         return sig_type
 
+    @copy_type(infer)
     @dispatch
     def infer(self, node: ast.BinOp) -> SigType:
         """
@@ -794,6 +806,7 @@ class Lowerer:
             return f64
         return inferred
 
+    @copy_type(infer)
     @dispatch
     def infer(self, node: ast.UnaryOp) -> SigType:
         """
@@ -810,6 +823,7 @@ class Lowerer:
             return bool_
         return self.infer(node.operand)
 
+    @copy_type(infer)
     @dispatch
     def infer(self, node: ast.Compare) -> SigType:
         """
@@ -820,6 +834,7 @@ class Lowerer:
         """
         return bool_
 
+    @copy_type(infer)
     @dispatch
     def infer(self, node: ast.BoolOp) -> SigType:
         """

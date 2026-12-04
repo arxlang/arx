@@ -1,5 +1,3 @@
-# mypy: disable-error-code="attr-defined,untyped-decorator,no-redef"
-
 """
 title: Resolve owned list expressions and explicitly contextual tensor storage.
 """

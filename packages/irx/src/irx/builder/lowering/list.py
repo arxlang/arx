@@ -1,5 +1,3 @@
-# mypy: disable-error-code=no-redef
-
 """
 title: Dynamic-list visitor mixins for llvmliteir.
 """
@@ -108,17 +106,14 @@ class ListVisitorMixin(VisitorMixinBase):
         title: Return the canonical lowered list value type.
         returns: The canonical lowered list value type.
         """
-        return cast(
-            ir.Type,
-            ir.LiteralStructType(
-                [
-                    self._llvm.INT8_TYPE.as_pointer(),
-                    self._llvm.INT64_TYPE,
-                    self._llvm.INT64_TYPE,
-                    self._llvm.INT64_TYPE,
-                    self._llvm.INT32_TYPE,
-                ]
-            ),
+        return ir.LiteralStructType(
+            [
+                self._llvm.INT8_TYPE.as_pointer(),
+                self._llvm.INT64_TYPE,
+                self._llvm.INT64_TYPE,
+                self._llvm.INT64_TYPE,
+                self._llvm.INT32_TYPE,
+            ]
         )
 
     def _list_element_llvm_type_from_type(
@@ -215,7 +210,7 @@ class ListVisitorMixin(VisitorMixinBase):
         elif is_string_type(element_type):
             element_kind = LIST_ELEMENT_STRING
         return ir.Constant(
-            cast(ir.LiteralStructType, self._llvm_list_type()),
+            self._llvm_list_type(),
             [
                 data,
                 ir.Constant(self._llvm.INT64_TYPE, length),
@@ -653,7 +648,7 @@ class ListVisitorMixin(VisitorMixinBase):
         returns: Constructed one transient runtime list view over one literal
           list.
         """
-        list_type = cast(ir.LiteralStructType, self._llvm_list_type())
+        list_type = self._llvm_list_type()
         list_slot = self.create_entry_block_alloca(
             "literal_list_runtime_value", list_type
         )
@@ -819,7 +814,7 @@ class ListVisitorMixin(VisitorMixinBase):
         self.result_stack.append(self._llvm.ir_builder.load(output))
 
     # Plum adds dispatch dynamically; keep it visible to static API discovery.
-    @VisitorCore.visit.dispatch  # type: ignore[attr-defined, untyped-decorator]
+    @VisitorCore.visit.dispatch
     def visit(self, node: astx.ListExpr) -> None:
         """
         title: Construct resolved elements in order with rollback cleanup.

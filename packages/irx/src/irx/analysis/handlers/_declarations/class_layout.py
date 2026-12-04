@@ -1,7 +1,3 @@
-# mypy: disable-error-code=no-redef
-# mypy: disable-error-code=attr-defined
-# mypy: disable-error-code=untyped-decorator
-
 """
 title: Declaration class-layout helpers.
 summary: Build class layouts, initialization metadata, and family-level
@@ -13,7 +9,7 @@ attributes:
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import astx
 
@@ -53,6 +49,9 @@ from irx.analysis.resolved_nodes import (
 from irx.diagnostics import DiagnosticCodes
 from irx.typecheck import typechecked
 
+if TYPE_CHECKING:
+    from irx.analysis.analyzer import SemanticAnalyzer
+
 _CLASS_HEADER_LAYOUT: tuple[tuple[str, ClassHeaderFieldKind], ...] = (
     ("lifetime", ClassHeaderFieldKind.LIFETIME),
     ("descriptor", ClassHeaderFieldKind.TYPE_DESCRIPTOR),
@@ -86,6 +85,8 @@ class DeclarationClassLayoutVisitorMixin(SemanticVisitorMixinBase):
           field_ids: Identifiers for field.
         returns: Constructed one canonical low-level class layout.
         """
+        if TYPE_CHECKING:
+            assert isinstance(self, SemanticAnalyzer)
         header_fields = tuple(
             SemanticClassHeaderField(
                 name=name,
@@ -261,6 +262,8 @@ class DeclarationClassLayoutVisitorMixin(SemanticVisitorMixinBase):
           layout: Layout.
         returns: Constructed one canonical class initialization plan.
         """
+        if TYPE_CHECKING:
+            assert isinstance(self, SemanticAnalyzer)
         instance_initializers = tuple(
             SemanticClassFieldInitializer(
                 field=field,
@@ -460,6 +463,8 @@ class DeclarationClassLayoutVisitorMixin(SemanticVisitorMixinBase):
         parameters:
           family: Family.
         """
+        if TYPE_CHECKING:
+            assert isinstance(self, SemanticAnalyzer)
         member_slots = self._assign_family_dispatch_slots(family)
         ordered_family = self._topologically_sorted_class_family(family)
         field_ids = {
@@ -614,6 +619,8 @@ class DeclarationClassLayoutVisitorMixin(SemanticVisitorMixinBase):
         """
         title: Finalize all currently registered class families.
         """
+        if TYPE_CHECKING:
+            assert isinstance(self, SemanticAnalyzer)
         if self._class_resolution_stack():
             return
         for class_ in tuple(self.context.classes.values()):

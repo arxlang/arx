@@ -117,5 +117,5 @@ locally. Recommended checks:
 ```bash
 pytest packages/arx/tests/python/test_app_paths.py
 ruff check packages/arx/src/arx/package_index.py packages/arx/src/arx/main.py
-mypy packages/arx/src/arx
+makim arx.typecheck
 ```

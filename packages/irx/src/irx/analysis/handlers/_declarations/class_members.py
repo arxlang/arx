@@ -1,6 +1,3 @@
-# mypy: disable-error-code=attr-defined
-# mypy: disable-error-code=untyped-decorator
-
 """
 title: Declaration class-member resolution helpers.
 summary: Resolve declared and effective class members, then finish
@@ -10,7 +7,7 @@ summary: Resolve declared and effective class members, then finish
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import astx
 
@@ -53,6 +50,9 @@ from irx.analysis.validation import validate_assignment
 from irx.diagnostics import DiagnosticCodes
 from irx.typecheck import typechecked
 
+if TYPE_CHECKING:
+    from irx.analysis.analyzer import SemanticAnalyzer
+
 
 @typechecked
 class DeclarationClassMemberVisitorMixin(DeclarationClassMethodVisitorMixin):
@@ -72,6 +72,8 @@ class DeclarationClassMemberVisitorMixin(DeclarationClassMethodVisitorMixin):
           mro: Mro.
         returns: Resolved the declared member set for one class.
         """
+        if TYPE_CHECKING:
+            assert isinstance(self, SemanticAnalyzer)
         attribute_names: set[str] = set()
         method_groups: dict[str, list[SemanticClassMember]] = {}
         members: list[SemanticClassMember] = []
@@ -650,6 +652,8 @@ class DeclarationClassMemberVisitorMixin(DeclarationClassMethodVisitorMixin):
           declared_method_groups: Declared method groups.
         returns: Resolved the effective class members for one class.
         """
+        if TYPE_CHECKING:
+            assert isinstance(self, SemanticAnalyzer)
         ancestor_attributes = self._ancestor_declared_attributes(mro)
         ancestor_methods = self._ancestor_declared_method_groups(mro)
         effective_member_table: dict[str, SemanticClassMember] = {}
@@ -889,6 +893,8 @@ class DeclarationClassMemberVisitorMixin(DeclarationClassMethodVisitorMixin):
         returns: Resolved structural members in the declaring module's
           namespace.
         """
+        if TYPE_CHECKING:
+            assert isinstance(self, SemanticAnalyzer)
         current = self.context.get_class(class_.module_key, class_.name)
         if current is None:
             current = class_
@@ -979,6 +985,8 @@ class DeclarationClassMemberVisitorMixin(DeclarationClassMethodVisitorMixin):
         returns: Resolved one class declaration into normalized semantic
           metadata.
         """
+        if TYPE_CHECKING:
+            assert isinstance(self, SemanticAnalyzer)
         current = self.context.get_class(class_.module_key, class_.name)
         if current is None:
             current = class_

@@ -1,6 +1,3 @@
-# mypy: disable-error-code=attr-defined
-# mypy: disable-error-code=untyped-decorator
-# mypy: disable-error-code=no-redef
 """
 title: Nominal exception statements and lexical handler bindings.
 """
@@ -8,7 +5,7 @@ title: Nominal exception statements and lexical handler bindings.
 from __future__ import annotations
 
 from collections.abc import Iterator
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import astx
 
@@ -31,6 +28,9 @@ from irx.analysis.resolved_nodes import (
     SemanticClass,
 )
 from irx.typecheck import typechecked
+
+if TYPE_CHECKING:
+    from irx.analysis.analyzer import SemanticAnalyzer
 
 
 @private
@@ -114,6 +114,8 @@ class ExceptionVisitorMixin(SemanticVisitorMixinBase):
         returns: Resolved nominal type references using ordinary lexical
           bindings.
         """
+        if TYPE_CHECKING:
+            assert isinstance(self, SemanticAnalyzer)
         class_: SemanticClass | None = None
         if isinstance(node, astx.Identifier):
             local = self.context.scopes.resolve(node.name)

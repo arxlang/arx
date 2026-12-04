@@ -5,6 +5,7 @@ title: Typed semantic attachments, generation replacement, and dependency
 
 import copy
 import gc
+import json
 import subprocess
 import sys
 import weakref
@@ -40,7 +41,8 @@ def test_static_fact_contracts_reject_record_mismatches(
     tmp_path: Path,
 ) -> None:
     """
-    title: Strict mypy preserves typed fact insertion and retrieval boundaries.
+    title: Static checking preserves typed fact insertion and retrieval
+      boundaries.
     parameters:
       tmp_path: Temporary directory for this test.
     """
@@ -59,11 +61,12 @@ value: Value = facts.require(key)
     command = [
         sys.executable,
         "-m",
-        "mypy",
-        "--strict",
-        "--follow-imports=silent",
-        "--python-version",
-        f"{sys.version_info.major}.{sys.version_info.minor}",
+        "ty",
+        "check",
+        "--python",
+        sys.executable,
+        "--output-format",
+        "sarif",
     ]
     accepted = subprocess.run(
         [*command, str(positive)], capture_output=True, text=True, check=False
@@ -81,8 +84,11 @@ wrong: Other = facts.require(key)
         [*command, str(negative)], capture_output=True, text=True, check=False
     )
     assert rejected.returncode == 1, rejected.stdout + rejected.stderr
-    expected_errors = 2
-    assert rejected.stdout.count("error:") == expected_errors, rejected.stdout
+    diagnostics = json.loads(rejected.stdout)["runs"][0]["results"]
+    assert [error["ruleId"] for error in diagnostics] == [
+        "invalid-argument-type",
+        "invalid-assignment",
+    ], diagnostics
 
 
 @private

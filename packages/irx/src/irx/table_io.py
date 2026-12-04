@@ -12,7 +12,7 @@ import ctypes
 import math
 import os
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from typing import Literal, cast
@@ -224,7 +224,7 @@ def export_table(handle: ctypes.c_void_p, lib: ctypes.CDLL) -> pa.Table:
 @typechecked
 def import_table(
     table: pa.Table, lib: ctypes.CDLL
-) -> Iterator[ctypes.c_void_p]:
+) -> Generator[ctypes.c_void_p, None, None]:
     """
     title: Borrow a PyArrow table through chunk-preserving C Stream
       references.
@@ -257,7 +257,7 @@ def import_table(
 @typechecked
 def schema_handle(
     schema: pa.Schema | None,
-) -> Iterator[ctypes.c_void_p | None]:
+) -> Generator[ctypes.c_void_p | None, None, None]:
     """
     title: Keep an optional imported schema alive through a native read.
     parameters:
@@ -313,7 +313,7 @@ def csv_options(
     integers: dict[str, int],
     texts: dict[str, str],
     lists: dict[str, tuple[str, ...] | None],
-) -> Iterator[ctypes.c_void_p]:
+) -> Generator[ctypes.c_void_p, None, None]:
     """
     title: Own checked native CSV options for one operation.
     parameters:

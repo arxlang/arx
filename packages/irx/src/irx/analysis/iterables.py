@@ -1,5 +1,3 @@
-# mypy: disable-error-code=no-redef
-
 """
 title: Iterable capability helpers for semantic analysis.
 summary: Resolve known IRx collection types into backend-neutral iteration
@@ -35,7 +33,7 @@ from irx.analysis.types import is_assignable, is_string_type, same_type
 from irx.builtins.collections.list import list_element_type
 from irx.builtins.collections.sets import set_element_type
 from irx.diagnostics import DiagnosticCodes
-from irx.typecheck import typechecked
+from irx.typecheck import copy_type, typechecked
 
 if TYPE_CHECKING:
     from irx.analysis.analyzer import SemanticAnalyzer
@@ -62,6 +60,7 @@ def list_iteration_owner(node: astx.AST) -> str | None:
 
 
 @private
+@copy_type(list_iteration_owner)
 @dispatch
 @typechecked
 def list_iteration_owner(node: astx.Cast) -> str | None:
@@ -72,7 +71,7 @@ def list_iteration_owner(node: astx.Cast) -> str | None:
     returns: 'Result of this operation: identity list casts do not retain
       or copy the source storage.'
     """
-    return cast(str | None, list_iteration_owner(node.value))
+    return list_iteration_owner(node.value)
 
 
 @public

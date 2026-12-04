@@ -147,14 +147,11 @@ def lower_range_call(
             exception_role="OverflowError",
         )
 
-    storage = cast(
-        ir.LiteralStructType,
-        require_semantic_metadata(
-            visitor._llvm_type_for_ast_type(plan.call.result_type),
-            node=node,
-            metadata="concrete range type",
-            context="range construction",
-        ),
+    storage = require_semantic_metadata(
+        visitor._llvm_type_for_ast_type(plan.call.result_type),
+        node=node,
+        metadata="concrete range type",
+        context="range construction",
     )
     value = ir.Constant(storage, None)
     for index, field in enumerate((start, step, length)):

@@ -1,5 +1,3 @@
-# mypy: disable-error-code=no-redef
-
 """
 title: Control-flow visitor mixins for llvmliteir.
 """
@@ -7,7 +5,7 @@ title: Control-flow visitor mixins for llvmliteir.
 from __future__ import annotations
 
 from contextlib import contextmanager
-from typing import Any, Iterator, Literal, cast
+from typing import Any, Generator, Literal, cast
 
 import astx
 
@@ -41,7 +39,7 @@ from irx.builder.diagnostics import (
 from irx.builder.lowering.cursors import lower_cursor_loop
 from irx.builder.lowering.sequences import adapt_sequence, read_sequence
 from irx.builder.numeric import resolved_integer_operation
-from irx.builder.protocols import DispatchRegistrar, VisitorMixinBase
+from irx.builder.protocols import VisitorMixinBase
 from irx.builder.runtime import safe_pop
 from irx.builder.state import (
     CleanupAction,
@@ -299,7 +297,7 @@ class ControlFlowVisitorMixin(VisitorMixinBase):
         *,
         break_target: ir.Block,
         continue_target: ir.Block,
-    ) -> Iterator[None]:
+    ) -> Generator[None, None, None]:
         """
         title: Push and pop one active loop target pair.
         parameters:
@@ -327,7 +325,7 @@ class ControlFlowVisitorMixin(VisitorMixinBase):
         value: ir.Value,
         *,
         is_constant: bool = False,
-    ) -> Iterator[None]:
+    ) -> Generator[None, None, None]:
         """
         title: Bind one temporary symbol slot during lowering.
         parameters:
@@ -794,7 +792,7 @@ class ControlFlowVisitorMixin(VisitorMixinBase):
         )
         return builder.or_(positive_path, negative_path, "for.range.cond")
 
-    @cast(DispatchRegistrar, VisitorCore.visit).dispatch
+    @VisitorCore.visit.dispatch
     def visit(self, block: astx.Block) -> None:
         """
         title: Visit Block nodes.

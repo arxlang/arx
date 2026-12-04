@@ -1,5 +1,3 @@
-# mypy: disable-error-code=no-redef
-
 """
 title: Tensor visitor mixin for llvmliteir.
 """

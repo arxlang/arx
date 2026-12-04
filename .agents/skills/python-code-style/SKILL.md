@@ -15,9 +15,10 @@ rewrite of unrelated code.
 ## Type annotations and development-time runtime checks
 
 - Annotate _every argument and return_, including helpers; avoid `Any` except
-  where a contract truly requires it. Root `pyproject.toml` enables strict mypy,
-  Ruff line length 79, and Python 3.11 target; check package manifests and CI
-  for actual supported interpreters (currently 3.11–3.14).
+  where a contract truly requires it. The package typecheck tasks run ty and
+  enforce annotations with Ruff. Ruff uses a 79-character line length; check
+  package manifests and CI for actual supported interpreters (currently
+  3.11–3.14).
 - For ASTx, import `typechecked` from `astx.tools.typing`; for IRx, from
   `irx.typecheck`. IRx re-exports the ASTx policy. Do **not** directly use
   `typeguard.typechecked` in these packages.

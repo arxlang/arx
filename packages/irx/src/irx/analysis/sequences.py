@@ -1,5 +1,3 @@
-# mypy: disable-error-code=no-redef
-
 """
 title: Borrowed, exact numeric sequence adaptation and access contracts.
 """
@@ -30,7 +28,7 @@ from irx.analysis.types import (
 )
 from irx.builtins.collections.dataframe import dataframe_type_id
 from irx.diagnostics import DiagnosticCodes
-from irx.typecheck import typechecked
+from irx.typecheck import copy_type, typechecked
 
 
 @private
@@ -88,6 +86,7 @@ def resolve_sequence_access(
     return None
 
 
+@copy_type(resolve_sequence_access)
 @dispatch
 @typechecked
 def resolve_sequence_access(
@@ -104,6 +103,7 @@ def resolve_sequence_access(
     return sequence_access("list", astx.UInt8(), node)
 
 
+@copy_type(resolve_sequence_access)
 @dispatch
 @typechecked
 def resolve_sequence_access(
@@ -121,6 +121,7 @@ def resolve_sequence_access(
     return sequence_access("list", sequence_element_type(type_), node)
 
 
+@copy_type(resolve_sequence_access)
 @dispatch
 @typechecked
 def resolve_sequence_access(
@@ -138,6 +139,7 @@ def resolve_sequence_access(
     return sequence_access("tensor", sequence_element_type(type_), node)
 
 
+@copy_type(resolve_sequence_access)
 @dispatch
 @typechecked
 def resolve_sequence_access(
@@ -155,6 +157,7 @@ def resolve_sequence_access(
     return sequence_access("series", sequence_element_type(type_), node)
 
 
+@copy_type(resolve_sequence_access)
 @dispatch
 @typechecked
 def resolve_sequence_access(

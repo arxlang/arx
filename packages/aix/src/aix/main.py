@@ -8,7 +8,7 @@ import subprocess
 
 from fnmatch import fnmatch
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import Any, Literal
 
 import astx
 
@@ -235,7 +235,7 @@ class AixMain:
             raise ValueError(
                 "Invalid link mode. Expected auto, pie, or no-pie."
             )
-        self.link_mode = cast(Literal["auto", "pie", "no-pie"], link_mode)
+        self.link_mode = link_mode
 
         if kwargs.get("show_ast"):
             return self.show_ast()

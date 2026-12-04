@@ -1,7 +1,3 @@
-# mypy: disable-error-code=no-redef
-# mypy: disable-error-code=attr-defined
-# mypy: disable-error-code=untyped-decorator
-
 """
 title: Expression literal visitors.
 summary: Handle literal expressions, list operations, and generic subscript
@@ -11,7 +7,7 @@ summary: Handle literal expressions, list operations, and generic subscript
 from __future__ import annotations
 
 from contextlib import ExitStack, contextmanager
-from typing import Iterator, cast
+from typing import TYPE_CHECKING, Generator, cast
 
 import astx
 
@@ -92,6 +88,9 @@ from irx.builtins.collections.list import (
 )
 from irx.diagnostics import DiagnosticCodes
 from irx.typecheck import typechecked
+
+if TYPE_CHECKING:
+    from irx.analysis.analyzer import SemanticAnalyzer
 
 
 @private
@@ -264,7 +263,7 @@ class ExpressionLiteralVisitorMixin(SemanticVisitorMixinBase):
     def borrow_comprehension_clauses(
         self,
         clauses: list[astx.ComprehensionClause],
-    ) -> Iterator[None]:
+    ) -> Generator[None, None, None]:
         """
         title: Borrow iterable owners through dependent clauses and results.
         parameters:
@@ -1166,6 +1165,8 @@ class ExpressionLiteralVisitorMixin(SemanticVisitorMixinBase):
         parameters:
           node: Syntax node to process.
         """
+        if TYPE_CHECKING:
+            assert isinstance(self, SemanticAnalyzer)
         self.visit(node.base)
         base_type = self._expr_type(node.base)
         contextualize_literal(

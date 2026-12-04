@@ -1,5 +1,3 @@
-# mypy: disable-error-code=no-redef
-
 """
 title: Check local moves and lexical loans across control-flow paths.
 """
@@ -25,7 +23,7 @@ from irx.analysis.resolved_nodes import (
     SemanticInfo,
 )
 from irx.diagnostics import DiagnosticBag, DiagnosticCodes
-from irx.typecheck import typechecked
+from irx.typecheck import copy_type, typechecked
 
 
 @private
@@ -342,6 +340,7 @@ class LocalOwnershipCheck:
             paths[FlowOutcome.NORMAL] = self.commit(node, state)
         return paths
 
+    @copy_type(visit)
     @dispatch
     def visit(self, node: astx.Block, state: OwnershipState) -> Paths:
         """
@@ -369,6 +368,7 @@ class LocalOwnershipCheck:
             merge_paths(paths, self.visit(child, current))
         return paths
 
+    @copy_type(visit)
     @dispatch
     def visit(self, node: astx.IfStmt, state: OwnershipState) -> Paths:
         """
@@ -396,6 +396,7 @@ class LocalOwnershipCheck:
             merge_paths(paths, other)
         return paths
 
+    @copy_type(visit)
     @dispatch
     def visit(
         self,
@@ -475,6 +476,7 @@ class LocalOwnershipCheck:
                 return paths
             head = new_head
 
+    @copy_type(visit)
     @dispatch
     def visit(self, node: astx.WithStmt, state: OwnershipState) -> Paths:
         """
@@ -498,6 +500,7 @@ class LocalOwnershipCheck:
         merge_paths(paths, {FlowOutcome.RAISE: state})
         return paths
 
+    @copy_type(visit)
     @dispatch
     def visit(
         self, node: astx.ExceptionHandlerStmt, state: OwnershipState

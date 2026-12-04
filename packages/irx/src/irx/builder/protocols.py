@@ -352,11 +352,11 @@ class VisitorProtocol(BaseVisitorProtocol, Protocol):
         del node
         raise NotImplementedError
 
-    def get_function(self, _name: str) -> ir.Function | None:
+    def get_function(self, name: str) -> ir.Function | None:
         """
         title: Get function.
         parameters:
-          _name: Name of .
+          name: Name of .
         returns: Function.
         """
         ...
@@ -389,7 +389,7 @@ class VisitorProtocol(BaseVisitorProtocol, Protocol):
 
     def _i64_array_pointer(
         self,
-        _values: tuple[int, ...],
+        values: tuple[int, ...],
         *,
         purpose: str,
         symbol_namespace: str = "buffer",
@@ -397,7 +397,7 @@ class VisitorProtocol(BaseVisitorProtocol, Protocol):
         """
         title: Lower one tuple of i64 values to a stable global pointer.
         parameters:
-          _values: Values.
+          values: Values.
           purpose: Purpose.
           symbol_namespace: Symbol namespace.
         returns: Lowered one tuple of i64 values to a stable global pointer.
@@ -450,38 +450,38 @@ class VisitorProtocol(BaseVisitorProtocol, Protocol):
         ...
 
     def store_local_resource(
-        self, _node: astx.AST, _address: ir.Value, _value: ir.Value
+        self, node: astx.AST, address: ir.Value, value: ir.Value
     ) -> ir.Value:
         """
         title: Commit an analyzed local store and return its value.
         parameters:
-          _node: Syntax node to process.
-          _address: Address of the destination binding.
-          _value: Evaluated and converted value.
+          node: Syntax node to process.
+          address: Address of the destination binding.
+          value: Evaluated and converted value.
         returns: The value stored in the destination.
         """
         ...
 
     def _llvm_function_type_for_signature(
         self,
-        _signature: FunctionSignature,
+        signature: FunctionSignature,
     ) -> ir.FunctionType:
         """
         title: Return one LLVM function type for semantic signature metadata.
         parameters:
-          _signature: Signature.
+          signature: Signature.
         returns: One LLVM function type for semantic signature metadata.
         """
         ...
 
     def _declare_semantic_function(
         self,
-        _function: Any,
+        function: Any,
     ) -> ir.Function:
         """
         title: Declare or reuse one semantic function.
         parameters:
-          _function: Function.
+          function: Function.
         returns: 'Result of this operation: declare or reuse one semantic
           function.'
         """
@@ -594,15 +594,15 @@ class VisitorProtocol(BaseVisitorProtocol, Protocol):
 
     def _unify_numeric_operands(
         self,
-        _lhs: ir.Value,
-        _rhs: ir.Value,
+        lhs: ir.Value,
+        rhs: ir.Value,
         unsigned: bool = False,
     ) -> tuple[ir.Value, ir.Value]:
         """
         title: Unify numeric operands.
         parameters:
-          _lhs: Left operand.
-          _rhs: Right operand.
+          lhs: Left operand.
+          rhs: Right operand.
           unsigned: Whether to use unsigned semantics.
         returns: 'Result of this operation: unify numeric operands.'
         """
@@ -850,7 +850,7 @@ class VisitorMixinTypingBase(ExceptionLoweringTypingBase):
     target: llvm.TargetRef
     target_machine: llvm.TargetMachine
 
-    def visit(self, _node: astx.AST) -> None:
+    def visit(self, _node: astx.AST, /) -> None:
         """
         title: Visit AST nodes.
         parameters:
@@ -858,11 +858,11 @@ class VisitorMixinTypingBase(ExceptionLoweringTypingBase):
         """
         raise NotImplementedError
 
-    def get_function(self, _name: str) -> ir.Function | None:
+    def get_function(self, name: str) -> ir.Function | None:
         """
         title: Get function.
         parameters:
-          _name: Name of .
+          name: Name of .
         returns: Function.
         """
         return cast(ir.Function | None, None)
@@ -895,7 +895,7 @@ class VisitorMixinTypingBase(ExceptionLoweringTypingBase):
 
     def _i64_array_pointer(
         self,
-        _values: tuple[int, ...],
+        values: tuple[int, ...],
         *,
         purpose: str,
         symbol_namespace: str = "buffer",
@@ -903,7 +903,7 @@ class VisitorMixinTypingBase(ExceptionLoweringTypingBase):
         """
         title: Lower one tuple of i64 values to a stable global pointer.
         parameters:
-          _values: Values.
+          values: Values.
           purpose: Purpose.
           symbol_namespace: Symbol namespace.
         returns: Lowered one tuple of i64 values to a stable global pointer.
@@ -955,38 +955,38 @@ class VisitorMixinTypingBase(ExceptionLoweringTypingBase):
         return cast(ir.Value, None)
 
     def store_local_resource(
-        self, _node: astx.AST, _address: ir.Value, _value: ir.Value
+        self, node: astx.AST, address: ir.Value, value: ir.Value
     ) -> ir.Value:
         """
         title: Commit an analyzed local store and return its value.
         parameters:
-          _node: Syntax node to process.
-          _address: Address of the destination binding.
-          _value: Evaluated and converted value.
+          node: Syntax node to process.
+          address: Address of the destination binding.
+          value: Evaluated and converted value.
         returns: The value stored in the destination.
         """
-        return _value
+        return value
 
     def _llvm_function_type_for_signature(
         self,
-        _signature: FunctionSignature,
+        signature: FunctionSignature,
     ) -> ir.FunctionType:
         """
         title: Return one LLVM function type for semantic signature metadata.
         parameters:
-          _signature: Signature.
+          signature: Signature.
         returns: One LLVM function type for semantic signature metadata.
         """
         return cast(ir.FunctionType, None)
 
     def _declare_semantic_function(
         self,
-        _function: Any,
+        function: Any,
     ) -> ir.Function:
         """
         title: Declare or reuse one semantic function.
         parameters:
-          _function: Function.
+          function: Function.
         returns: 'Result of this operation: declare or reuse one semantic
           function.'
         """
@@ -1176,15 +1176,15 @@ class VisitorMixinTypingBase(ExceptionLoweringTypingBase):
 
     def _unify_numeric_operands(
         self,
-        _lhs: ir.Value,
-        _rhs: ir.Value,
+        lhs: ir.Value,
+        rhs: ir.Value,
         unsigned: bool = False,
     ) -> tuple[ir.Value, ir.Value]:
         """
         title: Unify numeric operands.
         parameters:
-          _lhs: Left operand.
-          _rhs: Right operand.
+          lhs: Left operand.
+          rhs: Right operand.
           unsigned: Whether to use unsigned semantics.
         returns: 'Result of this operation: unify numeric operands.'
         """

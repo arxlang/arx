@@ -1,4 +1,3 @@
-# mypy: disable-error-code=no-redef
 """
 title: Explicit status propagation and lexical exception exit regions.
 """
@@ -23,7 +22,7 @@ from irx.builder.diagnostics import (
     require_lowered_value,
     require_semantic_metadata,
 )
-from irx.builder.protocols import DispatchRegistrar, VisitorMixinBase
+from irx.builder.protocols import VisitorMixinBase
 from irx.builder.runtime import safe_pop
 from irx.builder.runtime.record_batch_api import is_checked_native_facade
 from irx.builder.state import (
@@ -194,11 +193,8 @@ class ExceptionVisitorMixin(VisitorMixinBase):
             code="ARX-RUNTIME-NATIVE-BYTES-001",
             exception_type="OSError",
         )
-        return cast(
-            ir.Value,
-            visitor.native_bytes_value(
-                node, builder.load(data), builder.load(count)
-            ),
+        return visitor.native_bytes_value(
+            node, builder.load(data), builder.load(count)
         )
 
     def propagate_status(self, node: astx.AST, status: ir.Value) -> None:
@@ -791,7 +787,7 @@ class ExceptionVisitorMixin(VisitorMixinBase):
         )
         return status
 
-    @cast(DispatchRegistrar, VisitorCore.visit).dispatch
+    @VisitorCore.visit.dispatch
     def visit(self, node: astx.ThrowStmt) -> None:
         """
         title: Raise one evaluated nominal exception or dynamically re-raise.
@@ -888,7 +884,7 @@ class ExceptionVisitorMixin(VisitorMixinBase):
         finally:
             del self.result_stack[depth:]
 
-    @cast(DispatchRegistrar, VisitorCore.visit).dispatch
+    @VisitorCore.visit.dispatch
     def visit(self, node: astx.ExceptionHandlerStmt) -> None:
         """
         title: Lower handlers and finalization as shared lexical exit regions.

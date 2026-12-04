@@ -67,8 +67,11 @@ def _is_protocol_class(node: ast.ClassDef) -> bool:
       node: Syntax node to process.
     returns: Whether a class is a typing Protocol.
     """
-    base_names = {_expr_name(base) for base in node.bases}
-    return "Protocol" in base_names
+    for base in node.bases:
+        origin = base.value if isinstance(base, ast.Subscript) else base
+        if _expr_name(origin) == "Protocol":
+            return True
+    return False
 
 
 def _rebound_typechecked_names(tree: ast.Module) -> set[str]:

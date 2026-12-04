@@ -1,5 +1,3 @@
-# mypy: disable-error-code=no-redef
-
 """
 title: Import and module-binding semantic visitors.
 summary: Resolve host-provided imports into semantic module-visible bindings

@@ -494,10 +494,10 @@ Multiple eligible overloads of the same rank are ambiguous.
 
 ## Native list and set bases
 
-A subclass of `list` or `set` inherits its annotation signature. Importing
-the subclass brings that signature into scope. The `element` slot is available
-in its methods and fields. For example, `History[i32]` binds `element` to
-`i32` in this declaration.
+A subclass of `list` or `set` inherits its annotation signature. Importing the
+subclass brings that signature into scope. The `element` slot is available in
+its methods and fields. For example, `History[i32]` binds `element` to `i32` in
+this declaration.
 
 ```arx
 class History(list):
@@ -508,14 +508,14 @@ class History(list):
     self.count += 1
 ```
 
-Each instance starts with an empty collection. Assigning a subclass value
-shares the instance, including its fields and collection. To give
-`stdlib.memory.copy` independent subclass semantics, define `__copy__` and
-initialize both the new instance's collection and its fields. The inherited
-`set.copy()` method returns an independently owned base set.
+Each instance starts with an empty collection. Assigning a subclass value shares
+the instance, including its fields and collection. To give `stdlib.memory.copy`
+independent subclass semantics, define `__copy__` and initialize both the new
+instance's collection and its fields. The inherited `set.copy()` method returns
+an independently owned base set.
 
-A named subclass instance can be passed to a compatible `&list[T]`,
-`&&list[T]`, `&set[T]` or `&&set[T]` parameter. The call pins the instance
-and releases its loan on return or exception. Shared reads can coexist.
-Conflicting access through an alias raises `RuntimeError`. Releasing the last
-strong reference also releases the embedded collection.
+A named subclass instance can be passed to a compatible `&list[T]`, `&&list[T]`,
+`&set[T]` or `&&set[T]` parameter. The call pins the instance and releases its
+loan on return or exception. Shared reads can coexist. Conflicting access
+through an alias raises `RuntimeError`. Releasing the last strong reference also
+releases the embedded collection.

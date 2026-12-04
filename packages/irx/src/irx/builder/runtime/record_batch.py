@@ -14,7 +14,7 @@ import os
 import shutil
 import subprocess
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
@@ -236,7 +236,7 @@ def _resolve_type(visitor: object, code: str) -> ir.Type:
       code: Source code or diagnostic identifier.
     returns: 'Result of this operation: _resolve_type.'
     """
-    llvm = visitor._llvm  # type: ignore[attr-defined]
+    llvm = visitor._llvm  # ty: ignore[missing-attribute]
     if code == "p":
         return llvm.OPAQUE_POINTER_TYPE
     if code == "v":
@@ -281,7 +281,7 @@ def _make_declarer(
             result = _resolve_type(visitor, "i32")
         fn_type = ir.FunctionType(result, arguments)
         return declare_external_function(
-            visitor._llvm.module,  # type: ignore[attr-defined]
+            visitor._llvm.module,  # ty: ignore[missing-attribute]
             name,
             fn_type,
         )
@@ -524,7 +524,7 @@ def record_batch_shared_library_is_current(
 def record_batch_build_lock(
     output_path: Path,
     timeout_seconds: float = 120.0,
-) -> Iterator[None]:
+) -> Generator[None, None, None]:
     """
     title: Serialize native library builds with an OS-managed file lock.
     summary: The lock file is a persistent rendezvous point, while ownership

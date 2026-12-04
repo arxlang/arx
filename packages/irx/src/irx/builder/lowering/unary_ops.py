@@ -1,5 +1,3 @@
-# mypy: disable-error-code=no-redef
-
 """
 title: Unary-operator visitor mixins for llvmliteir.
 """
@@ -30,7 +28,7 @@ class UnaryOpVisitorMixin(VisitorMixinBase):
     title: Lower unary operations to LLVM.
     """
 
-    @VisitorCore.visit.dispatch  # type: ignore[attr-defined,untyped-decorator]
+    @VisitorCore.visit.dispatch
     def visit(self, node: astx.UnaryOp) -> None:
         """
         title: Visit UnaryOp nodes.
