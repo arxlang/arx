@@ -22,6 +22,7 @@ from .conftest import (
     assert_ir_parses,
     build_and_run,
     make_main_module,
+    with_native_list,
 )
 
 HAS_CLANG = shutil.which("clang") is not None
@@ -792,9 +793,13 @@ def test_generator_frames_reject_owned_non_scalar_locals(
 
 
 @pytest.mark.skipif(not HAS_CLANG, reason="clang is required for build tests")
-def test_materialization_failure_closes_borrowed_iterator() -> None:
+def test_materialization_failure_closes_borrowed_iterator(
+    tmp_path: Path,
+) -> None:
     """
     title: Failed copies close one-shot state without freeing its owner.
+    parameters:
+      tmp_path: Directory for the linked regression executable.
     """
 
     def materialize(limit: int) -> astx.FunctionCall:
@@ -843,7 +848,10 @@ def test_materialization_failure_closes_borrowed_iterator() -> None:
         astx.FunctionReturn(astx.LiteralInt32(0)),
     )
     module.block.insert(0, _numbers_function())
-    result = build_and_run(Builder(), module)
+    builder = Builder()
+    root, resolver = with_native_list(module)
+    builder.build_modules(root, resolver, str(tmp_path / "consume"))
+    result = builder.run(raise_on_error=False)
     assert result.returncode == 0, result.stderr
 
 
@@ -884,7 +892,7 @@ def materialization_binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
     module.block.insert(0, external)
     module.block.insert(0, _numbers_function())
     builder = Builder()
-    builder.translate(module)
+    builder.translate_modules(*with_native_list(module))
     llvm_module = builder.translator._llvm.module
     integer = ir.IntType(32)
     counters = {}

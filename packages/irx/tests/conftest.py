@@ -17,6 +17,7 @@ import astx
 import pytest
 
 from irx.analysis import ModuleKey, ParsedModule
+from irx.analysis.exception_types import builtin_exception_module
 from irx.builder import Builder as LLVMBuilder
 from irx.builder import Visitor as LLVMVisitor
 from irx.builder.base import Builder, CommandResult
@@ -24,6 +25,7 @@ from irx.builder.runtime.linking import compile_native_artifacts
 from irx.builder.runtime.record_batch import (
     ensure_record_batch_shared_library,
 )
+from irx.native import BuiltinClassBinding
 from llvmlite import binding as llvm
 from llvmlite import ir
 
@@ -476,6 +478,60 @@ def llvm_visitor_in_function() -> LLVMVisitor:
     block = function.append_basic_block("entry")
     visitor._llvm.ir_builder = ir.IRBuilder(block)
     return visitor
+
+
+def with_native_list(
+    module: astx.Module,
+) -> tuple[ParsedModule, StaticImportResolver]:
+    """
+    title: Supply the trusted list declaration for standalone ASTx consumers.
+    parameters:
+      module: Program using the imported constructor.
+    returns: Root and in-memory resolver for analysis or translation.
+    """
+    loc = astx.base.NO_SOURCE_LOCATION
+    slot = astx.AnnotationSlot("element", "Any", "required", loc)
+    contract = astx.AnnotationContractDecl(
+        "List", (astx.AnnotationPattern((slot,)),), loc=loc
+    )
+    append = astx.FunctionPrototype(
+        "append",
+        astx.Arguments(
+            astx.Argument("value", astx.AnnotationName(("element",), loc=loc))
+        ),
+        return_type=astx.Int32(),
+    )
+    append.receiver_name = "self"
+    declaration = astx.ClassInterfaceDecl(
+        "list",
+        methods=(append,),
+        annotation_contract=astx.AnnotationName(("List",), loc=loc),
+    )
+    provider = astx.Module()
+    provider.block.append(contract)
+    provider.block.append(declaration)
+    key = "builtins.collections"
+    dependency = ParsedModule(
+        key,
+        provider,
+        origin="arx:builtins/collections.xi",
+        class_bindings=(BuiltinClassBinding(declaration, "list"),),
+    )
+    module.block.insert(
+        0, astx.ImportFromStmt([astx.AliasExpr("list")], module=key, level=0)
+    )
+    exceptions = builtin_exception_module()
+    module.block.insert(
+        0,
+        astx.ImportFromStmt(
+            [astx.AliasExpr(name) for name in ("ValueError", "RuntimeError")],
+            module=exceptions.key,
+            level=0,
+        ),
+    )
+    return ParsedModule("main", module), StaticImportResolver(
+        {key: dependency, exceptions.key: exceptions}
+    )
 
 
 def pytest_configure(config: pytest.Config) -> None:
