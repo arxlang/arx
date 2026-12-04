@@ -185,6 +185,31 @@ def dataframe_column_type_is_supported(type_: astx.DataType | None) -> bool:
     return dataframe_record_batch_type_id(type_) is not None
 
 
+@public
+@typechecked
+def checked_dataframe_column(
+    name: str, item: astx.DataType
+) -> astx.DataFrameColumn:
+    """
+    title: Validate one resolved column and preserve its declared nullability.
+    parameters:
+      name: Declared column name.
+      item: Argument supplied at this position.
+    returns: Checked field preserving its nullable flag.
+    """
+    nullable = isinstance(item, astx.NullableType)
+    if isinstance(item, astx.NullableType):
+        item = item.value_type
+    if isinstance(item, astx.UnionType):
+        raise ValueError("DataFrame nullability requires type | none.")
+    if not dataframe_column_type_is_supported(item):
+        raise ValueError(
+            "dataframe columns support numeric, bool, string and "
+            "date/time/timestamp types"
+        )
+    return astx.DataFrameColumn(name, item, nullable=nullable)
+
+
 __all__ = [
     "DATAFRAME_COLUMN_INDEX_EXTRA",
     "DATAFRAME_SCHEMA_EXTRA",
@@ -192,6 +217,7 @@ __all__ = [
     "SERIES_NULLABLE_EXTRA",
     "DataFrameSchema",
     "DataFrameSchemaColumn",
+    "checked_dataframe_column",
     "dataframe_column_type_is_supported",
     "dataframe_primitive_type_name",
     "dataframe_record_batch_type_id",

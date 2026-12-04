@@ -65,7 +65,7 @@ def native_builtin_names(module: astx.Module) -> set[str]:
             name = node.name
         else:
             name = ""
-        if name in {"list", "set"}:
+        if name in {"list", "set", "tensor", "dataframe"}:
             needed.add(name)
         if module.name == BUILTIN_FILE_MODULE or BUILTIN_FILE in needed:
             continue

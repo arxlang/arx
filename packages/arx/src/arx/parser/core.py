@@ -15,13 +15,11 @@ import astx
 from irx.typecheck import typechecked
 from public import private
 
-from arx.dataframe import DataFrameBinding
 from arx.docstrings import validate_docstring
 from arx.exceptions import ParserException
 from arx.lexer import Token, TokenKind, TokenList
 from arx.parser.base import ParserMixinBase
 from arx.parser.state import ModuleHeaders, SourceKind
-from arx.tensor import TensorBinding
 
 
 class ParserCore(ParserMixinBase):
@@ -35,9 +33,6 @@ class ParserCore(ParserMixinBase):
       weak_type_names: Local spellings of the memory type constructor.
       namespace_roots: Namespace roots.
       builtin_type_bindings: Builtin type bindings.
-      tensor_scopes: Tensor scopes.
-      dataframe_scopes: Dataframe scopes.
-      return_type_scopes: Return type scopes.
       template_type_scopes: Template type scopes.
       type_aliases: Type aliases.
       value_scopes: Value scopes.
@@ -53,9 +48,6 @@ class ParserCore(ParserMixinBase):
     weak_type_names: set[str]
     namespace_roots: set[str]
     builtin_type_bindings: dict[str, astx.DataType]
-    tensor_scopes: list[dict[str, TensorBinding | None]]
-    dataframe_scopes: list[dict[str, DataFrameBinding | None]]
-    return_type_scopes: list[astx.DataType]
     template_type_scopes: list[dict[str, astx.DataType]]
     type_aliases: dict[str, astx.DataType]
     value_scopes: list[set[str]]
@@ -103,9 +95,6 @@ class ParserCore(ParserMixinBase):
         self.weak_type_names = set()
         self.namespace_roots = set()
         self.builtin_type_bindings = {}
-        self.tensor_scopes = [{}]
-        self.dataframe_scopes = [{}]
-        self.return_type_scopes = []
         self.template_type_scopes = []
         self.type_aliases = {}
         self.forward_aliases: set[str] = set()
@@ -123,9 +112,6 @@ class ParserCore(ParserMixinBase):
         self.weak_type_names = set()
         self.namespace_roots = set()
         self.builtin_type_bindings = {}
-        self.tensor_scopes = [{}]
-        self.dataframe_scopes = [{}]
-        self.return_type_scopes = []
         self.template_type_scopes = []
         self.type_aliases = {}
         self.value_scopes = [set()]
@@ -422,29 +408,19 @@ class ParserCore(ParserMixinBase):
     def _push_value_scope(
         self,
         declared_names: tuple[str, ...] = (),
-        declared_tensors: dict[str, TensorBinding | None] | None = None,
-        declared_dataframes: (
-            dict[str, DataFrameBinding | None] | None
-        ) = None,
     ) -> None:
         """
         title: Push one visible-name scope for expression disambiguation.
         parameters:
           declared_names: Declared names.
-          declared_tensors: Declared tensors.
-          declared_dataframes: Declared dataframes.
         """
         self.value_scopes.append(set(declared_names))
-        self.tensor_scopes.append(dict(declared_tensors or {}))
-        self.dataframe_scopes.append(dict(declared_dataframes or {}))
 
     def _pop_value_scope(self) -> None:
         """
         title: Pop the most recent visible-name scope.
         """
         self.value_scopes.pop()
-        self.tensor_scopes.pop()
-        self.dataframe_scopes.pop()
 
     def _declare_value_name(self, name: str) -> None:
         """
@@ -465,107 +441,6 @@ class ParserCore(ParserMixinBase):
             if name in value_scope:
                 return True
         return False
-
-    def _declare_tensor_name(
-        self,
-        name: str,
-        binding: TensorBinding | None,
-    ) -> None:
-        """
-        title: Record one visible tensor binding in the current scope.
-        parameters:
-          name: Name identifying the declaration or operation.
-          binding: Resolved binding for the operation.
-        """
-        self.tensor_scopes[-1][name] = binding
-
-    def _is_tensor_name(self, name: str) -> bool:
-        """
-        title: Return whether one visible name is declared as a tensor.
-        parameters:
-          name: Name identifying the declaration or operation.
-        returns: Whether one visible name is declared as a tensor.
-        """
-        for value_scope, tensor_scope in zip(
-            reversed(self.value_scopes),
-            reversed(self.tensor_scopes),
-            strict=True,
-        ):
-            if name in tensor_scope:
-                return True
-            if name in value_scope:
-                return False
-        return False
-
-    def _declare_dataframe_name(
-        self,
-        name: str,
-        binding: DataFrameBinding | None,
-    ) -> None:
-        """
-        title: Record one visible DataFrame binding in the current scope.
-        parameters:
-          name: Name identifying the declaration or operation.
-          binding: Resolved binding for the operation.
-        """
-        self.dataframe_scopes[-1][name] = binding
-
-    def _is_dataframe_name(self, name: str) -> bool:
-        """
-        title: Return whether one visible name is declared as a DataFrame.
-        parameters:
-          name: Name identifying the declaration or operation.
-        returns: Whether one visible name is declared as a DataFrame.
-        """
-        for value_scope, dataframe_scope in zip(
-            reversed(self.value_scopes),
-            reversed(self.dataframe_scopes),
-            strict=True,
-        ):
-            if name in dataframe_scope:
-                return True
-            if name in value_scope:
-                return False
-        return False
-
-    def _lookup_tensor_binding(self, name: str) -> TensorBinding | None:
-        """
-        title: Return one visible tensor binding by name.
-        parameters:
-          name: Name identifying the declaration or operation.
-        returns: One visible tensor binding by name.
-        """
-        for value_scope, tensor_scope in zip(
-            reversed(self.value_scopes),
-            reversed(self.tensor_scopes),
-            strict=True,
-        ):
-            if name in tensor_scope:
-                return tensor_scope[name]
-            if name in value_scope:
-                return None
-        return None
-
-    def _lookup_dataframe_binding(
-        self,
-        name: str,
-    ) -> DataFrameBinding | None:
-        """
-        title: Return one visible DataFrame binding by name.
-        parameters:
-          name: Name identifying the declaration or operation.
-        returns: One visible DataFrame binding by name.
-        """
-        for value_scope, dataframe_scope in zip(
-            reversed(self.value_scopes),
-            reversed(self.dataframe_scopes),
-            strict=True,
-        ):
-            if name in dataframe_scope:
-                return dataframe_scope[name]
-            if name in value_scope:
-                return None
-        return None
 
     def _push_template_scope(
         self,
@@ -602,29 +477,6 @@ class ParserCore(ParserMixinBase):
             if bound is not None:
                 return copy.deepcopy(bound)
         return None
-
-    def _push_return_type_scope(self, return_type: astx.DataType) -> None:
-        """
-        title: Push one active function return type.
-        parameters:
-          return_type: Declared result type.
-        """
-        self.return_type_scopes.append(return_type)
-
-    def _pop_return_type_scope(self) -> None:
-        """
-        title: Pop the most recent active function return type.
-        """
-        self.return_type_scopes.pop()
-
-    def _current_return_type(self) -> astx.DataType | None:
-        """
-        title: Return the active function return type when one exists.
-        returns: The active function return type when one exists.
-        """
-        if not self.return_type_scopes:
-            return None
-        return self.return_type_scopes[-1]
 
     def _collect_class_names(self, tokens: TokenList) -> set[str]:
         """

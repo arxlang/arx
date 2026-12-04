@@ -59,10 +59,7 @@ class ModuleHeaders:
 class TypeUseContext(Enum):
     """
     title: Type annotation use context.
-    summary: Describe where a parsed type annotation appears so surface types
-      can decide whether runtime-layout forms are allowed.
-    attributes:
-      allows_runtime_layout: Whether to use allows runtime layout.
+    summary: Describe where source syntax permits inferred and nested types.
     """
 
     GENERAL = "general"
@@ -76,14 +73,6 @@ class TypeUseContext(Enum):
     TEMPLATE_BOUND = "template bound"
     TEMPLATE_ARGUMENT = "template argument"
     NESTED = "nested type"
-
-    @property
-    def allows_runtime_layout(self) -> bool:
-        """
-        title: Return whether runtime-layout collection forms are allowed.
-        returns: Whether runtime-layout collection forms are allowed.
-        """
-        return self is TypeUseContext.PARAMETER
 
 
 @dataclass(frozen=True)

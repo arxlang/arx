@@ -21,9 +21,7 @@ from public import private
 
 from arx import builtins
 from arx.dataframe import (
-    dataframe_type,
     is_dataframe_type,
-    runtime_dataframe_type,
     series_type,
 )
 from arx.exceptions import ParserException
@@ -34,8 +32,6 @@ from arx.tensor import (
     binding_from_type,
     default_value,
     is_tensor_type,
-    runtime_tensor_type,
-    tensor_type,
 )
 
 _BUILTIN_TYPE_MAP: dict[str, astx.DataType] = {
@@ -92,10 +88,8 @@ _BUILTIN_TYPE_NAMES = (
     | frozenset(
         {
             "Callable",
-            "dataframe",
             "sequence",
             "series",
-            "tensor",
             "nullable",
             "auto",
         }
@@ -199,19 +193,23 @@ class TypeParserMixin(ParserMixinBase):
 
     @private
     @typechecked
-    def parse_annotation_arguments(
-        self,
-    ) -> tuple[astx.AnnotationArgument, ...]:
+    def parse_annotation_application(
+        self, target: astx.AnnotationName
+    ) -> astx.AnnotationApply:
         """
-        title: Parse complete type arguments between brackets.
-        returns: Located type arguments in source order.
+        title: Preserve ordered arguments and the closing bracket.
+        parameters:
+          target: Qualified class name.
+        returns: Located annotation application.
         """
         group = self.parse_argument_group()
-        if any(group.labels):
-            raise ParserException(
-                "keyword entries require a nested group", group.loc
-            )
-        return group.arguments
+        return astx.AnnotationApply(
+            target,
+            group.arguments,
+            labels=group.labels,
+            loc=target.loc,
+            end_loc=group.end_loc,
+        )
 
     def parse_argument_group(self) -> astx.AnnotationGroup:
         """
@@ -241,8 +239,11 @@ class TypeParserMixin(ParserMixinBase):
                 self._consume_operator(",")
         finally:
             self.tokens.ignore_indentation = previous
+        end = self.tokens.cur_tok.location
         self._consume_operator("]")
-        return astx.AnnotationGroup(tuple(arguments), tuple(labels), loc=loc)
+        return astx.AnnotationGroup(
+            tuple(arguments), tuple(labels), loc=loc, end_loc=end
+        )
 
     def parse_shape_argument(self) -> astx.DataType:
         """
@@ -250,6 +251,9 @@ class TypeParserMixin(ParserMixinBase):
         returns: Argument at this position.
         """
         loc = self.tokens.cur_tok.location
+        if self._is_operator("."):
+            self.consume_ellipsis()
+            return astx.AnnotationEllipsis(loc=loc)
         if self._is_operator("["):
             return self.parse_argument_group()
         if (
@@ -308,6 +312,9 @@ class TypeParserMixin(ParserMixinBase):
         returns: One declared slot.
         """
         token = self.tokens.cur_tok
+        if self._is_operator("."):
+            self.consume_ellipsis()
+            return astx.AnnotationSlot(None, "...", "required", token.location)
         if self._is_operator("["):
             pattern = self.parse_shape_slots()
             return astx.AnnotationSlot(
@@ -389,10 +396,13 @@ class TypeParserMixin(ParserMixinBase):
         previous = self.tokens.ignore_indentation
         self.tokens.ignore_indentation = True
         try:
-            pattern = self.parse_shape_slots()
+            patterns = [self.parse_shape_slots()]
+            while self._is_operator("|"):
+                self._consume_operator("|")
+                patterns.append(self.parse_shape_slots())
         finally:
             self.tokens.ignore_indentation = previous
-        return astx.AnnotationContractDecl(name, (pattern,), loc=loc)
+        return astx.AnnotationContractDecl(name, tuple(patterns), loc=loc)
 
     def parse_type_alias_decl(self) -> None:
         """
@@ -429,24 +439,6 @@ class TypeParserMixin(ParserMixinBase):
             if not self._is_operator("."):
                 raise ParserException("Runtime-layout marker must be '...'.")
             self._consume_operator(".")
-
-    def _ensure_runtime_layout_allowed(
-        self,
-        type_name: str,
-        type_context: TypeUseContext,
-    ) -> None:
-        """
-        title: Validate that one runtime-layout type is allowed here.
-        parameters:
-          type_name: Name of type.
-          type_context: Type context.
-        """
-        if type_context.allows_runtime_layout or type_name == "dataframe":
-            return
-        raise ParserException(
-            f"Runtime-layout {type_name} types using '...' are only "
-            "supported in function parameter annotations."
-        )
 
     def _default_value_for_type(self, data_type: astx.DataType) -> astx.Expr:
         """
@@ -760,69 +752,6 @@ class TypeParserMixin(ParserMixinBase):
                     )
                 self._consume_operator("]")
                 type_ = astx.SequenceType(elem_type)
-            elif type_name == "tensor":
-                self.tokens.get_next_token()  # eat tensor
-                self._consume_operator("[")
-                elem_type = self.parse_type(
-                    allow_template_vars=allow_template_vars,
-                    allow_union=allow_union,
-                    type_context=TypeUseContext.NESTED,
-                )
-                shape: list[int] = []
-                runtime_shape = False
-                if self._is_operator(","):
-                    self._consume_operator(",")
-                    if self._is_operator("."):
-                        self.consume_ellipsis()
-                        runtime_shape = True
-                    else:
-                        while True:
-                            dimension_token = self.tokens.cur_tok
-                            if dimension_token.kind != TokenKind.int_literal:
-                                raise ParserException(
-                                    "Tensor dimensions must be integer "
-                                    "literals."
-                                )
-                            shape.append(cast(int, dimension_token.value))
-                            self.tokens.get_next_token()
-                            if not self._is_operator(","):
-                                break
-                            self._consume_operator(",")
-                            if self._is_operator("."):
-                                self.consume_ellipsis()
-                                raise ParserException(
-                                    "Runtime-shaped tensor ellipsis cannot "
-                                    "be combined with static dimensions."
-                                )
-
-                if runtime_shape and self._is_operator(","):
-                    raise ParserException(
-                        "Runtime-shaped tensor ellipsis cannot be combined "
-                        "with static dimensions."
-                    )
-
-                self._consume_operator("]")
-                if runtime_shape:
-                    self._ensure_runtime_layout_allowed(
-                        "tensor",
-                        type_context,
-                    )
-                    try:
-                        type_ = runtime_tensor_type(elem_type)
-                    except ValueError as err:
-                        raise ParserException(str(err)) from err
-                else:
-                    if not shape:
-                        raise ParserException(
-                            "Tensor types require at least one static shape "
-                            "dimension, for example tensor[i32, 4]. Use "
-                            "tensor[i32, ...] for runtime-shaped tensor "
-                            "parameters."
-                        )
-                    try:
-                        type_ = tensor_type(elem_type, tuple(shape))
-                    except ValueError as err:
-                        raise ParserException(str(err)) from err
             elif type_name == "series":
                 self.tokens.get_next_token()  # eat series
                 self._consume_operator("[")
@@ -840,74 +769,13 @@ class TypeParserMixin(ParserMixinBase):
                     type_ = series_type(elem_type)
                 except ValueError as err:
                     raise ParserException(str(err)) from err
-            elif type_name == "dataframe":
-                self.tokens.get_next_token()  # eat dataframe
-                self._consume_operator("[")
-                if self._is_operator("."):
-                    self.consume_ellipsis()
-                    self._consume_operator("]")
-                    self._ensure_runtime_layout_allowed(
-                        "dataframe",
-                        type_context,
-                    )
-                    type_ = runtime_dataframe_type()
-                else:
-                    columns: list[astx.DataFrameColumn] = []
-                    while True:
-                        if self.tokens.cur_tok.kind != TokenKind.identifier:
-                            raise ParserException(
-                                "DataFrame column names must be identifiers."
-                            )
-                        column_name = cast(str, self.tokens.cur_tok.value)
-                        self.tokens.get_next_token()
-                        self._consume_operator(":")
-                        column_type = self.parse_type(
-                            allow_template_vars=allow_template_vars,
-                            allow_union=True,
-                            type_context=TypeUseContext.NESTED,
-                        )
-                        nullable = False
-                        if isinstance(column_type, astx.UnionType):
-                            nullable_members = column_type.members
-                            non_null_types = [
-                                t
-                                for t in nullable_members
-                                if not isinstance(t, astx.NoneType)
-                            ]
-                            if (
-                                len(nullable_members) != 2
-                                or len(non_null_types) != 1
-                            ):
-                                raise ParserException(
-                                    "DataFrame nullability requires "
-                                    "type | none."
-                                )
-                            column_type = non_null_types[0]
-                            nullable = True
-                        columns.append(
-                            astx.DataFrameColumn(
-                                column_name, column_type, nullable=nullable
-                            )
-                        )
-                        if not self._is_operator(","):
-                            break
-                        self._consume_operator(",")
-                    self._consume_operator("]")
-                    try:
-                        type_ = dataframe_type(tuple(columns))
-                    except ValueError as err:
-                        raise ParserException(str(err)) from err
             elif (
                 self._peek_token().value in ("[", ".")
                 and type_name not in _BUILTIN_TYPE_NAMES
             ):
                 target = self.parse_annotation_name()
                 if self._is_operator("["):
-                    type_ = astx.AnnotationApply(
-                        target,
-                        self.parse_annotation_arguments(),
-                        loc=type_location,
-                    )
+                    type_ = self.parse_annotation_application(target)
                 else:
                     type_ = target
             else:

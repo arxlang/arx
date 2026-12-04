@@ -21,7 +21,6 @@ from arx.parser.state import (
     SourceKind,
 )
 from arx.parser.types import TypeParserMixin
-from arx.tensor import TensorBinding
 
 
 class Parser(
@@ -43,8 +42,6 @@ class Parser(
       weak_type_names: Local spellings of the memory type constructor.
       namespace_roots: Namespace roots.
       builtin_type_bindings: Builtin type bindings.
-      tensor_scopes: Tensor scopes.
-      return_type_scopes: Return type scopes.
       template_type_scopes: Template type scopes.
       type_aliases: Type aliases.
       value_scopes: Value scopes.
@@ -58,8 +55,6 @@ class Parser(
     weak_type_names: set[str]
     namespace_roots: set[str]
     builtin_type_bindings: dict[str, astx.DataType]
-    tensor_scopes: list[dict[str, TensorBinding | None]]
-    return_type_scopes: list[astx.DataType]
     template_type_scopes: list[dict[str, astx.DataType]]
     type_aliases: dict[str, astx.DataType]
     value_scopes: list[set[str]]

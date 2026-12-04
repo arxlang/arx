@@ -3,9 +3,10 @@
 **Delivery status.** M1 merged in
 [#287](https://github.com/arxlang/arx/pull/287). M2 merged in
 [#288](https://github.com/arxlang/arx/pull/288). M3 merged in
-[#289](https://github.com/arxlang/arx/pull/289). This change implements M4. M5
-and M6 are planned. Each milestone below identifies the owning files, the
-interfaces carried forward, and the required proof.
+[#289](https://github.com/arxlang/arx/pull/289). M4 merged in
+[#294](https://github.com/arxlang/arx/pull/294) at `5f61520`. This change
+implements M5. M6 remains planned. Each milestone below identifies the owning
+files, the interfaces carried forward, and the required proof.
 
 ## Agreed class annotation syntax and milestone acceptance
 
@@ -657,7 +658,7 @@ methods = { read = "acme_samples_i32_read" }
 
 ## M5. Declare the Tensor and DataFrame annotation shapes
 
-**Proposed contract declarations in `stdlib/typing.xi`.** `Value[i64]` accepts a
+**Contract declarations in `stdlib/typing.xi`.** `Value[i64]` accepts a
 compile-time integer representable in the declared width, `Field` an identifier
 and its complete type after a colon, and `...` is a literal alternative. A
 trailing `+` on a slot kind in a contract requires one or more entries. The
@@ -727,6 +728,37 @@ each current arity, context, representation and owner. A new slot kind, such as
 a string-literal unit, belongs in the PR that first uses it. Existing behavior
 for those unmigrated families must continue to work inside a migrated
 annotation.
+
+The M5 binder preserves the M2 constructor and binder entry points.
+`AnnotationApply` accepts optional field labels and a closing-bracket location.
+IRx checks alternative overlap during declaration registration and resolves the
+native provider by module and class identity. The tensor interface uses `...` as
+its empty method body. The DataFrame interface declares `nrows` and `ncols`. M6
+must preserve the table-I/O capability on each checked prototype and validate
+its concrete runtime schema before native calls can be lowered.
+
+On x86-64 Linux with Python 3.14.10 and LLVM 22.1, parsing, resolving and
+checking 32 functions that each use `tensor[i32, 2]` and
+`dataframe[x: i32 | none]` took a median of 0.270 s on `5f61520` (0.265–0.462 s)
+and 0.291 s on M5 (0.287–0.337 s). Each of five timed runs used a fresh file
+resolver after one warm-up, with runtime typechecking off. The M5 resolver also
+loads `builtins.collections` and `stdlib.typing` once per graph. Both versions
+generated zero nominal class specializations. For a function returning
+`g[1] + d.x[0]`, LLVM verification passed with the same instructions and six
+native features. The column-access error now carries the source line and column.
+
+| Remaining annotation                                        | Arity and use                                        | Representation and owner                                          |
+| ----------------------------------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------- |
+| `sequence[T]`                                               | One element type in a sequence annotation            | ASTx SequenceType, IRx sequence access                            |
+| `series[T]`                                                 | One Arrow-compatible element or nullable element     | ASTx SeriesType, IRx Series and Arrow kernels                     |
+| `nullable[T]` and `T \| none`                               | One payload, including nested Arrow fields           | ASTx NullableType, IRx nullable analysis and column conversion    |
+| Imported `weak[T]`                                          | One class target, selected through the memory module | ASTx WeakClassType, IRx memory and ownership analysis             |
+| `range`, `range[T]`                                         | Zero or one integer element type                     | ASTx RangeType, IRx range analysis                                |
+| `decimal128[p,s]`, `decimal256[p,s]`                        | Two signed integer parameters in a column            | ASTx ColumnType, IRx column_types.decimal_column                  |
+| `timestamp[unit, zone]`, `time[unit]`                       | One string unit and an optional timestamp zone       | ASTx ColumnType, IRx column_types.temporal_column                 |
+| `binary`, `large_binary`, `large_string`                    | Zero arguments, or one fixed width for binary        | ASTx ColumnType, IRx column_types.binary_column                   |
+| `arrow_list[T]`, `large_list[T]`, `fixed_list[T,n]`         | One child type and a width for fixed lists           | ASTx ColumnType, IRx column_types.list_column                     |
+| `dictionary[K,V]`, `arrow_map[K,V]`, `arrow_struct[fields]` | Two types or one or more ordered named fields        | ASTx ColumnType, IRx column_types.paired_column and struct_column |
 
 ## M6. Migrate native declarations and deprecate surface `extern`
 

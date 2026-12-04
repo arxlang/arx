@@ -1,8 +1,8 @@
 ```
-title: Native list and set interfaces
+title: Native collection interfaces
 ```
 
-import (List, Set) from stdlib.typing
+import (DataFrame, List, Set, Tensor) from stdlib.typing
 
 @[List]
 class list:
@@ -29,3 +29,12 @@ class set:
   fn issubset(self, other: &set[element]) -> bool
   fn issuperset(self, other: &set[element]) -> bool
   fn isdisjoint(self, other: &set[element]) -> bool
+
+@[Tensor]
+class tensor:
+  ...
+
+@[DataFrame]
+class dataframe:
+  fn nrows(self) -> i64
+  fn ncols(self) -> i64

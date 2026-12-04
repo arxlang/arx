@@ -988,7 +988,14 @@ class SemanticAnalyzerCore(BaseVisitor):
             type_ is not None
             and not isinstance(type_, FailedInferenceType)
             and hasattr(node, "type_")
-            and not isinstance(node, (astx.LiteralInteger, astx.LiteralFloat))
+            and not isinstance(
+                node,
+                (
+                    astx.LiteralInteger,
+                    astx.LiteralFloat,
+                    astx.DataFrameLiteral,
+                ),
+            )
             and not isinstance(getattr(node, "type_", None), astx.InferredType)
         ):
             try:

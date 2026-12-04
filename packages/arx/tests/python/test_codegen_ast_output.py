@@ -1963,9 +1963,7 @@ def test_nullable_dataframe_translate_uses_checked_record_batch_abi() -> None:
     )
     module = Parser().parse(Lexer().lex(), "nullable_translate")
     builder = ArxBuilder()
-    text = builder.translate_modules(
-        ParsedModule("nullable_translate", module), FileImportResolver(())
-    )
+    text = builder.translate(module)
     llvm.parse_assembly(text).verify()
     assert "irx_rb_api_append_i64" in text
     assert "irx_rb_api_append_null" in text
@@ -2018,9 +2016,7 @@ def test_temporal_dataframe_translate_uses_semantic_epoch_values() -> None:
         "  return cast(frame.nrows(), i32)\n"
     )
     module = Parser().parse(Lexer().lex(), "temporal_translate")
-    text = ArxBuilder().translate_modules(
-        ParsedModule("temporal_translate", module), FileImportResolver(())
-    )
+    text = ArxBuilder().translate(module)
     llvm.parse_assembly(text).verify()
     assert "irx_rb_api_append_date" in text
     assert "irx_rb_api_append_time" in text
@@ -2036,9 +2032,7 @@ def test_dynamic_dataframe_cannot_silently_narrow() -> None:
     )
     module = Parser().parse(Lexer().lex(), "unsafe_narrow")
     with pytest.raises(SemanticError):
-        ArxBuilder().translate_modules(
-            ParsedModule("unsafe_narrow", module), FileImportResolver(())
-        )
+        ArxBuilder().translate(module)
 
 
 def test_nullable_series_translate_verifies() -> None:
@@ -2161,9 +2155,7 @@ def test_table_io_translate_uses_resolved_calls(namespace: bool) -> None:
     )
     module = Parser().parse(Lexer().lex(), "table_io")
     builder = ArxBuilder()
-    text = builder.translate_modules(
-        ParsedModule("table_io", module), FileImportResolver(())
-    )
+    text = builder.translate(module)
     llvm.parse_assembly(text).verify()
     assert "irx_rb_api_read_csv" in text
     assert "irx_rb_api_table_cast" in text
@@ -3616,18 +3608,15 @@ def test_collection_access_paths_have_equivalent_semantics() -> None:
         assert isinstance(inferred_info, SemanticInfo)
         normalized = inferred_info.normalized_collection
         assert normalized is not None
+        assert type(typed_info.normalized_collection) is type(normalized)
         if isinstance(typed, astx.MethodCall):
             assert typed.method_name in {"append", "nrows", "ncols"}
-            assert typed_info.normalized_collection is not None
-            assert type(typed_info.normalized_collection) is type(normalized)
             expected = (
                 astx.Int32 if typed.method_name == "append" else astx.Int64
             )
             assert isinstance(typed_info.resolved_type, expected)
         else:
-            # Both column forms use dedicated nodes for a typed frame.
-            assert typed_info.normalized_collection is None
-            assert type(normalized) is type(typed)
+            assert isinstance(normalized, astx.DataFrameColumnAccess)
         assert same_type(typed_info.resolved_type, inferred_info.resolved_type)
 
 

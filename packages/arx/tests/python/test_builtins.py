@@ -648,6 +648,8 @@ def test_collection_binding_requires_trusted_declaration() -> None:
     assert {binding.declaration.name for binding in module.class_bindings} == {
         "list",
         "set",
+        "tensor",
+        "dataframe",
     }
     with pytest.raises(ValueError, match="belong to its module"):
         replace(module, class_bindings=other.class_bindings)

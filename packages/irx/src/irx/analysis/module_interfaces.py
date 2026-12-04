@@ -192,7 +192,9 @@ def validate_native_registration(
             raise ValueError("duplicate native extern binding")
         declarations.add(id(declaration))
         if binding.table_io is not None:
-            validate_table_io_registration(declaration, binding.table_io)
+            validate_table_io_registration(
+                declaration, binding.table_io, allow_application=True
+            )
         if binding.compute is not None:
             from irx.analysis.compute import (  # noqa: PLC0415
                 validate_compute_registration,
@@ -211,7 +213,10 @@ def validate_native_registration(
 @private
 @typechecked
 def validate_table_io_registration(
-    declaration: astx.FunctionPrototype, operation: TableIOOperation
+    declaration: astx.FunctionPrototype,
+    operation: TableIOOperation,
+    *,
+    allow_application: bool = False,
 ) -> None:
     """
     title: Reject malformed trusted prototypes before relaxing the
@@ -219,6 +224,8 @@ def validate_table_io_registration(
     parameters:
       declaration: Declaration being processed.
       operation: Operation to resolve or execute.
+      allow_application: Defer a frame application until annotation
+        binding.
     """
     handle = astx.OpaqueHandleType(
         "IrxRbApiCsv" if operation.startswith("csv_") else "IrxRbApiParquet"
@@ -240,8 +247,13 @@ def validate_table_io_registration(
     if len(args) != len(expected):
         raise ValueError("invalid table I/O capability parameters")
     for argument, (name, type_) in zip(args, expected):
-        if argument.name != name or not isinstance(
-            argument.type_, type(type_)
+        pending_frame = (
+            allow_application
+            and isinstance(type_, astx.DataFrameType)
+            and isinstance(argument.type_, astx.AnnotationApply)
+        )
+        if argument.name != name or not (
+            pending_frame or isinstance(argument.type_, type(type_))
         ):
             raise ValueError(
                 "invalid table I/O capability parameter type/name"
@@ -266,7 +278,7 @@ def validate_table_io_registration(
             isinstance(result, astx.DataFrameType)
             and result.columns is None
             and result.row_count is None
-        )
+        ) or (allow_application and isinstance(result, astx.AnnotationApply))
     if not valid:
         raise ValueError("invalid table I/O capability result")
 

@@ -158,8 +158,16 @@ def resolve_collection_access(
       guesses.
     """
     analyzer._semantic(node).normalized_collection = None
-    if not isinstance(analyzer._expr_type(node.value), astx.DataFrameType):
+    receiver = analyzer._expr_type(node.value)
+    if not isinstance(receiver, astx.DataFrameType):
         return False
+    if receiver.columns is None:
+        analyzer.context.diagnostics.add(
+            "Runtime-schema dataframe column access requires a static schema",
+            node=node,
+            code=DiagnosticCodes.SEMANTIC_INVALID_FIELD_ACCESS,
+        )
+        return True
     return attach_collection_operation(
         analyzer, node, astx.DataFrameColumnAccess(node.value, node.field_name)
     )

@@ -193,3 +193,25 @@ def test_nested_value_slot_structure() -> None:
     assert "Value[Int64]+" in group.render()
     with pytest.raises(ValueError, match="aligned labels"):
         astx.AnnotationGroup((astx.Int64(),), (), loc=loc)
+
+
+def test_application_preserves_field_names_and_ellipsis() -> None:
+    """
+    title: Keep field labels and literal ellipsis observable to AST consumers.
+    """
+    loc = astx.SourceLocation(1, 1)
+    end = astx.SourceLocation(1, 16)
+    target = astx.AnnotationName(("Shape",), loc=loc)
+    marker = astx.AnnotationEllipsis(loc=loc)
+    application = astx.AnnotationApply(
+        target,
+        (astx.Int32(), marker),
+        loc=loc,
+        labels=("id", None),
+        end_loc=end,
+    )
+    structure = str(application.get_struct(simplified=True))
+    assert "id" in structure and "..." in structure
+    assert application.end_loc is end and marker.loc is loc
+    with pytest.raises(ValueError, match="aligned labels"):
+        astx.AnnotationApply(target, (marker,), loc=loc, labels=())

@@ -82,6 +82,8 @@ _AMBIENT_BUILTIN_BINDINGS = (
     ),
     AmbientBuiltinBinding("list", BUILTIN_COLLECTION_MODULE),
     AmbientBuiltinBinding("set", BUILTIN_COLLECTION_MODULE),
+    AmbientBuiltinBinding("tensor", BUILTIN_COLLECTION_MODULE),
+    AmbientBuiltinBinding("dataframe", BUILTIN_COLLECTION_MODULE),
 )
 
 __all__ = [
@@ -296,11 +298,13 @@ def collection_bindings(
         for node in module.nodes
         if isinstance(node, astx.ClassInterfaceDecl)
     }
-    if set(by_name) != {"list", "set"}:
+    if set(by_name) != {"list", "set", "tensor", "dataframe"}:
         raise ValueError("invalid bundled collection declarations")
     return (
         BuiltinClassBinding(by_name["list"], "list"),
         BuiltinClassBinding(by_name["set"], "set"),
+        BuiltinClassBinding(by_name["tensor"], "tensor"),
+        BuiltinClassBinding(by_name["dataframe"], "dataframe"),
     )
 
 

@@ -37,6 +37,7 @@ def signature_type(type_: astx.DataType, family: str, element: str) -> str:
         astx.NoneType: "none",
         astx.Boolean: "bool",
         astx.Int32: "i32",
+        astx.Int64: "i64",
     }
     return scalar_roles.get(type(type_), "invalid")
 
@@ -64,7 +65,24 @@ def validate_collection_interface(
         if len(contract.alternatives) == 1
         else ()
     )
-    if (
+    if binding.family in {"tensor", "dataframe"}:
+        shapes = tuple(
+            tuple(s.render() for s in p.slots) for p in contract.alternatives
+        )
+        expected_shapes = (
+            (("dtype: Any", "dims: Value[Int64]+"), ("dtype: Any", "..."))
+            if binding.family == "tensor"
+            else (("columns: Field+",), ("...",))
+        )
+        if shapes != expected_shapes:
+            context.diagnostics.add(
+                f"invalid {binding.family} annotation contract",
+                node=cls,
+                module_key=module,
+            )
+            return False
+        element = ""
+    elif (
         len(slots) != 1
         or slots[0].kind != "Any"
         or slots[0].cardinality != "required"
@@ -76,9 +94,14 @@ def validate_collection_interface(
             module_key=module,
         )
         return False
-    element = slots[0].name
+    else:
+        element = slots[0].name
     expected = (
-        {"append": (("element",), "i32")}
+        {}
+        if binding.family == "tensor"
+        else {"nrows": ((), "i64"), "ncols": ((), "i64")}
+        if binding.family == "dataframe"
+        else {"append": (("element",), "i32")}
         if binding.family == "list"
         else {
             "clear": ((), "none"),

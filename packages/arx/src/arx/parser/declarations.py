@@ -15,16 +15,6 @@ from astx.types import AnyType
 from irx.typecheck import typechecked
 from public import private
 
-from arx.dataframe import (
-    DataFrameBinding,
-    is_dataframe_type,
-)
-from arx.dataframe import (
-    binding_from_type as dataframe_binding_from_type,
-)
-from arx.dataframe import (
-    coerce_expression as coerce_dataframe_expression,
-)
 from arx.docstrings import validate_docstring
 from arx.exceptions import ParserException
 from arx.lexer import Token, TokenKind
@@ -43,11 +33,6 @@ from arx.parser.state import (
     ParsedAnnotation,
     ParsedDeclarationPrefixes,
     TypeUseContext,
-)
-from arx.tensor import (
-    TensorBinding,
-    binding_from_type,
-    is_tensor_type,
 )
 
 
@@ -181,54 +166,6 @@ class DeclarationParserMixin(ParserMixinBase):
         )
         return self.parse_var_expr(name, modifiers)
 
-    def _coerce_declared_expression(
-        self,
-        expr: astx.Expr,
-        target_type: astx.DataType,
-        *,
-        context: str,
-    ) -> astx.Expr:
-        """
-        title: Coerce one expression for declared collection target types.
-        parameters:
-          expr: Expression to process.
-          target_type: Destination type for the conversion.
-          context: Context for the operation.
-        returns: 'Result of this operation: coerce one expression for declared
-          collection target types.'
-        """
-        return coerce_dataframe_expression(
-            expr,
-            target_type,
-            context=context,
-        )
-
-    def _parse_argument_default(
-        self,
-        arg_name: str,
-        arg_type: astx.DataType,
-    ) -> astx.Expr | None:
-        """
-        title: Parse one optional function argument default value.
-        parameters:
-          arg_name: Name of arg.
-          arg_type: Type of arg.
-        returns: Parsed one optional function argument default value.
-        """
-        if not self._is_operator("="):
-            return None
-
-        self._consume_operator("=")
-        self.skip_callable_layout()
-        try:
-            return self._coerce_declared_expression(
-                cast(astx.Expr, self.parse_expression()),
-                arg_type,
-                context=f"default value for parameter '{arg_name}'",
-            )
-        except ValueError as err:
-            raise ParserException(str(err)) from err
-
     def _append_argument(
         self,
         args: astx.Arguments,
@@ -248,7 +185,11 @@ class DeclarationParserMixin(ParserMixinBase):
           mutability: Mutability.
           borrow_access: Explicit parameter borrow mode.
         """
-        default = self._parse_argument_default(arg_name, arg_type)
+        default = None
+        if self._is_operator("="):
+            self._consume_operator("=")
+            self.skip_callable_layout()
+            default = cast(astx.Expr, self.parse_expression())
         if default is None:
             args.append(
                 astx.Argument(
@@ -284,28 +225,15 @@ class DeclarationParserMixin(ParserMixinBase):
         """
         self.tokens.get_next_token()  # eat fn
         self._push_template_scope(template_params)
-        pushed_return_type = False
         try:
             proto = self.parse_prototype(expect_colon=True)
             if template_params:
                 astx.set_template_params(proto, template_params)
-            self._push_return_type_scope(
-                cast(astx.DataType, proto.return_type)
-            )
-            pushed_return_type = True
             body = self.parse_block(
                 allow_docstring=True,
                 declared_names=tuple(arg.name for arg in proto.args.nodes),
-                declared_tensors=self._tensor_bindings_for_arguments(
-                    proto.args.nodes
-                ),
-                declared_dataframes=self._dataframe_bindings_for_arguments(
-                    proto.args.nodes
-                ),
             )
         finally:
-            if pushed_return_type:
-                self._pop_return_type_scope()
             self._pop_template_scope()
 
         function = astx.FunctionDef(proto, body)
@@ -479,6 +407,9 @@ class DeclarationParserMixin(ParserMixinBase):
                     "unexpected indentation in class interface"
                 )
             self.tokens.get_next_token()
+            if not methods and self._is_operator("."):
+                self.consume_ellipsis()
+                break
             methods.append(self.parse_interface_method())
         return astx.ClassInterfaceDecl(
             name, methods=tuple(methods), annotation_contract=contract, loc=loc
@@ -638,21 +569,7 @@ class DeclarationParserMixin(ParserMixinBase):
         initializer: astx.Expr | None = None
         if self._is_operator("="):
             self._consume_operator("=")
-            try:
-                initializer = self._coerce_declared_expression(
-                    cast(astx.Expr, self.parse_expression()),
-                    field_type,
-                    context=f"field '{name}'",
-                )
-            except ValueError as err:
-                raise ParserException(str(err)) from err
-        elif is_tensor_type(field_type) and not self._has_modifier(
-            modifiers, "const"
-        ):
-            try:
-                initializer = self._default_value_for_type(field_type)
-            except ValueError as err:
-                raise ParserException(str(err)) from err
+            initializer = cast(astx.Expr, self.parse_expression())
 
         if isinstance(field_type, astx.InferredType) and initializer is None:
             raise ParserException(
@@ -694,7 +611,6 @@ class DeclarationParserMixin(ParserMixinBase):
         method_loc = self.tokens.cur_tok.location
         self.tokens.get_next_token()  # eat fn
         self._push_template_scope(template_params)
-        pushed_return_type = False
         try:
             prototype, receiver, modifiers = self.parse_callable_signature(
                 is_method=True
@@ -721,35 +637,15 @@ class DeclarationParserMixin(ParserMixinBase):
                     body = self.parse_block(
                         allow_docstring=True,
                         declared_names=declared_names,
-                        declared_tensors=self._tensor_bindings_for_arguments(
-                            prototype.args.nodes
-                        ),
-                        declared_dataframes=(
-                            self._dataframe_bindings_for_arguments(
-                                prototype.args.nodes
-                            )
-                        ),
                     )
                     if body.nodes:
                         raise ParserException(
                             "abstract method body may only contain a docstring"
                         )
                 else:
-                    self._push_return_type_scope(
-                        cast(astx.DataType, prototype.return_type)
-                    )
-                    pushed_return_type = True
                     body = self.parse_block(
                         allow_docstring=True,
                         declared_names=declared_names,
-                        declared_tensors=self._tensor_bindings_for_arguments(
-                            prototype.args.nodes
-                        ),
-                        declared_dataframes=(
-                            self._dataframe_bindings_for_arguments(
-                                prototype.args.nodes
-                            )
-                        ),
                     )
             elif not (
                 self._has_modifier(modifiers, "abstract")
@@ -762,8 +658,6 @@ class DeclarationParserMixin(ParserMixinBase):
             else:
                 body = astx.Block()
         finally:
-            if pushed_return_type:
-                self._pop_return_type_scope()
             self._pop_template_scope()
 
         method = astx.FunctionDef(prototype, body, loc=method_loc)
@@ -1381,39 +1275,3 @@ class DeclarationParserMixin(ParserMixinBase):
         if expect_colon:
             self._consume_operator(":")
         return prototype
-
-    def _tensor_bindings_for_arguments(
-        self,
-        arguments: tuple[astx.Argument, ...] | list[astx.Argument],
-    ) -> dict[str, TensorBinding | None]:
-        """
-        title: Build one tensor scope map for function arguments.
-        parameters:
-          arguments: Arguments supplied to the call.
-        returns: Constructed one tensor scope map for function arguments.
-        """
-        bindings: dict[str, TensorBinding | None] = {}
-        for argument in arguments:
-            if not is_tensor_type(argument.type_):
-                continue
-            bindings[argument.name] = binding_from_type(argument.type_)
-        return bindings
-
-    def _dataframe_bindings_for_arguments(
-        self,
-        arguments: tuple[astx.Argument, ...] | list[astx.Argument],
-    ) -> dict[str, DataFrameBinding | None]:
-        """
-        title: Build one DataFrame scope map for function arguments.
-        parameters:
-          arguments: Arguments supplied to the call.
-        returns: Constructed one DataFrame scope map for function arguments.
-        """
-        bindings: dict[str, DataFrameBinding | None] = {}
-        for argument in arguments:
-            if not is_dataframe_type(argument.type_):
-                continue
-            bindings[argument.name] = dataframe_binding_from_type(
-                argument.type_
-            )
-        return bindings

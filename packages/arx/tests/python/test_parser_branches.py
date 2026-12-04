@@ -15,7 +15,9 @@ from arx.lexer import Lexer, Token, TokenKind, TokenList
 from arx.parser import Parser
 from arx.parser.state import TypeUseContext
 from arx.tensor import tensor_shape
-from irx.analysis import SemanticError, analyze
+from irx.analysis import SemanticError
+
+from .file_support import analyze_arx
 
 
 def _parse(code: str) -> astx.Module:
@@ -222,8 +224,7 @@ def test_parse_list_and_tensor_type_forms_and_default_values() -> None:
         "  return values[1, 2]\n"
     )
     dynamic_fn = tree.nodes[0]
-    fixed_fn = tree.nodes[1]
-    grid_fn = tree.nodes[2]
+    fixed_fn, grid_fn = analyze_arx(tree).nodes[-2:]
     assert isinstance(dynamic_fn, astx.FunctionDef)
     assert isinstance(dynamic_fn.prototype.args[0].type_, astx.AnnotationApply)
     assert (
@@ -290,8 +291,8 @@ def test_parse_runtime_shaped_tensor_parameters() -> None:
     parser = Parser(Lexer().lex())
     parser.tokens.get_next_token()
     runtime_tensor = parser.parse_type(type_context=TypeUseContext.PARAMETER)
-    assert isinstance(runtime_tensor, astx.TensorType)
-    assert tensor_shape(runtime_tensor) is None
+    assert isinstance(runtime_tensor, astx.AnnotationApply)
+    assert isinstance(runtime_tensor.arguments[-1], astx.AnnotationEllipsis)
 
     indexed = _parse(
         "fn read(values: tensor[i32, ...]) -> i32:\n  return values[0]\n"
@@ -300,7 +301,7 @@ def test_parse_runtime_shaped_tensor_parameters() -> None:
     assert isinstance(function, astx.FunctionDef)
     statement = function.body.nodes[0]
     assert isinstance(statement, astx.FunctionReturn)
-    assert isinstance(statement.value, astx.TensorIndex)
+    assert isinstance(statement.value, astx.SubscriptExpr)
 
     tree = _parse(
         "extern consume(values: tensor[i32, ...]) -> i32\n"
@@ -310,9 +311,7 @@ def test_parse_runtime_shaped_tensor_parameters() -> None:
         "  fn accept(self, values: tensor[i32, ...]) -> i32:\n"
         "    return consume(values)\n"
     )
-    extern = tree.nodes[0]
-    fn = tree.nodes[1]
-    class_def = tree.nodes[2]
+    extern, fn, class_def = analyze_arx(tree).nodes[-3:]
     assert isinstance(extern, astx.FunctionPrototype)
     assert isinstance(fn, astx.FunctionDef)
     assert isinstance(class_def, astx.ClassDefStmt)
@@ -327,33 +326,27 @@ def test_parse_runtime_shaped_tensor_restricted_contexts() -> None:
     """
     title: Runtime-shaped tensor annotations are rejected outside parameters.
     """
-    ArxIO.string_to_buffer("tensor[i32]")
-    parser = Parser(Lexer().lex())
-    parser.tokens.get_next_token()
-    with pytest.raises(ParserException, match="tensor\\[i32, \\.\\.\\.\\]"):
-        parser.parse_type()
-
-    ArxIO.string_to_buffer("tensor[i32, ...]")
-    parser = Parser(Lexer().lex())
-    parser.tokens.get_next_token()
-    with pytest.raises(ParserException, match="function parameter"):
-        parser.parse_type()
-
-    with pytest.raises(ParserException, match="static shape"):
-        _parse("fn vector(values: tensor[i32]) -> i32:\n  return 0\n")
-
-    with pytest.raises(ParserException, match="function parameter"):
-        _parse(
-            "fn main() -> i32:\n"
-            "  values: tensor[i32, ...] = [1, 2, 3]\n"
-            "  return 0\n"
+    with pytest.raises(SemanticError, match="at least 2"):
+        analyze_arx(
+            _parse("fn vector(values: tensor[i32]) -> i32:\n  return 0\n")
         )
 
-    with pytest.raises(ParserException, match="function parameter"):
-        _parse("fn make() -> tensor[i32, ...]:\n  return [1, 2]\n")
+    with pytest.raises(SemanticError, match="function parameter"):
+        analyze_arx(
+            _parse(
+                "fn main() -> i32:\n"
+                "  values: tensor[i32, ...] = [1, 2, 3]\n"
+                "  return 0\n"
+            )
+        )
 
-    with pytest.raises(ParserException, match="function parameter"):
-        _parse("class Bad:\n  values: tensor[i32, ...]\n")
+    with pytest.raises(SemanticError, match="function parameter"):
+        analyze_arx(
+            _parse("fn make() -> tensor[i32, ...]:\n  return [1, 2]\n")
+        )
+
+    with pytest.raises(SemanticError, match="function parameter"):
+        analyze_arx(_parse("class Bad:\n  values: tensor[i32, ...]\n"))
 
 
 def test_parse_list_preserves_arguments_for_contract_check() -> None:
@@ -381,8 +374,7 @@ def test_parse_tensor_type_literal_and_indexing() -> None:
         "  return pick(grid) + ids[2]\n"
     )
 
-    pick_fn = tree.nodes[0]
-    main_fn = tree.nodes[1]
+    pick_fn, main_fn = analyze_arx(tree).nodes[-2:]
     assert isinstance(pick_fn, astx.FunctionDef)
     assert isinstance(main_fn, astx.FunctionDef)
     assert isinstance(pick_fn.prototype.args[0].type_, astx.TensorType)
@@ -457,10 +449,10 @@ def test_parse_count_loop_tensor_initializer_scope() -> None:
     loop = fn.body.nodes[0]
     assert isinstance(loop, astx.ForCountLoopStmt)
     assert isinstance(loop.condition, astx.BinaryOp)
-    assert isinstance(loop.condition.lhs, astx.TensorIndex)
+    assert isinstance(loop.condition.lhs, astx.SubscriptExpr)
     ret = loop.body.nodes[0]
     assert isinstance(ret, astx.FunctionReturn)
-    assert isinstance(ret.value, astx.TensorIndex)
+    assert isinstance(ret.value, astx.SubscriptExpr)
 
 
 def test_parse_function_and_extern_argument_defaults() -> None:
@@ -720,7 +712,7 @@ def test_tensor_index_validation_is_semantic(code: str, expected: str) -> None:
     """
     tree = _parse(code)
     with pytest.raises(SemanticError, match=expected):
-        analyze(tree)
+        analyze_arx(tree)
 
 
 @pytest.mark.parametrize(
@@ -730,15 +722,15 @@ def test_tensor_index_validation_is_semantic(code: str, expected: str) -> None:
             "fn main() -> i32:\n"
             "  grid: tensor[i32, size] = [1, 2]\n"
             "  return 0\n",
-            "integer literals",
+            "Unknown type",
         ),
         (
             "fn bad(values: tensor[i32, 2, ...]) -> i32:\n  return 0\n",
-            "cannot be combined",
+            "expected Value",
         ),
         (
             "fn bad(values: tensor[i32, ..., 2]) -> i32:\n  return 0\n",
-            "cannot be combined",
+            "expects 2",
         ),
         (
             "fn bad(values: tensor[i32, .]) -> i32:\n  return 0\n",
@@ -761,8 +753,8 @@ def test_parse_tensor_error_paths(code: str, expected: str) -> None:
       code: Source code or diagnostic identifier.
       expected: Expected result for this case.
     """
-    with pytest.raises(ParserException, match=expected):
-        _parse(code)
+    with pytest.raises((SemanticError, ParserException), match=expected):
+        analyze_arx(_parse(code))
 
 
 def test_parse_unary_and_prototype_error_paths() -> None:

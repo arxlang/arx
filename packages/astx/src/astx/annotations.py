@@ -77,7 +77,7 @@ class AnnotationSlot:
     """
 
     name: str | None
-    kind: Literal["Any", "Value", "Field", "Group"]
+    kind: Literal["Any", "Value", "Field", "Group", "..."]
     cardinality: Literal["required", "*", "+"]
     loc: SourceLocation
     children: tuple["AnnotationSlot", ...] = ()
@@ -199,6 +199,34 @@ class AnnotationName(AnyType):
 
 @public
 @typechecked
+class AnnotationEllipsis(AnyType):
+    """
+    title: A literal ellipsis within an annotation application.
+    attributes:
+      kind: Structural kind of the literal marker.
+    """
+
+    def __init__(self, *, loc: SourceLocation) -> None:
+        """
+        title: Preserve the location of the runtime marker.
+        parameters:
+          loc: Location of the first dot.
+        """
+        super().__init__(loc=loc)
+        self.kind: ASTKind = ASTKind.EllipsisKind
+
+    def get_struct(self, simplified: bool = False) -> ReprStruct:
+        """
+        title: Render a literal annotation marker.
+        parameters:
+          simplified: Whether to render the compact representation.
+        returns: The literal ellipsis.
+        """
+        return self._prepare_struct("AnnotationEllipsis", "...", simplified)
+
+
+@public
+@typechecked
 class AnnotationGroup(AnyType):
     """
     title: A bracketed group of positional or named annotation arguments.
@@ -207,6 +235,7 @@ class AnnotationGroup(AnyType):
       arguments: Entries in source order.
       labels: Field names aligned with the entries.
       entry_kind: Constraint of a specialized pack, including an empty pack.
+      end_loc: Location of the closing bracket.
     """
 
     def __init__(
@@ -215,6 +244,7 @@ class AnnotationGroup(AnyType):
         labels: tuple[str | None, ...],
         *,
         loc: SourceLocation,
+        end_loc: SourceLocation | None = None,
     ) -> None:
         """
         title: Preserve the group boundary and any keyword labels.
@@ -222,8 +252,10 @@ class AnnotationGroup(AnyType):
           arguments: Arguments within the brackets.
           labels: Optional field name for each argument.
           loc: Opening bracket location.
+          end_loc: Location of the closing bracket.
         """
         super().__init__(loc=loc)
+        self.end_loc: SourceLocation = end_loc or loc
         self.kind: ASTKind = ASTKind.AnnotationGroupKind
         if len(arguments) != len(labels):
             raise ValueError("annotation group entries require aligned labels")
@@ -257,6 +289,8 @@ class AnnotationApply(AnyType):
       kind: Node or slot kind.
       target: Qualified annotation target.
       arguments: Ordered type arguments.
+      end_loc: Location of the closing bracket.
+      labels: Optional field names aligned with the arguments.
     """
 
     def __init__(
@@ -265,6 +299,8 @@ class AnnotationApply(AnyType):
         arguments: tuple[AnnotationArgument, ...],
         *,
         loc: SourceLocation,
+        labels: tuple[str | None, ...] | None = None,
+        end_loc: SourceLocation | None = None,
     ) -> None:
         """
         title: Retain the target and each argument until semantic analysis.
@@ -272,9 +308,17 @@ class AnnotationApply(AnyType):
           target: Qualified annotation target.
           arguments: Ordered type arguments.
           loc: Physical source coordinates.
+          labels: Optional field names aligned with the arguments.
+          end_loc: Location of the closing bracket.
         """
         super().__init__(loc=loc)
+        self.end_loc: SourceLocation = end_loc or loc
         self.kind: ASTKind = ASTKind.AnnotationApplyKind
+        self.labels: tuple[str | None, ...] = (
+            (None,) * len(arguments) if labels is None else labels
+        )
+        if len(self.labels) != len(arguments):
+            raise ValueError("annotation arguments require aligned labels")
         self.target: AnnotationName = target
         self.arguments: tuple[AnnotationArgument, ...] = arguments
 
@@ -290,7 +334,12 @@ class AnnotationApply(AnyType):
             {
                 "target": self.target.get_struct(simplified),
                 "arguments": [
-                    item.get_struct(simplified) for item in self.arguments
+                    {label: item.get_struct(simplified)}
+                    if label
+                    else item.get_struct(simplified)
+                    for label, item in zip(
+                        self.labels, self.arguments, strict=True
+                    )
                 ],
             },
             simplified,

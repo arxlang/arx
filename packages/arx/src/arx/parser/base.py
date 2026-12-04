@@ -11,7 +11,6 @@ import astx
 from irx.typecheck import typechecked
 from public import private
 
-from arx.dataframe import DataFrameBinding
 from arx.lexer import Token, TokenKind, TokenList
 from arx.parser.state import (
     ModuleHeaders,
@@ -19,7 +18,6 @@ from arx.parser.state import (
     ParsedDeclarationPrefixes,
     TypeUseContext,
 )
-from arx.tensor import TensorBinding
 
 
 class ParserMixinBase:
@@ -33,9 +31,6 @@ class ParserMixinBase:
       weak_type_names: Local spellings of the memory type constructor.
       namespace_roots: Namespace roots.
       builtin_type_bindings: Builtin type bindings.
-      tensor_scopes: Tensor scopes.
-      dataframe_scopes: Dataframe scopes.
-      return_type_scopes: Return type scopes.
       template_type_scopes: Template type scopes.
       type_aliases: Type aliases.
       value_scopes: Value scopes.
@@ -55,9 +50,6 @@ class ParserMixinBase:
     weak_type_names: set[str]
     namespace_roots: set[str]
     builtin_type_bindings: dict[str, astx.DataType]
-    tensor_scopes: list[dict[str, TensorBinding | None]]
-    dataframe_scopes: list[dict[str, DataFrameBinding | None]]
-    return_type_scopes: list[astx.DataType]
     template_type_scopes: list[dict[str, astx.DataType]]
     type_aliases: dict[str, astx.DataType]
     value_scopes: list[set[str]]
@@ -120,19 +112,13 @@ class ParserMixinBase:
     def _push_value_scope(
         self,
         declared_names: tuple[str, ...] = (),
-        declared_tensors: dict[str, TensorBinding | None] | None = None,
-        declared_dataframes: dict[str, DataFrameBinding | None] | None = None,
     ) -> None:
         """
         title: Push one visible-name scope.
         parameters:
           declared_names: Declared names.
-          declared_tensors: Declared tensors.
-          declared_dataframes: Declared dataframes.
         """
         del declared_names
-        del declared_tensors
-        del declared_dataframes
         raise NotImplementedError
 
     def _pop_value_scope(self) -> None:
@@ -156,81 +142,6 @@ class ParserMixinBase:
         parameters:
           name: Name identifying the declaration or operation.
         returns: Whether one visible value name shadows one class name.
-        """
-        del name
-        raise NotImplementedError
-
-    def _declare_tensor_name(
-        self,
-        name: str,
-        binding: TensorBinding | None,
-    ) -> None:
-        """
-        title: Record one visible tensor binding in the current scope.
-        parameters:
-          name: Name identifying the declaration or operation.
-          binding: Resolved binding for the operation.
-        """
-        del name
-        del binding
-        raise NotImplementedError
-
-    def _is_tensor_name(self, name: str) -> bool:
-        """
-        title: Return whether one visible name is declared as a tensor.
-        parameters:
-          name: Name identifying the declaration or operation.
-        returns: Whether one visible name is declared as a tensor.
-        """
-        del name
-        raise NotImplementedError
-
-    def _declare_dataframe_name(
-        self,
-        name: str,
-        binding: DataFrameBinding | None,
-    ) -> None:
-        """
-        title: Record one visible DataFrame binding in the current scope.
-        parameters:
-          name: Name identifying the declaration or operation.
-          binding: Resolved binding for the operation.
-        """
-        del name
-        del binding
-        raise NotImplementedError
-
-    def _is_dataframe_name(self, name: str) -> bool:
-        """
-        title: Return whether one visible name is declared as a DataFrame.
-        parameters:
-          name: Name identifying the declaration or operation.
-        returns: Whether one visible name is declared as a DataFrame.
-        """
-        del name
-        raise NotImplementedError
-
-    def _lookup_tensor_binding(self, name: str) -> TensorBinding | None:
-        """
-        title: Look up one visible tensor binding by name.
-        parameters:
-          name: Name identifying the declaration or operation.
-        returns: 'Result of this operation: look up one visible tensor binding
-          by name.'
-        """
-        del name
-        raise NotImplementedError
-
-    def _lookup_dataframe_binding(
-        self,
-        name: str,
-    ) -> DataFrameBinding | None:
-        """
-        title: Look up one visible DataFrame binding by name.
-        parameters:
-          name: Name identifying the declaration or operation.
-        returns: 'Result of this operation: look up one visible DataFrame
-          binding by name.'
         """
         del name
         raise NotImplementedError
@@ -262,28 +173,6 @@ class ParserMixinBase:
           bound by name.'
         """
         del name
-        raise NotImplementedError
-
-    def _push_return_type_scope(self, return_type: astx.DataType) -> None:
-        """
-        title: Push one active function return type.
-        parameters:
-          return_type: Declared result type.
-        """
-        del return_type
-        raise NotImplementedError
-
-    def _pop_return_type_scope(self) -> None:
-        """
-        title: Pop the most recent active function return type.
-        """
-        raise NotImplementedError
-
-    def _current_return_type(self) -> astx.DataType | None:
-        """
-        title: Return the active function return type when one exists.
-        returns: The active function return type when one exists.
-        """
         raise NotImplementedError
 
     def _class_name_from_expr(self, expr: astx.AST) -> str | None:
@@ -431,23 +320,17 @@ class ParserMixinBase:
         self,
         allow_docstring: bool = False,
         declared_names: tuple[str, ...] = (),
-        declared_tensors: dict[str, TensorBinding | None] | None = None,
-        declared_dataframes: dict[str, DataFrameBinding | None] | None = None,
     ) -> astx.Block:
         """
         title: Parse one block of nodes.
         parameters:
           allow_docstring: Whether to use allow docstring.
           declared_names: Declared names.
-          declared_tensors: Declared tensors.
-          declared_dataframes: Declared dataframes.
         returns: Parsed one block of nodes.
         """
         del (
             allow_docstring,
             declared_names,
-            declared_tensors,
-            declared_dataframes,
         )
         raise NotImplementedError
 
@@ -495,11 +378,13 @@ class ParserMixinBase:
 
     @private
     @typechecked
-    def parse_annotation_arguments(
-        self,
-    ) -> tuple[astx.AnnotationArgument, ...]:
+    def parse_annotation_application(
+        self, target: astx.AnnotationName
+    ) -> astx.AnnotationApply:
         """
         title: Parse complete type arguments between brackets.
+        parameters:
+          target: Qualified target of the application.
         returns: Located type arguments in source order.
         """
         raise NotImplementedError
@@ -512,6 +397,12 @@ class ParserMixinBase:
         """
         title: Parse a class annotation selector or inline pattern.
         returns: Located selector or inline pattern.
+        """
+        raise NotImplementedError
+
+    def consume_ellipsis(self) -> None:
+        """
+        title: Consume a literal ellipsis.
         """
         raise NotImplementedError
 

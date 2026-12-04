@@ -3,6 +3,8 @@ title: Repository tensor tests
 summary: Cover fixed-shape tensor literals, indexing, and helpers.
 ```
 
+import tensor as Grid from builtins.collections
+
 fn pick(grid: tensor[i32, 2, 2]) -> i32:
   ```
   title: pick
@@ -10,7 +12,9 @@ fn pick(grid: tensor[i32, 2, 2]) -> i32:
   ```
   return grid[1, 0] + grid[0, 1]
 
-fn edge_sum(values: tensor[i32, 4]) -> i32:
+fn edge_sum(values: Grid[
+  i32, 4,
+]) -> i32:
   ```
   title: edge_sum
   summary: Returns the sum of the first and last vector elements.
@@ -39,3 +43,10 @@ fn test_tensor_vector_indexing() -> none:
   ```
   ids: tensor[i32, 4] = [5, 6, 7, 8]
   assert edge_sum(ids) == 13
+
+fn test_empty_tensor_shape() -> none:
+  ```
+  title: Accept a static zero extent through the native annotation contract
+  ```
+  empty: Grid[i32, 0]
+  accept_runtime_shape(empty)

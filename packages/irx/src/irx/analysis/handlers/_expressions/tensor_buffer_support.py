@@ -28,6 +28,7 @@ from irx.builtins.collections.tensor import (
     TENSOR_FLAGS_EXTRA,
     TENSOR_LAYOUT_EXTRA,
     TensorLayout,
+    tensor_default_strides,
     tensor_element_size_bytes,
 )
 from irx.diagnostics import DiagnosticCodes
@@ -131,12 +132,24 @@ class ExpressionTensorBufferSupportVisitorMixin(SemanticVisitorMixinBase):
 
         symbol = semantic.resolved_symbol
         declaration = symbol.declaration if symbol is not None else None
+        if isinstance(declaration, astx.Argument) and isinstance(
+            declaration.type_, astx.TensorType
+        ):
+            shape = declaration.type_.shape
+            width = tensor_element_size_bytes(declaration.type_.element_type)
+            if shape is not None and width is not None:
+                return TensorLayout(
+                    shape, tensor_default_strides(shape, width)
+                )
         initializer = getattr(declaration, "value", None)
         if not isinstance(initializer, astx.AST):
             return None
 
         initializer_semantic = getattr(initializer, "semantic", None)
         initializer_extras = getattr(initializer_semantic, "extras", {})
+        tensor = getattr(initializer_semantic, "collection_tensor", None)
+        if isinstance(tensor, astx.TensorLiteral):
+            initializer_extras = self._semantic(tensor).extras
         layout = initializer_extras.get(TENSOR_LAYOUT_EXTRA)
         if isinstance(layout, TensorLayout):
             return layout

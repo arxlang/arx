@@ -13,6 +13,9 @@ from arx.exceptions import ParserException
 from arx.io import ArxIO
 from arx.lexer import Lexer
 from arx.parser import Parser
+from irx.analysis import SemanticError
+
+from .file_support import analyze_arx
 
 
 def _parse_module(code: str) -> astx.Module:
@@ -47,24 +50,22 @@ def test_parse_dataframe_type_constructor_and_column_access() -> None:
     assert isinstance(function, astx.FunctionDef)
     rows = function.body.nodes[0]
     assert isinstance(rows, astx.VariableDeclaration)
-    assert isinstance(rows.type_, astx.DataFrameType)
-    assert [column.name for column in rows.type_.columns or ()] == [
-        "id",
-        "score",
-    ]
+    assert isinstance(rows.type_, astx.AnnotationApply)
+    assert rows.type_.labels == ("id", "score")
     assert isinstance(rows.value, astx.DataFrameLiteral)
 
     score = function.body.nodes[1]
     assert isinstance(score, astx.VariableDeclaration)
     assert isinstance(score.type_, astx.SeriesType)
-    assert isinstance(score.value, astx.DataFrameColumnAccess)
-    assert score.value.column_name == "score"
+    assert isinstance(score.value, astx.FieldAccess)
+    assert score.value.field_name == "score"
 
     ids = function.body.nodes[2]
     assert isinstance(ids, astx.VariableDeclaration)
     assert isinstance(ids.type_, astx.SeriesType)
-    assert isinstance(ids.value, astx.DataFrameStringColumnAccess)
-    assert ids.value.column_name == "id"
+    assert isinstance(ids.value, astx.SubscriptExpr)
+    assert isinstance(ids.value.index, astx.LiteralString)
+    assert ids.value.index.value == "id"
 
 
 @pytest.mark.parametrize(
@@ -144,14 +145,14 @@ def test_parse_runtime_schema_dataframe_annotations() -> None:
     extern = tree.nodes[0]
     assert isinstance(extern, astx.FunctionPrototype)
     extern_type = extern.args.nodes[0].type_
-    assert isinstance(extern_type, astx.DataFrameType)
-    assert extern_type.columns is None
+    assert isinstance(extern_type, astx.AnnotationApply)
+    assert isinstance(extern_type.arguments[0], astx.AnnotationEllipsis)
 
     function = tree.nodes[1]
     assert isinstance(function, astx.FunctionDef)
     arg_type = function.prototype.args.nodes[0].type_
-    assert isinstance(arg_type, astx.DataFrameType)
-    assert arg_type.columns is None
+    assert isinstance(arg_type, astx.AnnotationApply)
+    assert isinstance(arg_type.arguments[0], astx.AnnotationEllipsis)
     returned = function.body.nodes[0]
     assert isinstance(returned, astx.FunctionReturn)
     assert isinstance(returned.value, astx.Cast)
@@ -172,13 +173,13 @@ def test_metadata_names_remain_columns_when_not_called() -> None:
     main = module.nodes[0]
     assert isinstance(main, astx.FunctionDef)
     for name, access in zip(("nrows", "ncols"), main.body.nodes[1:3]):
-        assert isinstance(access, astx.DataFrameColumnAccess)
-        assert access.column_name == name
+        assert isinstance(access, astx.FieldAccess)
+        assert access.field_name == name
     assert isinstance(main.body.nodes[3], astx.MethodCall)
 
 
 @pytest.mark.parametrize(
-    "call", ["frame.nrows(", "frame.nrows(ignored=1, 2)", "frame.ncols<i32()"]
+    "call", ["frame.nrows(", "frame.nrows(ignored=1, 2)", "frame.ncols<i32>("]
 )
 def test_malformed_metadata_call_syntax_still_fails_in_parser(
     call: str,
@@ -225,13 +226,15 @@ def test_reject_untyped_dataframe_literal() -> None:
     title: A runtime schema does not infer heterogeneous literal columns.
     """
 
-    with pytest.raises(ParserException, match=r"schema|columns"):
-        _parse_module(
-            """
+    with pytest.raises(SemanticError, match="static DataFrame type"):
+        analyze_arx(
+            _parse_module(
+                """
             fn bad() -> none:
               rows: dataframe[...] = dataframe({id: [1]})
               return none
             """
+            )
         )
 
 
@@ -239,15 +242,17 @@ def test_dataframe_constructor_requires_declared_columns() -> None:
     """
     title: DataFrame literals are checked against the declared static schema.
     """
-    with pytest.raises(ParserException, match="missing column 'score'"):
-        _parse_module(
-            """
+    with pytest.raises(SemanticError, match="missing columns: score"):
+        analyze_arx(
+            _parse_module(
+                """
             fn bad() -> none:
               rows: dataframe[id: i32, score: f64] = dataframe({
                 id: [1, 2, 3],
               })
               return none
             """
+            )
         )
 
 
@@ -287,7 +292,7 @@ def test_dataframe_string_and_nullable_columns() -> None:
           return none
         """
     )
-    function = tree.nodes[0]
+    function = analyze_arx(tree).nodes[-1]
     assert isinstance(function, astx.FunctionDef)
     rows = function.body.nodes[0]
     assert isinstance(rows, astx.VariableDeclaration)
@@ -303,9 +308,11 @@ def test_dataframe_invalid_nullable_union() -> None:
     title: Reject arbitrary unions rather than pretending they are nullable
       fields.
     """
-    with pytest.raises(ParserException, match=r"type \| none"):
-        _parse_module(
-            "fn bad(value: dataframe[x:i64 | str]) -> none:\n  return none"
+    with pytest.raises(SemanticError, match=r"type \| none"):
+        analyze_arx(
+            _parse_module(
+                "fn bad(value: dataframe[x:i64 | str]) -> none:\n  return none"
+            )
         )
 
 
@@ -337,7 +344,7 @@ def test_parse_parameterized_columns(annotation: str) -> None:
         f"fn accept(frame: dataframe[x:{annotation} | none]) -> i32:\n"
         "  return 0\n"
     )
-    function = tree.nodes[0]
+    function = analyze_arx(tree).nodes[-1]
     assert isinstance(function, astx.FunctionDef)
     frame = function.prototype.args.nodes[0].type_
     assert isinstance(frame, astx.DataFrameType) and frame.columns is not None
@@ -370,3 +377,66 @@ def test_reject_invalid_column_parameters(annotation: str) -> None:
             f"fn accept(frame: dataframe[x:{annotation}]) -> i32:\n"
             "  return 0\n"
         )
+
+
+def test_native_and_nominal_schema_specializations() -> None:
+    """
+    title: Preserve column order and nullable types across aliases and class
+      shadowing.
+    """
+    source = """
+    import DataFrame from stdlib.typing
+    import dataframe as Frame from builtins.collections
+    @[DataFrame]
+    class dataframe:
+      count: i32 = 1
+    type Label = str | none
+    fn schemas(a: Frame[id:i64, label:Label,],
+               b: dataframe[id:i64, label:Label],
+               c: dataframe[label:Label, id:i64]) -> i32:
+      other: dataframe[id:i64] = dataframe()
+      return b.count + c.count + other.count
+    """
+    module = analyze_arx(_parse_module(source))
+    function = next(n for n in module.nodes if isinstance(n, astx.FunctionDef))
+    native, first, reordered = (arg.type_ for arg in function.prototype.args)
+    assert (
+        isinstance(native, astx.DataFrameType) and native.columns is not None
+    )
+    assert [(c.name, c.nullable) for c in native.columns] == [
+        ("id", False),
+        ("label", True),
+    ]
+    assert isinstance(first, astx.ClassType) and isinstance(
+        reordered, astx.ClassType
+    )
+    assert first.name != reordered.name
+
+
+@pytest.mark.parametrize(
+    ("declaration", "message"),
+    [
+        ("type Shape[x: Any] | [x: Any]", "overlapping"),
+        ("type Shape[x: Any*, y: Any]", "end its bracket"),
+        ("type Shape[x: Any, x: Any]", "duplicate annotation slot"),
+        ("type Shape[x: Any] | [x: Value[i64]]", "disagree"),
+        (
+            "type Shape[x: Any] | [...]\n@[Shape]\nclass Row:\n  value: x",
+            "every alternative",
+        ),
+        (
+            "fn f(x: dataframe[a:i32, a:i64]) -> none:\n  return none",
+            "duplicate keyword",
+        ),
+        ("fn f(x: dataframe[i32]) -> none:\n  return none", "expected Field"),
+    ],
+)
+def test_invalid_schema_contracts(declaration: str, message: str) -> None:
+    """
+    title: Reject ambiguous declarations and ill-shaped field applications.
+    parameters:
+      declaration: Source containing an invalid pattern or application.
+      message: Expected diagnostic text.
+    """
+    with pytest.raises(SemanticError, match=message):
+        analyze_arx(_parse_module(declaration))
