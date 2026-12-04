@@ -212,7 +212,7 @@ fn send(
     validate_header_value(response.allow)
     head = head + "Allow: " + response.allow + "\r\n"
   body: list[i64]
-  if method != "HEAD" and status != 204 and status != 304:
+  if method != "HEAD" and not status_without_content:
     append_utf8(&&body, response.body)
     head = head + "Content-Length: " + cast(len(body), str) + "\r\n"
   head = head + "\r\n"
