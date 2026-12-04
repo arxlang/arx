@@ -154,11 +154,15 @@ Field modifiers follow the field name in `name: modifiers :: type`. Method
 modifiers follow the signature in `fn name(...) -> modifiers :: type`.
 
 Visibility is `public`, `private`, or `protected`. Fields support `static` and
-`var`/`const`; methods retain `static`, `abstract`, and `extern`. Neither `var`
-nor `const` modifies a method name. Parameters use `name: [var|const ::] type`
-inside the existing method signature. The implicit `self` receiver is unchanged.
-Class `const` fields require declaration-site initialization, not deferred
-assignment in `__init__`.
+`var`/`const`. Methods support `static` and `abstract`. An `extern` method
+modifier parses and is rejected during semantic analysis. Declare a foreign
+method as a bodyless `fn` in a
+[native handle class](native-packages.md#native-handle-classes) in `.xi`.
+Bodyless abstract methods in ordinary classes keep their existing meaning.
+Neither `var` nor `const` modifies a method name. Parameters use
+`name: [var|const ::] type` inside the existing method signature. The implicit
+`self` receiver is unchanged. Class `const` fields require declaration-site
+initialization, not deferred assignment in `__init__`.
 
 `override`, `virtual`, `final`, `sealed`, `readonly`, and `inline` remain
 unsupported. See the
@@ -448,10 +452,11 @@ and [file API](file-io.md). File subclassing and reopening are deferred.
 This reference-counted subset is synchronous and non-atomic. Cyclic field-type
 graphs are rejected conservatively, including edges through assignable subtypes,
 even if a particular program would not create a cycle. Class values in
-containers/unions/struct fields, owned globals/statics, generator capture,
-list/Arrow/resource aggregate fields, and an external class ownership ABI are
-not supported. There is no garbage collector, weak reference, resurrection,
-explicit deletion, or thread-safe reference counting.
+containers/unions/struct fields, owned globals/statics, generator capture, and
+list/Arrow/resource aggregate fields are unsupported in this subset.
+Package-owned native classes use the handle ABI described above. Weak references
+use `downgrade` and `upgrade` from `stdlib.memory`. There is no garbage
+collector, resurrection, explicit deletion, or thread-safe reference counting.
 
 Allocation and empty-reference failures use `ARX-RUNTIME-CLASS-001`. Checked
 compiler-local construction failures release initialized fields, run only

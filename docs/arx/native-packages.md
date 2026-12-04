@@ -64,6 +64,42 @@ Reachable extern declarations may activate features even if never called; this
 is not call-site dead-code elimination. Unrelated installed packages add no
 inputs.
 
+## Migrating a standalone declaration
+
+The next minor release (target 1.35.0) deprecates bodyless top-level `extern` in
+`.x`. Move the signature from `extern vendor_call(x: i32) -> i32` in `bridge.x`
+to `fn vendor_call(x: i32) -> i32` in `bridge.xi`. Keep any Arx wrappers in
+`bridge.x`. Existing callers still import the same module. Preserve parameter
+names, defaults and `private ::` where present.
+
+For a package-owned shim, the manifest above maps `demo_native.bridge` to the
+feature that provides its C implementation. A standalone declaration whose
+symbol is already supplied by the platform linker also needs an explicit module
+mapping. For example, for the C runtime's `atoi`:
+
+````arx
+```
+title: Platform functions in src/demo_native/platform.xi
+```
+fn atoi(text: str) -> i32
+````
+
+```toml
+[native]
+version = 1
+
+[native.features.platform]
+
+[native.modules."demo_native.platform"]
+features = ["platform"]
+```
+
+This feature uses the platform's existing link inputs. If an additional library
+supplies the symbol, set `libraries` on that feature. A missing mapping is a
+check error. A missing symbol is a link error. Bundled math and memory
+interfaces use compiler-registered operations for their templates. Package C
+functions require concrete signatures.
+
 ## C ABI and ownership
 
 The first route uses existing scalar/string extern support. For example, an

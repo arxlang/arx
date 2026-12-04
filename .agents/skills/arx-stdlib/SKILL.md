@@ -34,14 +34,14 @@ capabilities. Check linked execution of any language feature the design relies
 on. When a feature is missing, first try to build the smallest reusable
 operation in Arx and exercise it independently.
 
-Treat a new `extern` as a last resort. Use native code only for an unavoidable
-system or interoperability boundary, or an essential reusable primitive that Arx
-cannot provide within the required correctness or performance contract. Keep
-portable behavior, including grammar, escape rules, validation, and
-serialization, in Arx. A convenient C or C++ implementation is insufficient
-reason to move stdlib logic out of Arx.
+Declare native functions as bodyless `fn` prototypes in the module’s `.xi` file.
+Use native code only for an unavoidable system or interoperability boundary, or
+an essential reusable primitive that Arx cannot provide within the required
+correctness or performance contract. Keep portable behavior, including grammar,
+escape rules, validation, and serialization, in Arx. A convenient C or C++
+implementation is insufficient reason to move stdlib logic out of Arx.
 
-Before adding an `extern` or native primitive:
+Before adding a native declaration or primitive:
 
 1. Identify the exact missing capability. Record which existing Arx operations
    and pure Arx approach you tried, and show the limitation that prevents them

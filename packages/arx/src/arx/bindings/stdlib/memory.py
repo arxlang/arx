@@ -10,6 +10,8 @@ from irx.native import MemoryOperation, NativeBinding
 from irx.typecheck import typechecked
 from public import private
 
+from arx.bindings.stdlib import interface_functions
+
 
 @private
 @typechecked
@@ -31,11 +33,7 @@ def prepare_memory_module(module: astx.Module, origin: str) -> ParsedModule:
       origin: Bundled source path for diagnostics.
     returns: Parsed module with the trusted declaration registered.
     """
-    declarations = {
-        node.name: node
-        for node in module.nodes
-        if isinstance(node, astx.FunctionPrototype)
-    }
+    declarations = {node.name: node for node in interface_functions(module)}
     operations: tuple[MemoryOperation, ...] = ("copy", "downgrade", "upgrade")
     if set(declarations) != set(operations):
         raise ValueError("bundled stdlib.memory declarations do not match")

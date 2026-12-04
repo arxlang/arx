@@ -16,10 +16,10 @@ summary: >-
   list[u8] | list[u16] | list[u32] | list[u64] |
   list[f16] | list[f32] | list[f64] | list[bool] | list[str] | CopyableClass
 )>
-extern copy(value: T) -> T
+fn copy(value: T) -> T
 
 @<T: WeakClass>
-extern downgrade(value: T) -> weak[T]
+fn downgrade(value: T) -> weak[T]
 
 @<T: WeakClass>
-extern upgrade(value: weak[T]) -> T | none
+fn upgrade(value: weak[T]) -> T | none

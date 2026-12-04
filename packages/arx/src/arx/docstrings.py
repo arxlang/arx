@@ -7,25 +7,36 @@ from __future__ import annotations
 import json
 import textwrap
 
+from collections.abc import Callable, Iterable
 from functools import lru_cache
 from importlib.resources import files
 from typing import Any, cast
 
 import yaml
 
-from jsonschema import ValidationError, validate
+from irx.typecheck import typechecked
+from jsonschema.exceptions import ValidationError, best_match
+from jsonschema.validators import validator_for
+from public import private
 
 
+@private
 @lru_cache(maxsize=1)
-def _schema() -> dict[str, Any]:
+@typechecked
+def docstring_error_iterator() -> Callable[
+    [dict[str, Any]], Iterable[ValidationError]
+]:
     """
-    title: Load and cache the Douki JSON schema used by Arx.
-    returns: Loaded and cache the Douki JSON schema used by Arx.
+    title: Check the bundled Douki schema once per compiler process.
+    returns: Bound method yielding validation errors for one Douki mapping.
     """
     with (
         files("arx.schema").joinpath("douki.json").open(encoding="utf-8") as fh
     ):
-        return cast(dict[str, Any], json.load(fh))
+        schema = json.load(fh)
+    validator = validator_for(schema)
+    validator.check_schema(schema)
+    return validator(schema).iter_errors
 
 
 def validate_docstring(raw: str) -> dict[str, Any]:
@@ -48,11 +59,11 @@ def validate_docstring(raw: str) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise ValueError("Docstring YAML must define an object mapping.")
 
-    try:
-        validate(instance=data, schema=_schema())
-    except ValidationError as err:
+    iter_errors = docstring_error_iterator()
+    error = best_match(iter_errors(data))
+    if error is not None:
         raise ValueError(
-            f"Docstring YAML does not follow douki schema: {err.message}"
-        ) from err
+            f"Docstring YAML does not follow douki schema: {error.message}"
+        ) from error
 
     return cast(dict[str, Any], data)

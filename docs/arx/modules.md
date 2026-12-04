@@ -1,7 +1,8 @@
 # Modules
 
 A module in Arx is a source file (for example, `math.x`) containing top-level
-statements such as imports, function definitions, and extern declarations.
+statements such as imports and function definitions. A companion `.xi` can
+declare native functions in the same module.
 
 ## Module Layout
 

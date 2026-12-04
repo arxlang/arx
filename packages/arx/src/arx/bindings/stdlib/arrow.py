@@ -17,6 +17,8 @@ from irx.builder.runtime.record_batch_api import (
 )
 from irx.native import ComputeKernel, NativeBinding, TableIOOperation
 
+from arx.bindings.stdlib import interface_functions
+
 MODULE_NAMES = frozenset(
     {"stdlib.arrow", "stdlib.csv", "stdlib.parquet", "stdlib.math"}
 )
@@ -77,11 +79,7 @@ def prepare_module(
     bindings: list[NativeBinding] = []
     if module_name not in MODULE_NAMES:
         raise ValueError(f"unregistered bundled module: {module_name}")
-    for node in module.nodes:
-        if not isinstance(node, astx.FunctionPrototype):
-            continue
-        if not getattr(node, "is_extern", False):
-            continue
+    for node in interface_functions(module):
         if module_name == "stdlib.math":
             kernel = COMPUTE_FUNCTIONS.get(node.name)
             if kernel is None:

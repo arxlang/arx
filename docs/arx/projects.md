@@ -85,9 +85,10 @@ fn main() -> i32:
 
 ## Build settings
 
-Libraries may bind native artifacts and system libraries to their own extern
-modules. See [External Native Packages](native-packages.md) for versioned
-metadata, package-relative paths, distribution layout, and the C ABI contract.
+Libraries can map a module with a native `.xi` interface to its artifacts and
+system libraries. See [External Native Packages](native-packages.md) for
+versioned metadata, package-relative paths, distribution layout, and the C ABI
+contract.
 
 The `[build]` table can select:
 

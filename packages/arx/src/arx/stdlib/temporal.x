@@ -13,10 +13,6 @@ MAX_UNIX_US: const :: i64 = 253402300799999999
 CLOCK_OVERFLOW: const :: i64 = -9223372036854775807
 MAX_F64: const :: f64 = 1.7976931348623157e308
 
-extern arx_temporal_now_us() -> private :: i64
-extern arx_temporal_monotonic_ns() -> private :: i64
-extern arx_temporal_sleep_us(duration_us: i64) -> private :: i32
-
 
 fn read_digits(text: str, start: i64, width: i64) -> private :: i64:
   value: i64 = 0

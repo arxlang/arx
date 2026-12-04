@@ -13,6 +13,8 @@ from irx.native import NativeArtifact, NativeBinding, NativeFeature
 from irx.typecheck import typechecked
 from public import private
 
+from arx.bindings.stdlib import interface_functions
+
 
 @private
 @typechecked
@@ -41,11 +43,7 @@ def prepare_socket_module(module: astx.Module, origin: str) -> ParsedModule:
         linker_flags=("-lws2_32",) if sys.platform == "win32" else (),
     )
     bindings = []
-    for node in module.nodes:
-        if not isinstance(node, astx.FunctionPrototype):
-            continue
-        if not getattr(node, "is_extern", False):
-            continue
+    for node in interface_functions(module):
         if node.name in {"arx_socket_read", "arx_socket_send_all"}:
             setattr(node, "ffi_byte_buffers", True)
         bindings.append(NativeBinding(node, (feature.name,)))
