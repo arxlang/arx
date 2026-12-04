@@ -7,7 +7,7 @@ summary: >2-
 
   third-party dependencies. `--current-environment` is a local/offline aid: it
 
-  installs the six wheels into a clean target directory without dependencies
+  installs the five wheels into a clean target directory without dependencies
 
   and uses the caller's existing third-party packages. CI and release
 
@@ -53,7 +53,6 @@ PACKAGES = (
     PackageArtifact("irx", "pyirx", "irx"),
     PackageArtifact("arx", "arxlang", "arx"),
     PackageArtifact("arxpy", "arxpy", "arxpy"),
-    PackageArtifact("aix", "airx", "aix"),
     PackageArtifact("arxjit", "arxjit", "arxjit"),
 )
 
@@ -440,7 +439,6 @@ import sys
 from pathlib import Path
 from importlib import metadata
 
-import aix
 import arx
 import arxjit
 import astx
@@ -466,8 +464,8 @@ from irx.record_batch import (
 )
 
 root = Path.cwd()
-# An editable checkout must not substitute for any of the six core wheels.
-for module in (aix, arx, arxjit, astx, irx, sys.modules["arxpy"]):
+# An editable checkout must not substitute for any of the five core wheels.
+for module in (arx, arxjit, astx, irx, sys.modules["arxpy"]):
     if not Path(module.__file__).resolve().is_relative_to(root):
         raise RuntimeError(f"{module.__name__} was not loaded from its wheel")
 from irx.builder.runtime.arrow_compute import (

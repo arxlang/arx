@@ -295,8 +295,3 @@ api:
       root: packages/arxjit/src
       modules:
         - arxjit
-    - name: aix
-      language: python
-      root: packages/aix/src
-      modules:
-        - aix

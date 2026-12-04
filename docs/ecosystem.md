@@ -122,12 +122,12 @@ Calling a decorated function executes the original Python function.
 AIX is a small symbolic-language experiment built for fun. It has a Unicode
 lexer, a limited parser, CLI inspection modes, and an IRx handoff for its toy
 subset. It is not a primary ArxLang product and carries no stability or roadmap
-commitment. Its [low-profile reference](aix/index.md) is retained for anyone
-exploring the source tree.
+commitment. AIX is developed and released in its
+[own repository](https://github.com/arxlang/aix).
 
 ## Release model
 
-The build and publish scripts cover all six packages. Semantic release keeps the
-ecosystem dependency versions aligned at release time. A newly introduced
-package can temporarily show a scaffold version in the source tree until the
-next lockstep release updates it.
+The build and publish scripts cover all five monorepo packages. Semantic release
+keeps the ecosystem dependency versions aligned at release time. A newly
+introduced package can temporarily show a scaffold version in the source tree
+until the next lockstep release updates it.

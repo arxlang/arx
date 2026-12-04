@@ -2,7 +2,7 @@
 name: arx-architecture
 description:
   Navigate Arx's package ownership and compiler pipeline, preserving Arx, ASTx,
-  IRx, ArxPy, ArxJIT and AIX boundaries. Use for architecture and cross-package
+  IRx, ArxPy and ArxJIT boundaries. Use for architecture and cross-package
   changes.
 ---
 
@@ -31,7 +31,6 @@ claims against current `main`; don't treat planned work as merged.
 | `packages/irx`    | Validity, symbols, conversions, semantic plans, diagnostics, LLVM, linking and native runtime | File discovery/parsing from source paths                                  |
 | `packages/arxpy`  | Python integration API                                                                        | Unapproved replacement for compiler stage contracts                       |
 | `packages/arxjit` | Extract → validate → resolve signature → lower Python functions                               | Claims of native dispatch (`@jit` currently runs Python fallback)         |
-| `packages/aix`    | Toy syntax experiment                                                                         | Authority over Arx's public syntax                                        |
 
 **Key sources:** `packages/arx/src/arx/parser/__init__.py` composes parser
 mixins; `packages/arx/src/arx/codegen.py` remains an adapter using IRx builder;

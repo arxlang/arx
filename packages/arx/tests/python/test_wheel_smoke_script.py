@@ -262,7 +262,7 @@ def test_smoke_driver_reports_structured_diagnostics(
     monkeypatch.setattr("arxpy.Compiler", Mock(return_value=compiler))
     monkeypatch.chdir(tmp_path)
     # This unit test mocks the installed interpreter and compilation boundary.
-    for name in ("aix", "arx", "arxjit", "astx", "irx", "arxpy"):
+    for name in ("arx", "arxjit", "astx", "irx", "arxpy"):
         monkeypatch.setattr(
             importlib.import_module(name),
             "__file__",
