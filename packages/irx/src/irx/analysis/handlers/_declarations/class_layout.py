@@ -22,6 +22,7 @@ from irx.analysis.class_lifecycle import (
     field_resource,
     lifecycle_plan,
 )
+from irx.analysis.collection_base import CollectionBaseField
 from irx.analysis.handlers.base import (
     SemanticAnalyzerCore,
     SemanticVisitorMixinBase,
@@ -37,6 +38,7 @@ from irx.analysis.resolved_nodes import (
     ClassMemberKind,
     ClassObjectRepresentationKind,
     FailedInferenceType,
+    ResourceKind,
     SemanticClass,
     SemanticClassFieldInitializer,
     SemanticClassHeaderField,
@@ -129,11 +131,25 @@ class DeclarationClassLayoutVisitorMixin(SemanticVisitorMixinBase):
                     storage_index=len(header_fields) + logical_index,
                     owner_name=storage_owner.name,
                     owner_qualified_name=storage_owner.qualified_name,
-                    resource_kind=field_resource(member.type_),
+                    resource_kind=ResourceKind.LIST
+                    if isinstance(member.declaration, CollectionBaseField)
+                    else field_resource(member.type_),
                     access_index=field_ids[member.qualified_name],
                 )
                 instance_fields.append(slot)
                 field_slots[member.qualified_name] = slot
+
+        if (
+            sum(
+                field.resource_kind is ResourceKind.LIST
+                for field in instance_fields
+            )
+            > 1
+        ):
+            self.context.diagnostics.add(
+                "multiple native collection storage bases",
+                node=class_.declaration,
+            )
 
         static_fields = tuple(
             SemanticClassStaticStorage(

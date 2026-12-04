@@ -9,6 +9,7 @@ typedef struct {
   uint64_t weak_references;
   void* payload;
   int32_t completed;
+  int32_t collection_loans;
   irx_class_drop drop;
 } irx_class_owner;
 
@@ -113,6 +114,26 @@ int32_t irx_class_require(void* value, char* error) {
   if (error) error[0] = 0;
   return value ? 0 : irx_class_error(error, "access to an empty class value");
 }
+int32_t irx_class_borrow_collection(void* value, int32_t exclusive) {
+  if (!value || (exclusive != 0 && exclusive != 1)) return 1;
+  int32_t* loans = &irx_class_token(value)->collection_loans;
+  if (exclusive) {
+    if (*loans != 0) return 1;
+    *loans = -1;
+  } else {
+    if (*loans < 0 || *loans == INT32_MAX) return 1;
+    ++*loans;
+  }
+  return 0;
+}
+
+void irx_class_end_collection_borrow(void* value) {
+  if (!value) return;
+  int32_t* loans = &irx_class_token(value)->collection_loans;
+  if (*loans < 0) *loans = 0;
+  else if (*loans > 0) --*loans;
+}
+
 void irx_class_complete(void* value) { irx_class_token(value)->completed++; }
 int32_t irx_class_completed(void* value) {
   return irx_class_token(value)->completed;

@@ -23,6 +23,7 @@ from irx.analysis.numeric_policy import (
     classify_numeric_conversion,
 )
 from irx.builtins.collections.sets import SetCode
+from irx.native import BuiltinClassBinding
 from irx.typecheck import typechecked
 
 
@@ -116,7 +117,7 @@ class ResolvedListStore:
       resource_kind: Copy and release contract for an owned element.
     """
 
-    root: astx.Identifier
+    root: astx.Identifier | astx.FieldAccess
     indices: tuple[astx.AST, ...]
     element_type: astx.DataType
     resource_kind: ResourceKind | None = None
@@ -1331,6 +1332,7 @@ class SemanticBinding:
       class_: Class being processed.
       module: Module to process.
       type_def: Effective source declaration defining the class annotation.
+      builtin_class: Native provider selected by this class declaration.
     """
 
     kind: str
@@ -1341,6 +1343,7 @@ class SemanticBinding:
     class_: SemanticClass | None = None
     module: SemanticModule | None = None
     type_def: astx.AnnotationContractDecl | None = None
+    builtin_class: BuiltinClassBinding | None = None
 
 
 @public

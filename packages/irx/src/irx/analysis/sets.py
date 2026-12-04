@@ -12,6 +12,11 @@ import astx
 from public import private
 
 from irx.analysis.borrows import check_borrow_access
+from irx.analysis.collection_base import (
+    CollectionBaseAccess,
+    collection_base_access,
+    collection_operand,
+)
 from irx.analysis.numeric_literals import contextualize_literal
 from irx.analysis.numeric_policy import integer_bounds
 from irx.analysis.ownership import (
@@ -59,6 +64,31 @@ COMPARISONS = {
     "issuperset": (SetCode.SUBSET, True, False),
     "isdisjoint": (SetCode.DISJOINT, False, False),
 }
+
+
+NULLARY = {
+    "clear": SetAction.CLEAR,
+    "pop": SetAction.POP,
+    "copy": SetAction.COMBINE,
+    "is_empty": SetAction.IS_EMPTY,
+}
+KEYED = {
+    "add": SetAction.ADD,
+    "remove": SetAction.REMOVE,
+    "discard": SetAction.DISCARD,
+    "contains": SetAction.CONTAINS,
+}
+UPDATES = {
+    "update": SetCode.UNION,
+    "intersection_update": SetCode.INTERSECTION,
+    "difference_update": SetCode.DIFFERENCE,
+    "symmetric_difference_update": SetCode.SYMMETRIC_DIFFERENCE,
+}
+
+
+MUTATING_COLLECTION_METHODS = frozenset(
+    (*UPDATES, "append", "add", "remove", "discard", "clear", "pop")
+)
 
 
 @private
@@ -194,7 +224,8 @@ def resolve_set_expr(
 @private
 @typechecked
 def resolve_set_constructor(
-    analyzer: SemanticAnalyzerCore, node: astx.FunctionCall
+    analyzer: SemanticAnalyzerCore,
+    node: astx.FunctionCall | astx.MethodCall | astx.ClassConstruct,
 ) -> None:
     """
     title: Bind the builtin set constructor with an optional list or set input.
@@ -225,6 +256,8 @@ def resolve_set_constructor(
                 else astx.ListType([target]),
             )
         analyzer.visit(source)
+        source = collection_operand(analyzer, source)
+        args = (source,)
         source_type = analyzer._expr_type(source)
         key = set_element_type(source_type) or list_element_type(source_type)
         if key is None:
@@ -266,6 +299,8 @@ def validate_set_mutation(
       receiver: Analyzed storage expression.
     returns: Whether the receiver may be mutated.
     """
+    if isinstance(receiver, CollectionBaseAccess):
+        return receiver.access is astx.BorrowAccess.exclusive
     symbol = analyzer._semantic(receiver).resolved_symbol
     if isinstance(receiver, astx.Identifier) and symbol is not None:
         ownership = symbol_resource_ownership(symbol)
@@ -366,26 +401,8 @@ def resolve_set_method(
       key: Runtime key type of the receiver.
     """
     name = node.method_name
-    zero = {
-        "clear": SetAction.CLEAR,
-        "pop": SetAction.POP,
-        "copy": SetAction.COMBINE,
-        "is_empty": SetAction.IS_EMPTY,
-    }
-    keyed = {
-        "add": SetAction.ADD,
-        "remove": SetAction.REMOVE,
-        "discard": SetAction.DISCARD,
-        "contains": SetAction.CONTAINS,
-    }
-    updates = {
-        "update": SetCode.UNION,
-        "intersection_update": SetCode.INTERSECTION,
-        "difference_update": SetCode.DIFFERENCE,
-        "symmetric_difference_update": SetCode.SYMMETRIC_DIFFERENCE,
-    }
-    expected_count = 0 if name in zero else 1
-    if name not in zero | keyed | ALGEBRA | updates | COMPARISONS:
+    expected_count = 0 if name in NULLARY else 1
+    if name not in NULLARY | KEYED | ALGEBRA | UPDATES | COMPARISONS:
         set_error(analyzer, node, f"unknown set method '{name}'")
         return
     if (
@@ -399,15 +416,15 @@ def resolve_set_method(
             f"set.{name} expects {expected_count} positional arguments",
         )
         return
-    if name in updates or name in {"add", "remove", "discard", "clear", "pop"}:
+    if name in UPDATES or name in {"add", "remove", "discard", "clear", "pop"}:
         if not validate_set_mutation(analyzer, node, node.receiver):
             return
 
     result: astx.DataType = astx.NoneType()
     operands = (node.receiver, *node.args)
     opcode = SetCode.COPY
-    if name in zero:
-        action = zero[name]
+    if name in NULLARY:
+        action = NULLARY[name]
         if action is SetAction.POP:
             result = key
         elif action is SetAction.COMBINE:
@@ -416,9 +433,16 @@ def resolve_set_method(
             result = astx.Boolean()
     else:
         operand = node.args[0]
-        expected = key if name in keyed else astx.RuntimeSetType(key)
+        expected = key if name in KEYED else astx.RuntimeSetType(key)
         contextualize_literal(operand, expected)
         analyze_set_operand(analyzer, node.receiver, operand)
+        if name not in KEYED:
+            projected = collection_base_access(
+                analyzer, operand, astx.BorrowAccess.read_only
+            )
+            if projected is not None:
+                operand = projected
+                operands = (node.receiver, operand)
         validate_assignment(
             analyzer.context.diagnostics,
             target_name=f"set.{name} argument",
@@ -433,12 +457,12 @@ def resolve_set_method(
                 set_comparison(name, key, node.receiver, operand),
             )
             return
-        if name in keyed:
-            action = keyed[name]
+        if name in KEYED:
+            action = KEYED[name]
             if action is SetAction.CONTAINS:
                 result = astx.Boolean()
-        elif name in updates:
-            action, opcode = SetAction.UPDATE, updates[name]
+        elif name in UPDATES:
+            action, opcode = SetAction.UPDATE, UPDATES[name]
         else:
             action, opcode = SetAction.COMBINE, ALGEBRA[name]
             result = astx.RuntimeSetType(key)
@@ -464,11 +488,14 @@ def resolve_set_binary(
     op = node.op_code
     if op == "=":
         return False
-    first = analyzer._expr_type(node.lhs)
-    second = analyzer._expr_type(node.rhs)
-    left_key, right_key = set_element_type(first), set_element_type(second)
+    left = collection_operand(analyzer, node.lhs, sets_only=True)
+    right = collection_operand(analyzer, node.rhs, sets_only=True)
+    left_key = set_element_type(analyzer._expr_type(left))
+    right_key = set_element_type(analyzer._expr_type(right))
+    if left_key is None and right_key is None and op not in {"in", "not in"}:
+        return False
     if op in {"in", "not in"}:
-        plan = resolve_set_membership(analyzer, node, op, node.lhs, node.rhs)
+        plan = resolve_set_membership(analyzer, node, op, left, right)
     elif (
         left_key is None
         or right_key is None
@@ -483,11 +510,11 @@ def resolve_set_binary(
             SetAction.COMBINE,
             astx.RuntimeSetType(left_key),
             left_key,
-            (node.lhs, node.rhs),
+            (left, right),
             code=SET_OPERATORS[op],
         )
     elif op in COMPARISONS:
-        plan = set_comparison(op, left_key, node.lhs, node.rhs)
+        plan = set_comparison(op, left_key, left, right)
     else:
         set_error(analyzer, node, f"'{op}' is not a set operator")
         plan = None
@@ -557,23 +584,35 @@ def resolve_set_aug_assignment(
     if not isinstance(node.target, astx.Identifier):
         return False
     target = analyzer.context.scopes.resolve(node.target.name)
-    key = set_element_type(target.type_ if target is not None else None)
+    receiver: astx.DataType = node.target
+    target_type = target.type_ if target is not None else None
+    if isinstance(target_type, astx.ClassType):
+        analyzer.visit(node.target)
+        base = collection_base_access(
+            analyzer, node.target, astx.BorrowAccess.exclusive
+        )
+        if base is not None:
+            receiver = base
+            target_type = analyzer._expr_type(base)
+    key = set_element_type(target_type)
     if key is None:
         return False
     opcode = SET_OPERATORS.get(node.op_code[:-1])
     if opcode is None:
         set_error(analyzer, node, f"'{node.op_code}' is not a set update")
         return True
-    analyzer.visit(node.target)
-    if validate_set_mutation(analyzer, node, node.target):
+    if receiver is node.target:
+        analyzer.visit(node.target)
+    if validate_set_mutation(analyzer, node, receiver):
         expected = astx.RuntimeSetType(key)
         contextualize_literal(node.value, expected)
         analyze_set_operand(analyzer, node.target, node.value)
+        value = collection_operand(analyzer, node.value, sets_only=True)
         validate_assignment(
             analyzer.context.diagnostics,
             target_name="set update",
             target_type=expected,
-            value_type=analyzer._expr_type(node.value),
+            value_type=analyzer._expr_type(value),
             node=node.value,
         )
         attach_set_plan(
@@ -583,7 +622,7 @@ def resolve_set_aug_assignment(
                 SetAction.UPDATE,
                 astx.NoneType(),
                 key,
-                (node.target, node.value),
+                (receiver, value),
                 code=opcode,
             ),
         )

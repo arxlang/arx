@@ -296,9 +296,6 @@ class DeclarationParserMixin(ParserMixinBase):
             body = self.parse_block(
                 allow_docstring=True,
                 declared_names=tuple(arg.name for arg in proto.args.nodes),
-                declared_lists=self._list_names_for_arguments(
-                    proto.args.nodes
-                ),
                 declared_tensors=self._tensor_bindings_for_arguments(
                     proto.args.nodes
                 ),
@@ -377,11 +374,14 @@ class DeclarationParserMixin(ParserMixinBase):
     def parse_class_decl(
         self,
         prefix: astx.AnnotationName | astx.AnnotationPattern | None = None,
-    ) -> astx.ClassDefStmt:
+        *,
+        interface: bool = False,
+    ) -> astx.ClassDefStmt | astx.ClassInterfaceDecl:
         """
         title: Parse one class declaration.
         parameters:
           prefix: Selected contract or inline annotation pattern.
+          interface: Whether to parse bodyless interface methods.
         returns: Parsed one class declaration.
         """
         class_loc = self.tokens.cur_tok.location
@@ -426,6 +426,15 @@ class DeclarationParserMixin(ParserMixinBase):
         self._consume_operator(":")
         self.in_annotation_class = contract is not None or bool(bases)
         try:
+            if interface:
+                if annotations is not None or bases:
+                    raise ParserException(
+                        "class interfaces do not support bases or modifiers",
+                        class_loc,
+                    )
+                return self.parse_interface_class(
+                    class_name, contract, class_loc
+                )
             attributes, methods = self.parse_class_body()
         finally:
             self.in_annotation_class = False
@@ -440,6 +449,60 @@ class DeclarationParserMixin(ParserMixinBase):
         )
         self._apply_class_modifiers(declaration, annotations)
         return declaration
+
+    @private
+    @typechecked
+    def parse_interface_class(
+        self,
+        name: str,
+        contract: astx.AnnotationName | astx.AnnotationContractDecl | None,
+        loc: SourceLocation,
+    ) -> astx.ClassInterfaceDecl:
+        """
+        title: Read bodyless method declarations at one class indentation.
+        parameters:
+          name: Class name.
+          contract: Selected annotation definition.
+          loc: Class declaration location.
+        returns: Located class interface.
+        """
+        token = self.tokens.cur_tok
+        if token.kind != TokenKind.indent or token.value <= self.indent_level:
+            raise ParserException("expected indented interface methods", loc)
+        indent = token.value
+        methods: list[astx.FunctionPrototype] = []
+        while self.tokens.cur_tok.kind == TokenKind.indent:
+            if self.tokens.cur_tok.value < indent:
+                break
+            if self.tokens.cur_tok.value != indent:
+                raise ParserException(
+                    "unexpected indentation in class interface"
+                )
+            self.tokens.get_next_token()
+            methods.append(self.parse_interface_method())
+        return astx.ClassInterfaceDecl(
+            name, methods=tuple(methods), annotation_contract=contract, loc=loc
+        )
+
+    @private
+    @typechecked
+    def parse_interface_method(self) -> astx.FunctionPrototype:
+        """
+        title: Parse one member signature without providing an implementation.
+        returns: Method prototype with its receiver and visibility.
+        """
+        if self.tokens.cur_tok.kind != TokenKind.kw_function:
+            raise ParserException(
+                "class interfaces accept only bodyless methods"
+            )
+        self.tokens.get_next_token()
+        prototype, receiver, _ = self.parse_callable_signature(is_method=True)
+        if self._is_operator(":"):
+            raise ParserException(
+                "interface methods cannot define bodies", prototype.loc
+            )
+        prototype.receiver_name = str(receiver.value) if receiver else None
+        return prototype
 
     def parse_class_body(
         self,
@@ -658,9 +721,6 @@ class DeclarationParserMixin(ParserMixinBase):
                     body = self.parse_block(
                         allow_docstring=True,
                         declared_names=declared_names,
-                        declared_lists=self._list_names_for_arguments(
-                            prototype.args.nodes
-                        ),
                         declared_tensors=self._tensor_bindings_for_arguments(
                             prototype.args.nodes
                         ),
@@ -682,9 +742,6 @@ class DeclarationParserMixin(ParserMixinBase):
                     body = self.parse_block(
                         allow_docstring=True,
                         declared_names=declared_names,
-                        declared_lists=self._list_names_for_arguments(
-                            prototype.args.nodes
-                        ),
                         declared_tensors=self._tensor_bindings_for_arguments(
                             prototype.args.nodes
                         ),
@@ -1236,20 +1293,6 @@ class DeclarationParserMixin(ParserMixinBase):
                     allow_union=True, type_context=TypeUseContext.PARAMETER
                 )
                 self.skip_callable_layout()
-                if borrow_access is None and isinstance(
-                    arg_type, astx.ListType
-                ):
-                    raise ParserException(
-                        "List parameters require &list[T] or &&list[T].",
-                        type_token.location,
-                    )
-                if borrow_access is None and isinstance(
-                    arg_type, astx.RuntimeSetType
-                ):
-                    raise ParserException(
-                        "Set parameters require &set[T] or &&set[T].",
-                        type_token.location,
-                    )
                 if borrow_access is not None and arg_modifiers is not None:
                     raise ParserException(
                         "Borrowed parameters have a fixed binding.",
@@ -1374,19 +1417,3 @@ class DeclarationParserMixin(ParserMixinBase):
                 argument.type_
             )
         return bindings
-
-    def _list_names_for_arguments(
-        self,
-        arguments: tuple[astx.Argument, ...] | list[astx.Argument],
-    ) -> tuple[str, ...]:
-        """
-        title: Return visible list-typed argument names.
-        parameters:
-          arguments: Arguments supplied to the call.
-        returns: Visible list-typed argument names.
-        """
-        return tuple(
-            argument.name
-            for argument in arguments
-            if isinstance(argument.type_, astx.ListType)
-        )

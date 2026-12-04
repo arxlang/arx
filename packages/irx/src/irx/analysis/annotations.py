@@ -26,6 +26,8 @@ from plum import dispatch
 from public import private
 
 from irx.analysis.bindings import VisibleBindings
+from irx.analysis.builtin_classes import validate_collection_interface
+from irx.analysis.collection_base import CollectionBaseField
 from irx.analysis.context import SemanticContext
 from irx.analysis.facts import FactKey, SemanticFact
 from irx.analysis.module_interfaces import ParsedModule
@@ -37,11 +39,18 @@ from irx.analysis.resolved_nodes import (
     SemanticInfo,
 )
 from irx.analysis.session import CompilationSession
+from irx.analysis.sets import supports_set_key
 from irx.analysis.types import clone_type, normalize_nullable_shorthand
+from irx.builtins.collections.list import (
+    list_element_type,
+    list_supports_owned_element,
+)
 from irx.diagnostics import (
+    DiagnosticCodes,
     DiagnosticRelatedInformation,
     source_location_from_loc,
 )
+from irx.native import BuiltinClassBinding
 from irx.typecheck import typechecked
 
 
@@ -281,7 +290,7 @@ def resolve_annotation(
     module = context.current_module_key
     assert resolver is not None and module is not None
     key = resolver.lookup(module, use.target.parts)
-    if key not in resolver.classes or key not in resolver.contracts_for_class:
+    if key not in resolver.contracts_for_class:
         context.diagnostics.add(
             f"'{'.'.join(use.target.parts)}' requires a class with an "
             f"annotation contract in this {site.value} annotation",
@@ -292,7 +301,43 @@ def resolve_annotation(
     bound = bind_annotation(resolver.contracts_for_class[key], use, context)
     if bound is None:
         return None
-    return resolver.specialize(key, bound, use)
+    builtin = resolver.builtins.get(key)
+    if builtin is None:
+        return resolver.specialize(key, bound, use)
+    return native_collection_type(builtin, bound, use, context)
+
+
+@private
+@typechecked
+def native_collection_type(
+    builtin: BuiltinClassBinding,
+    bound: BoundAnnotation,
+    use: astx.AnnotationApply,
+    context: SemanticContext,
+) -> astx.DataType | None:
+    """
+    title: Select native storage for a bound class or inherited base.
+    parameters:
+      builtin: Registered representation provider.
+      bound: Arguments checked against the declaration's contract.
+      use: Located annotation application.
+      context: Semantic state for diagnostics.
+    returns: Canonical storage type, or None after an invalid key.
+    """
+    element = bound.arguments[0][1]
+    if builtin.family == "list":
+        normalized: astx.DataType = astx.ListType([element])
+    elif supports_set_key(element):
+        normalized = astx.RuntimeSetType(element)
+    else:
+        context.diagnostics.add(
+            "set keys must be integers, Booleans or strings",
+            node=use.arguments[0],
+            code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+        )
+        return None
+    normalized.loc = use.loc
+    return normalized
 
 
 @private
@@ -405,12 +450,15 @@ class AnnotationResolver:
       declarations: Located declarations used for related diagnostics.
       type_aliases: Type aliases indexed by module and name.
       resolving_aliases: Alias identities active during target resolution.
+      builtins: Native collection providers keyed by canonical class
+        identity.
     """
 
     context: SemanticContext
     declarations: dict[Key, astx.AST] = field(default_factory=dict)
     type_aliases: dict[Key, astx.TypeAliasDecl] = field(default_factory=dict)
     resolving_aliases: set[Key] = field(default_factory=set)
+    builtins: dict[Key, BuiltinClassBinding] = field(default_factory=dict)
     classes: dict[Key, astx.ClassDefStmt] = field(default_factory=dict)
     contracts: dict[Key, astx.AnnotationContractDecl] = field(
         default_factory=dict
@@ -489,7 +537,7 @@ class AnnotationResolver:
         # Leave ordinary classes and their inheritance diagnostics to the
         # existing nominal analysis. Only contract users need elaboration.
         candidates = dict.fromkeys(targets) | inline
-        pending = list(candidates)
+        pending = [*candidates, *self.builtins]
         while pending:
             for child in children.get(pending.pop(), ()):
                 if child not in candidates:
@@ -618,22 +666,53 @@ class AnnotationResolver:
                 declaration.name = name
                 declaration.annotation_contract = None
                 with self.context.in_module(key[0]):
-                    for index, base in enumerate(declaration.bases):
+                    nominal_bases: list[astx.ClassType] = []
+                    native_base = False
+                    for base in declaration.bases:
                         base_key = self.base_key(key[0], base)
                         type_def = self.contracts_for_class.get(base_key)
                         if type_def is None:
+                            nominal_bases.append(base)
                             continue
                         base_bound = bind_annotation(
                             type_def, use, self.context
                         )
                         if base_bound is None:
                             return None
+                        provider = self.builtins.get(base_key)
+                        if provider is not None:
+                            storage = native_collection_type(
+                                provider, base_bound, use, self.context
+                            )
+                            if storage is None:
+                                return None
+                            if native_base or (
+                                isinstance(storage, astx.ListType)
+                                and not list_supports_owned_element(
+                                    list_element_type(storage)
+                                )
+                            ):
+                                self.context.diagnostics.add(
+                                    "native collection base must be unique "
+                                    "and have an owned element type",
+                                    node=base,
+                                )
+                                return None
+                            declaration.attributes.nodes.insert(
+                                0,
+                                CollectionBaseField(
+                                    storage, provider, base.loc
+                                ),
+                            )
+                            native_base = True
+                            continue
                         concrete_base = self.specialize(
                             base_key, base_bound, use
                         )
                         if concrete_base is None:
                             return None
-                        declaration.bases.nodes[index] = concrete_base
+                        nominal_bases.append(concrete_base)
+                    declaration.bases.nodes = nominal_bases
                     tree = AnnotationTree(
                         self,
                         key[0],
@@ -1002,6 +1081,38 @@ class AnnotationTree:
                 if result is value:
                     result = copy.copy(value)
                 setattr(result, name, updated)
+        if (
+            isinstance(result, astx.Argument)
+            and result.borrow_access is None
+            and isinstance(result.type_, (astx.ListType, astx.RuntimeSetType))
+        ):
+            family = (
+                "list" if isinstance(result.type_, astx.ListType) else "set"
+            )
+            context.diagnostics.add(
+                f"{family.capitalize()} parameters require "
+                f"&{family}[T] or &&{family}[T].",
+                node=result.type_,
+                code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,
+            )
+        if (
+            isinstance(result, astx.VariableDeclaration)
+            and isinstance(value, astx.VariableDeclaration)
+            and isinstance(value.type_, astx.AnnotationApply)
+            and isinstance(result.value, astx.Undefined)
+            and site is not AnnotationSite.FIELD
+        ):
+            if isinstance(result.type_, astx.ListType):
+                element = list_element_type(result.type_)
+                assert element is not None
+                result.value = astx.ListCreate(element)
+                result.value.loc = result.loc
+            elif isinstance(result.type_, astx.RuntimeSetType):
+                result.value = astx.SetExpr([], loc=result.loc)
+            elif not isinstance(result.type_, FailedInferenceType):
+                context.diagnostics.add(
+                    "an explicit initializer is required", node=result
+                )
         if isinstance(
             result, (astx.VariableDeclaration, astx.InlineVariableDeclaration)
         ) and isinstance(result.type_, astx.ClassType):
@@ -1096,6 +1207,7 @@ def prepare_annotations(
                 node,
                 (
                     astx.AnnotationContractDecl,
+                    astx.ClassInterfaceDecl,
                     astx.ClassDefStmt,
                     astx.FunctionPrototype,
                     astx.FunctionDef,
@@ -1107,7 +1219,12 @@ def prepare_annotations(
             previous = resolver.declarations.get(key)
             if previous is not None and (
                 isinstance(
-                    node, (astx.ClassDefStmt, astx.AnnotationContractDecl)
+                    node,
+                    (
+                        astx.ClassDefStmt,
+                        astx.ClassInterfaceDecl,
+                        astx.AnnotationContractDecl,
+                    ),
                 )
                 or key in resolver.contracts
                 or key in resolver.classes
@@ -1119,6 +1236,20 @@ def prepare_annotations(
                 )
                 continue
             resolver.declarations[key] = node
+            if isinstance(node, astx.ClassInterfaceDecl):
+                implementation = (
+                    session.class_bindings.get(id(node)) if session else None
+                )
+                if isinstance(implementation, BuiltinClassBinding):
+                    resolver.builtins[key] = implementation
+                else:
+                    context.diagnostics.add(
+                        f"class interface '{node.name}' requires "
+                        "an implementation binding",
+                        node=node,
+                        module_key=module.key,
+                    )
+                continue
             if isinstance(node, astx.ClassDefStmt):
                 resolver.classes[key] = node
                 continue
@@ -1140,6 +1271,38 @@ def prepare_annotations(
         if session is not None:
             collect_imports(module, resolver, session)
     context.diagnostics.raise_if_errors()
+    for key, builtin in resolver.builtins.items():
+        cls = builtin.declaration
+        ref = cls.annotation_contract
+        contract = (
+            resolver.contracts.get(resolver.lookup(key[0], ref.parts))
+            if isinstance(ref, astx.AnnotationName)
+            else None
+        )
+        if contract is None or not validate_collection_interface(
+            builtin, contract, context, key[0]
+        ):
+            if contract is None:
+                context.diagnostics.add(
+                    "native collection requires an imported "
+                    "annotation contract",
+                    node=cls,
+                    module_key=key[0],
+                )
+            continue
+        resolver.contracts_for_class[key] = contract
+        bindings.bind(
+            cls.name,
+            SemanticBinding(
+                "annotation_class",
+                key[0],
+                qualified_class_name(*key),
+                type_def=contract,
+                builtin_class=builtin,
+            ),
+            node=cls,
+            module_key=key[0],
+        )
     affected = affected | resolver.register_type_defs(bindings)
     context.diagnostics.raise_if_errors()
     views: dict[str, ParsedModule] = {}
@@ -1152,27 +1315,60 @@ def prepare_annotations(
             view.type_aliases = cast(
                 tuple[astx.TypeAliasDecl, ...], tree.rewrite(view.type_aliases)
             )
-            view.nodes = [
-                cast(astx.AST, tree.rewrite(node))
-                for node in module.ast.nodes
-                if not isinstance(node, astx.AnnotationContractDecl)
-                and not (
+            view.nodes = []
+            prototypes: dict[int, astx.FunctionPrototype] = {}
+            for node in module.ast.nodes:
+                if isinstance(
+                    node,
+                    (astx.AnnotationContractDecl, astx.ClassInterfaceDecl),
+                ):
+                    continue
+                if (
                     isinstance(node, astx.ClassDefStmt)
                     and (module.key, node.name) in resolver.contracts_for_class
-                )
-            ]
-        # Native capabilities are attached to declaration identity. An Arx
-        # class application cannot enter a mapped C function signature.
-        if module.native_bindings:
-            identities = {id(node) for node in view.nodes}
-            for binding in module.native_bindings:
-                if id(binding.declaration) not in identities:
+                ):
+                    continue
+                prepared = cast(astx.AST, tree.rewrite(node))
+                view.nodes.append(prepared)
+                if module.native_bindings and isinstance(
+                    prepared, astx.FunctionPrototype
+                ):
+                    prototypes[id(node)] = prepared
+        prepared_bindings = list(module.native_bindings)
+        if prepared_bindings:
+            for index, binding in enumerate(module.native_bindings):
+                prepared_proto = prototypes.get(id(binding.declaration))
+                if prepared_proto is binding.declaration:
+                    continue
+                if (
+                    binding.memory == "copy"
+                    and prepared_proto is not None
+                    and session is not None
+                ):
+                    # Preserve the registered intrinsic on its rewritten bound.
+                    prepared_bindings[index] = replace(
+                        binding, declaration=prepared_proto
+                    )
+                    session.native_memory[id(prepared_proto)] = binding.memory
+                    session.native_bindings[id(prepared_proto)] = (
+                        binding.features
+                    )
+                    context.native_memory[id(prepared_proto)] = binding.memory
+                    context.native_bindings[id(prepared_proto)] = (
+                        binding.features
+                    )
+                else:
                     context.diagnostics.add(
                         "class annotations cannot cross a native function ABI",
                         node=binding.declaration,
                     )
             context.diagnostics.raise_if_errors()
-        views[module.key] = replace(module, ast=view)
+        views[module.key] = replace(
+            module,
+            ast=view,
+            class_bindings=(),
+            native_bindings=tuple(prepared_bindings),
+        )
     context.diagnostics.raise_if_errors()
     for (module_key, _), declaration in resolver.generated.items():
         views[module_key].ast.nodes.insert(0, declaration)

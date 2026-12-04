@@ -13,6 +13,7 @@ from plum import dispatch
 from public import private
 
 from irx.analysis.borrows import check_call_borrows
+from irx.analysis.collection_base import collection_operand
 from irx.analysis.handlers.base import SemanticAnalyzerCore
 from irx.analysis.numeric_literals import contextualize_literal
 from irx.analysis.ownership import list_resource_ownership
@@ -174,7 +175,10 @@ def resolve_sequence_access(
 @private
 @typechecked
 def resolve_materialization(
-    analyzer: SemanticAnalyzerCore, node: astx.FunctionCall
+    analyzer: SemanticAnalyzerCore,
+    node: astx.FunctionCall | astx.MethodCall | astx.ClassConstruct,
+    *,
+    binary: bool,
 ) -> None:
     """
     title: Resolve copied list or bytes construction without treating iterators
@@ -186,13 +190,14 @@ def resolve_materialization(
     parameters:
       analyzer: Semantic analyzer resolving the operation.
       node: Syntax node to process.
+      binary: Whether to materialize checked byte values.
     """
     from irx.analysis.iterables import (  # noqa: PLC0415
         resolve_iteration_capability,
     )
 
     info = analyzer._semantic(node)
-    binary = node.fn == "bytes"
+    name = "bytes" if binary else "list"
     values = list(node.args)
     if binary and not values:
         values = [astx.ListExpr([])]
@@ -203,7 +208,7 @@ def resolve_materialization(
         or astx.get_template_args(node)
     ):
         analyzer.context.diagnostics.add(
-            f"{node.fn} expects one input and optional max_items=integer",
+            f"{name} expects one input and optional max_items=integer",
             node=node,
             code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
         )
@@ -212,6 +217,7 @@ def resolve_materialization(
     if binary and isinstance(source, astx.ListExpr) and not source.elements:
         contextualize_literal(source, astx.ListType([astx.UInt8()]))
     analyzer.visit(source)
+    source = collection_operand(analyzer, source)
     source_type = analyzer._expr_type(source)
     iteration = resolve_iteration_capability(
         source, source_type, analyzer=analyzer
@@ -239,7 +245,7 @@ def resolve_materialization(
     unsized = {IterationKind.GENERATOR, IterationKind.CUSTOM}
     if limit is None and iteration.kind in unsized:
         analyzer.context.diagnostics.add(
-            f"single-pass {node.fn} materialization requires max_items",
+            f"single-pass {name} materialization requires max_items",
             node=node,
             code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
         )

@@ -9,9 +9,10 @@ import astx
 from plum import dispatch
 from public import private
 
+from irx.analysis.collection_base import collection_base_access
 from irx.analysis.handlers.base import SemanticAnalyzerCore
 from irx.analysis.ownership import resource_ownership
-from irx.analysis.sets import resolve_set_method
+from irx.analysis.sets import MUTATING_COLLECTION_METHODS, resolve_set_method
 from irx.builtins.collections.sets import set_element_type
 from irx.diagnostics import DiagnosticCodes
 from irx.typecheck import typechecked
@@ -86,6 +87,22 @@ def resolve_collection_access(
     analyzer._semantic(node).normalized_collection = None
     receiver_type = analyzer._expr_type(node.receiver)
     analyzer._semantic(node).resolved_set_operation = None
+    if isinstance(receiver_type, astx.ClassType):
+        access = (
+            astx.BorrowAccess.exclusive
+            if node.method_name in MUTATING_COLLECTION_METHODS
+            else astx.BorrowAccess.read_only
+        )
+        base = collection_base_access(
+            analyzer, node.receiver, access, method=node.method_name
+        )
+        if base is not None:
+            call = astx.MethodCall(
+                base, node.method_name, node.args, keywords=node.keywords
+            )
+            if templates := astx.get_template_args(node):
+                astx.set_template_args(call, templates)
+            return attach_collection_operation(analyzer, node, call)
     if (key := set_element_type(receiver_type)) is not None:
         resolve_set_method(analyzer, node, key)
         return True
@@ -162,6 +179,18 @@ def resolve_collection_access(
       checks.
     """
     analyzer._semantic(node).normalized_collection = None
+    base = collection_base_access(
+        analyzer, node.value, astx.BorrowAccess.read_only
+    )
+    if base is not None:
+        normalized = (
+            astx.SubscriptExpr(
+                base, lower=node.lower, upper=node.upper, step=node.step
+            )
+            if node.is_slice
+            else astx.SubscriptExpr(base, index=node.index)
+        )
+        return attach_collection_operation(analyzer, node, normalized)
     if not isinstance(analyzer._expr_type(node.value), astx.DataFrameType):
         return False
     if node.is_slice or not isinstance(node.index, astx.LiteralString):

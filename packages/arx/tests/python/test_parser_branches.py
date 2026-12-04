@@ -225,7 +225,7 @@ def test_parse_list_and_tensor_type_forms_and_default_values() -> None:
     fixed_fn = tree.nodes[1]
     grid_fn = tree.nodes[2]
     assert isinstance(dynamic_fn, astx.FunctionDef)
-    assert isinstance(dynamic_fn.prototype.args[0].type_, astx.ListType)
+    assert isinstance(dynamic_fn.prototype.args[0].type_, astx.AnnotationApply)
     assert (
         dynamic_fn.prototype.args[0].borrow_access
         is astx.BorrowAccess.read_only
@@ -356,15 +356,16 @@ def test_parse_runtime_shaped_tensor_restricted_contexts() -> None:
         _parse("class Bad:\n  values: tensor[i32, ...]\n")
 
 
-def test_parse_list_types_reject_shape_dimensions() -> None:
+def test_parse_list_preserves_arguments_for_contract_check() -> None:
     """
-    title: List types reject tensor-style shape dimensions.
+    title: Preserve extra arguments for the declaration-owned shape check.
     """
     ArxIO.string_to_buffer("list[i32, 4]")
     parser = Parser(Lexer().lex())
     parser.tokens.get_next_token()
-    with pytest.raises(ParserException, match="exactly one element type"):
-        parser.parse_type()
+    parsed = parser.parse_type()
+    assert isinstance(parsed, astx.AnnotationApply)
+    assert len(parsed.arguments) == 2
 
 
 def test_parse_tensor_type_literal_and_indexing() -> None:
@@ -426,13 +427,13 @@ def test_parse_list_default_init_and_append() -> None:
 
     declaration = fn.body.nodes[0]
     assert isinstance(declaration, astx.VariableDeclaration)
-    assert isinstance(declaration.type_, astx.ListType)
-    assert isinstance(declaration.value, astx.ListCreate)
+    assert isinstance(declaration.type_, astx.AnnotationApply)
+    assert isinstance(declaration.value, astx.Undefined)
 
     loop = fn.body.nodes[1]
     assert isinstance(loop, astx.ForCountLoopStmt)
     assert len(loop.body.nodes) == 1
-    assert isinstance(loop.body.nodes[0], astx.ListAppend)
+    assert isinstance(loop.body.nodes[0], astx.MethodCall)
 
     ret = fn.body.nodes[2]
     assert isinstance(ret, astx.FunctionReturn)

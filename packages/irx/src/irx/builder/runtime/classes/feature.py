@@ -28,6 +28,8 @@ def build_class_runtime_feature() -> RuntimeFeature:
     native = Path(__file__).parent / "native"
     symbols: dict[str, ExternalSymbolSpec] = {}
     for name in (
+        "borrow_collection",
+        "end_collection_borrow",
         "create",
         "retain",
         "release",
@@ -68,7 +70,9 @@ def build_class_runtime_feature() -> RuntimeFeature:
                 ]
             elif operation in {"downgrade", "upgrade"}:
                 parameters = [pointer, pointer.as_pointer(), pointer]
-            elif operation == "weak_release":
+            elif operation == "borrow_collection":
+                parameters = [pointer, integer]
+            elif operation in {"weak_release", "end_collection_borrow"}:
                 parameters = [pointer]
                 result = visitor._llvm.VOID_TYPE
             elif operation == "release":

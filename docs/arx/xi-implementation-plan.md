@@ -2,8 +2,8 @@
 
 **Delivery status.** M1 merged in
 [#287](https://github.com/arxlang/arx/pull/287).
-[#288](https://github.com/arxlang/arx/pull/288) is the single M2 implementation
-PR. M3–M6 are planned. Each milestone below identifies the owning files, the
+M2 merged in [#288](https://github.com/arxlang/arx/pull/288).
+This change implements M3. M4–M6 are planned. Each milestone below identifies the owning files, the
 interfaces carried forward, and the required proof.
 
 ## Agreed class annotation syntax and milestone acceptance
@@ -99,7 +99,7 @@ ordinary indexed callable. Replace superseded golden files and examples. No
 backward-compatibility tests or compatibility aliases for the retired class
 syntax.
 
-**Later milestones.** M3 registers the native lowercase `list` and `set` via
+**Collection milestones.** M3 registers the native lowercase `list` and `set` via
 shipped `.xi` definitions and verifies native subclass layout, allocation and
 release. M4 reuses class metadata for native interfaces. M5 reuses M2’s nested
 groups, named entries and cardinality for Tensor and DataFrame, using checked
@@ -148,13 +148,13 @@ source in executable fixtures starts with its own Douki module docstring.
 
 ```arx
 # stdlib/typing.xi
-type List[Any]
-type Set[Any]
+type List[element: Any]
+type Set[element: Any]
 ```
 
-The proposed `builtins/collections.xi` will attach `List` to the lowercase
-`list` class. See the
-[tested retry policy example](https://github.com/xmnlab/arx/blob/feat/xi-annotation-contracts/docs/arx/classes.md#reusable-annotation-contracts).
+The bundled `builtins/collections.xi` attaches `List` to `list` and `Set`
+to `set`. An ordinary class can reuse either contract. See the
+[tested retry policy example](classes.md#reusable-annotation-contracts).
 The documentation test compiles and executes that exact program for
 `RetryPolicy[str]` and `RetryPolicy[i64]`.
 
@@ -517,6 +517,15 @@ existing runtime semantics.
    missing mapping or conflicting signature fails analysis. Do not promise a new
    method because it parses. Keep native list/set storage, C exports and
    copy/move rules intact.
+
+6. **Inherit native classes and their annotation signatures.** A source
+   subclass inherits its base's annotation contract through module aliases and
+   further subclasses. The instance owns one native descriptor for its entire
+   lifetime. Subclass methods can use the contract's named element slot.
+   Ordinary assignment shares the class handle. A class-defined `__copy__`
+   controls copying the subclass and its fields. A call-scoped base borrow
+   pins the instance and checks exclusivity across aliases. Destruction releases
+   the descriptor once, including after an exception during construction.
 
 **Proof.** Run existing `test_lists.x`, `test_sets.x`,
 `packages/irx/tests/test_dynamic_list.py`, `test_set.py` and the existing list

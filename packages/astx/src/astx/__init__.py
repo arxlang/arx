@@ -126,6 +126,9 @@ from astx.classes_ext import (
 from astx.classes_ext import (
     ClassDefStmt as ClassDefStmt,
 )
+from astx.classes_ext import (
+    ClassInterfaceDecl as ClassInterfaceDecl,
+)
 from astx.collections import (
     CollectionContains,
     CollectionCount,

@@ -1085,11 +1085,17 @@ class BinaryOpVisitorMixin(ClassVisitorMixin):
         incoming: list[tuple[ir.Value, ir.Block]] = []
         false = ir.Constant(self._llvm.BOOLEAN_TYPE, 0)
         depth = len(self.cleanup_stack)
-        left = self.lower_comparison_operand(node.left, plans[0])
+        first = plans[0].set_comparison
+        left = self.lower_comparison_operand(
+            first.operands[0] if first else node.left, plans[0]
+        )
 
         for index, (plan, operand) in enumerate(zip(plans, node.comparators)):
             rhs_depth = len(self.cleanup_stack)
-            right = self.lower_comparison_operand(operand, plan)
+            checked = plan.set_comparison
+            right = self.lower_comparison_operand(
+                checked.operands[1] if checked else operand, plan
+            )
             if builder.block.is_terminated:
                 raise_lowering_internal_error(
                     "comparison operand terminated its expression block",

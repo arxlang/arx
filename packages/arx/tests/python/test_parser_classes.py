@@ -653,7 +653,8 @@ def test_annotation_arguments_preserve_shape_and_location() -> None:
     assert isinstance(fn, astx.FunctionDef)
     use = fn.prototype.args.nodes[0].type_
     assert isinstance(use, astx.AnnotationApply)
-    assert isinstance(use.arguments[0], astx.ListType)
+    assert isinstance(use.arguments[0], astx.AnnotationApply)
+    assert use.arguments[0].target.parts == ("list",)
     assert isinstance(use.arguments[1], astx.UnionType)
     assert (use.arguments[1].loc.line, use.arguments[1].loc.col) == (7, 3)
 

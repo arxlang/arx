@@ -68,7 +68,6 @@ class ControlFlowParserMixin(ParserMixinBase):
         self,
         allow_docstring: bool = False,
         declared_names: tuple[str, ...] = (),
-        declared_lists: tuple[str, ...] = (),
         declared_tensors: dict[str, TensorBinding | None] | None = None,
         declared_dataframes: (
             dict[str, DataFrameBinding | None] | None
@@ -79,7 +78,6 @@ class ControlFlowParserMixin(ParserMixinBase):
         parameters:
           allow_docstring: Whether to use allow docstring.
           declared_names: Declared names.
-          declared_lists: Declared lists.
           declared_tensors: Declared tensors.
           declared_dataframes: Declared dataframes.
         returns: Parsed a block of nodes.
@@ -98,7 +96,6 @@ class ControlFlowParserMixin(ParserMixinBase):
         self.tokens.get_next_token()  # eat indentation
         self._push_value_scope(
             declared_names,
-            declared_lists,
             declared_tensors,
             declared_dataframes,
         )
@@ -401,10 +398,6 @@ class ControlFlowParserMixin(ParserMixinBase):
         initializer = self.parse_inline_var_declaration()
         self._consume_operator(";")
 
-        declared_lists: tuple[str, ...] = ()
-        if isinstance(initializer.type_, astx.ListType):
-            declared_lists = (initializer.name,)
-
         declared_tensors: dict[str, TensorBinding | None] = {}
         if is_tensor_type(initializer.type_):
             binding = binding_from_type(initializer.type_)
@@ -421,7 +414,6 @@ class ControlFlowParserMixin(ParserMixinBase):
 
         self._push_value_scope(
             (initializer.name,),
-            declared_lists,
             declared_tensors,
             declared_dataframes,
         )
@@ -588,7 +580,11 @@ class ControlFlowParserMixin(ParserMixinBase):
                     f"Constant '{name}' requires an explicit initializer.",
                     var_loc,
                 )
-            value = self._default_value_for_type(var_type)
+            value = (
+                astx.Undefined()
+                if isinstance(var_type, astx.AnnotationApply)
+                else self._default_value_for_type(var_type)
+            )
 
         declaration = astx.VariableDeclaration(
             name=name,
@@ -610,8 +606,6 @@ class ControlFlowParserMixin(ParserMixinBase):
                 name,
                 dataframe_binding_from_type(var_type),
             )
-        if isinstance(var_type, astx.ListType):
-            self._declare_list_name(name)
         return declaration
 
     def parse_assert_stmt(self) -> astx.AssertStmt:

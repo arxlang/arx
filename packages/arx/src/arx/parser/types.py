@@ -93,9 +93,7 @@ _BUILTIN_TYPE_NAMES = (
         {
             "Callable",
             "dataframe",
-            "list",
             "sequence",
-            "set",
             "series",
             "tensor",
             "nullable",
@@ -270,7 +268,22 @@ class TypeParserMixin(ParserMixinBase):
         item = self.parse_type(
             allow_union=True, type_context=TypeUseContext.NESTED
         )
-        item.loc = loc
+        item.loc = copy.copy(loc)
+        previous = self.tokens.position - 2
+        while self.tokens.tokens[previous].kind == TokenKind.indent:
+            previous -= 1
+        last = self.tokens.tokens[previous]
+        if last.kind in (
+            TokenKind.identifier,
+            TokenKind.operator,
+            TokenKind.none_literal,
+        ):
+            item.loc.end_line = last.location.line
+            item.loc.end_col = last.location.col + len(
+                last.get_name()
+                if last.kind != TokenKind.none_literal
+                else "none"
+            )
         return item
 
     def parse_shape_slots(self) -> astx.AnnotationPattern:
@@ -733,21 +746,12 @@ class TypeParserMixin(ParserMixinBase):
                 )
                 self._consume_operator("]")
                 type_ = astx.RangeType(element)
-            elif type_name == "set":
+            elif type_name == "sequence":
                 self.tokens.get_next_token()
-                self._consume_operator("[")
-                element = self.parse_type(
-                    allow_template_vars=allow_template_vars,
-                    type_context=TypeUseContext.NESTED,
-                )
-                self._consume_operator("]")
-                type_ = astx.RuntimeSetType(element)
-            elif type_name in {"list", "sequence"}:
-                self.tokens.get_next_token()  # eat list
                 self._consume_operator("[")
                 elem_type = self.parse_type(
                     allow_template_vars=allow_template_vars,
-                    allow_union=type_name == "list" or allow_union,
+                    allow_union=allow_union,
                     type_context=TypeUseContext.NESTED,
                 )
                 if self._is_operator(","):
@@ -755,11 +759,7 @@ class TypeParserMixin(ParserMixinBase):
                         f"{type_name} types accept exactly one element type."
                     )
                 self._consume_operator("]")
-                type_ = (
-                    astx.SequenceType(elem_type)
-                    if type_name == "sequence"
-                    else astx.ListType([cast(astx.ExprType, elem_type)])
-                )
+                type_ = astx.SequenceType(elem_type)
             elif type_name == "tensor":
                 self.tokens.get_next_token()  # eat tensor
                 self._consume_operator("[")

@@ -10,10 +10,11 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import cast
 
+from public import public
+
 import astx
 
 from astx.annotations import (
-    AnnotationApply,
     AnnotationContractDecl,
     AnnotationName,
 )
@@ -120,6 +121,77 @@ class WeakClassType(AnyType):
         """
         return self._prepare_struct(
             "WeakClassType", self.target.get_struct(simplified), simplified
+        )
+
+
+@public
+@typechecked
+class ClassInterfaceDecl(astx.base.StatementType):
+    """
+    title: A class interface with bodyless method signatures.
+    attributes:
+      name: Public class name.
+      methods: Ordered member prototypes.
+      annotation_contract: Annotation pattern or selector.
+      kind: AST kind of the bodyless declaration.
+    """
+
+    kind: astx.ASTKind
+    name: str
+    methods: tuple[astx.FunctionPrototype, ...]
+    annotation_contract: AnnotationName | AnnotationContractDecl | None
+
+    def __init__(
+        self,
+        name: str,
+        *,
+        methods: tuple[astx.FunctionPrototype, ...],
+        annotation_contract: AnnotationName
+        | AnnotationContractDecl
+        | None = None,
+        loc: astx.SourceLocation = NO_SOURCE_LOCATION,
+    ) -> None:
+        """
+        title: Preserve the declaration identity and its member prototypes.
+        parameters:
+          name: Public class name.
+          methods: Ordered member prototypes.
+          annotation_contract: Optional annotation definition.
+          loc: Physical source coordinates.
+        """
+        super().__init__(loc=loc)
+        self.kind = astx.ASTKind.ClassInterfaceDeclKind
+        self.name = name
+        self.methods = methods
+        self.annotation_contract = annotation_contract
+
+    def get_struct(self, simplified: bool = False) -> astx.base.ReprStruct:
+        """
+        title: Render the annotation and ordered member signatures.
+        parameters:
+          simplified: Whether to use the compact representation.
+        returns: Structural class interface description.
+        """
+        members = [
+            {
+                method.name: [
+                    method.receiver_name or "",
+                    method.visibility.name,
+                    method.args.get_struct(simplified),
+                    method.return_type.get_struct(simplified),
+                ]
+            }
+            for method in self.methods
+        ]
+        return self._prepare_struct(
+            f"ClassInterface[{self.name}]",
+            {
+                "contract": self.annotation_contract.get_struct(simplified)
+                if self.annotation_contract
+                else "",
+                "methods": members,
+            },
+            simplified,
         )
 
 
@@ -307,7 +379,7 @@ class ClassConstruct(astx.DataType):
           loc: Source coordinates associated with the node.
         """
         super().__init__(loc=loc)
-        self.specialization: AnnotationApply | ClassType | None = None
+        self.specialization: astx.DataType | None = None
         self.class_name = class_name
         self.args = args
         self.keywords = keywords

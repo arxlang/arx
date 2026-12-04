@@ -426,6 +426,14 @@ class ClassVisitorMixin(FileVisitorMixin):
                         instance,
                         [zero, ir.Constant(integer, item.field.storage_index)],
                     )
+                    if kind is ResourceKind.LIST:
+                        self._llvm.ir_builder.call(
+                            self.require_runtime_symbol(
+                                "list", "irx_list_destroy"
+                            ),
+                            [address],
+                        )
+                        continue
                     stored = self._llvm.ir_builder.load(address)
                     raw = self.class_raw(stored)
                     if kind is ResourceKind.WEAK_CLASS:

@@ -47,6 +47,8 @@ class CleanupAction:
         suspends that state.
       lexical: Whether to retain an action that has no transferable
         owner.
+      collection_loan: Whether a call boundary must end this temporary
+        loan.
     """
 
     emitter: CleanupEmitter
@@ -55,6 +57,7 @@ class CleanupAction:
     fallible: bool = True
     completion_slot: ir.Value | None = None
     lexical: bool = False
+    collection_loan: bool = False
 
 
 @typechecked

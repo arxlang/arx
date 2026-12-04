@@ -171,7 +171,12 @@ def plan_declarations(session: CompilationSession) -> frozenset[int] | None:
     # The built-in File class can be pruned when a lazy library pulls it in.
     # A File-only program keeps its existing eager lowering path.
     if not any(
-        item.lazy_declarations and item.native_file_class is None
+        item.lazy_declarations
+        and item.native_file_class is None
+        and any(
+            not isinstance(node, (astx.ImportStmt, astx.ImportFromStmt))
+            for node in item.ast.nodes
+        )
         for item in session.modules.values()
     ):
         return None

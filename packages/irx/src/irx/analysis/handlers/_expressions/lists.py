@@ -17,6 +17,7 @@ from irx.analysis.borrows import (
     analyze_list_index_base,
     check_borrow_access,
 )
+from irx.analysis.collection_base import collection_base_access
 from irx.analysis.handlers.base import (
     SemanticAnalyzerCore,
     SemanticVisitorMixinBase,
@@ -194,10 +195,22 @@ def resolve_list_store(
         return False
     context = analyzer.context
     symbol = context.scopes.resolve(root.name)
-    if symbol is None or not isinstance(symbol.type_, astx.ListType):
+    if symbol is None:
+        return False
+    storage: astx.Identifier | astx.FieldAccess = root
+    storage_type: astx.DataType | None = symbol.type_
+    if isinstance(storage_type, astx.ClassType):
+        analyzer.visit(root)
+        base = collection_base_access(
+            analyzer, root, astx.BorrowAccess.exclusive
+        )
+        if base is not None:
+            storage = base
+            storage_type = analyzer._expr_type(base)
+    if not isinstance(storage_type, astx.ListType):
         return False
     projections.reverse()
-    element_type: astx.DataType | None = symbol.type_
+    element_type: astx.DataType | None = storage_type
     for projection in projections:
         element_type = list_element_type(element_type)
         analyzer._set_type(projection, element_type)
@@ -207,7 +220,8 @@ def resolve_list_store(
         analyzer._set_type(node, astx.NoneType())
         contextualize_literal(value, element_type)
         analyzer.visit(value)
-    analyze_list_index_base(analyzer, root)
+    if storage is root:
+        analyze_list_index_base(analyzer, root)
 
     indices = tuple(projection.index for projection in projections)
     analyzer.visit(indices[0])
@@ -238,7 +252,9 @@ def resolve_list_store(
         return True
     ownership = symbol_resource_ownership(symbol)
     declaration = symbol.declaration
-    if isinstance(declaration, astx.Argument):
+    if storage is not root:
+        writable = True
+    elif isinstance(declaration, astx.Argument):
         writable = declaration.borrow_access is astx.BorrowAccess.exclusive
     else:
         writable = (
@@ -267,7 +283,7 @@ def resolve_list_store(
             analyzer.visit(value)
         analyzer._set_assignment(node, symbol)
         analyzer._semantic(node).resolved_list_store = ResolvedListStore(
-            root, indices, element_type
+            storage, indices, element_type
         )
         return True
 
@@ -304,7 +320,7 @@ def resolve_list_store(
             code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,
         )
     analyzer._semantic(node).resolved_list_store = ResolvedListStore(
-        root, indices, element_type, kind
+        storage, indices, element_type, kind
     )
     return True
 

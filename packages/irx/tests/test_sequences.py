@@ -14,11 +14,11 @@ from typing import cast
 import astx
 import pytest
 
-from irx.analysis import SemanticError, analyze
+from irx.analysis import SemanticError, analyze, analyze_modules
 from irx.analysis.types import contains_template_variables, same_type
 from irx.builder import Builder
 
-from .conftest import assert_ir_parses, make_main_module
+from .conftest import assert_ir_parses, make_main_module, with_native_list
 
 SCALARS: tuple[
     tuple[astx.DataType, Callable[[int], astx.DataType], int], ...
@@ -341,7 +341,7 @@ def test_materialization_validates_unsized_bounds(
     module = astx.Module()
     module.block.append(function)
     with pytest.raises(SemanticError, match=message):
-        analyze(module)
+        analyze_modules(*with_native_list(module))
 
 
 @pytest.mark.parametrize("empty", [False, True])

@@ -31,6 +31,10 @@ void irx_class_weak_release(void* token);
  * IRX_CLASS_ERROR_CAPACITY buffer; successful checked operations clear it. */
 int32_t irx_class_require(void* payload, char* error);
 /* Compiler-only progress operations require a live, non-null payload. */
+/* The caller pins a live payload for the loan. A zero status acquires one
+ * shared or exclusive loan. End exactly once on normal and exceptional exit. */
+int32_t irx_class_borrow_collection(void* payload, int32_t exclusive);
+void irx_class_end_collection_borrow(void* payload);
 void irx_class_complete(void* payload);
 int32_t irx_class_completed(void* payload);
 /* Keep the first nonzero status/error while later fields are consumed. */

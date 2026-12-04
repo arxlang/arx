@@ -254,6 +254,7 @@ def parse_module_parts(
                     (
                         astx.FunctionPrototype,
                         astx.ClassDefStmt,
+                        astx.ClassInterfaceDecl,
                         astx.AnnotationContractDecl,
                         astx.StructDefStmt,
                         astx.VariableDeclaration,

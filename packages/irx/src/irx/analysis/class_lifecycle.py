@@ -605,6 +605,12 @@ def validate_hook(
         if isinstance(node, astx.Identifier) and node.name == "self":
             if not (
                 (isinstance(parent, astx.FieldAccess) and parent.value is node)
+                # Method lookup later distinguishes native descriptor access
+                # from dispatch on a partially constructed or dying object.
+                or (
+                    isinstance(parent, astx.MethodCall)
+                    and parent.receiver is node
+                )
                 or (
                     isinstance(parent, astx.BaseFieldAccess)
                     and parent.receiver is node

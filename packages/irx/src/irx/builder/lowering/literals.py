@@ -23,9 +23,11 @@ from irx.builder.diagnostics import (
 )
 from irx.builder.lowering.classes import ClassVisitorMixin
 from irx.builder.lowering.collection_access import lower_collection_access
+from irx.builder.lowering.materialization import lower_materialization
 from irx.builder.lowering.nullable import NullableVisitorMixin
 from irx.builder.lowering.ranges import lower_range_query
 from irx.builder.lowering.sequences import lower_sequence_query
+from irx.builder.lowering.sets import lower_set_operation
 from irx.builder.lowering.text import lower_text_operation
 from irx.typecheck import typechecked
 
@@ -113,7 +115,7 @@ class LiteralVisitorMixin(ClassVisitorMixin):
             return ir.Constant(self._llvm.get_data_type(type_name), 0.0)
         if isinstance(type_, (astx.ClassType, astx.WeakClassType)):
             return ir.Constant(llvm_type, None)
-        if isinstance(type_, astx.ListType):
+        if isinstance(type_, (astx.ListType, astx.RuntimeSetType)):
             return cast(
                 ir.Constant,
                 cast(Any, self)._empty_list_value_for_type(type_),
@@ -142,9 +144,19 @@ class LiteralVisitorMixin(ClassVisitorMixin):
         parameters:
           node: Syntax node to process.
         """
-        self.lower_class_construct(
-            node, self._semantic_class_construction(node)
-        )
+        depth = len(self.cleanup_stack)
+        info = getattr(node, "semantic", None)
+        if not lower_set_operation(self, node):
+            if (
+                isinstance(info, SemanticInfo)
+                and info.materialization is not None
+            ):
+                lower_materialization(self, node, info.materialization)
+            else:
+                self.lower_class_construct(
+                    node, self._semantic_class_construction(node)
+                )
+        self.end_collection_loans(depth)
 
     @VisitorCore.visit.dispatch
     def visit(self, node: astx.LiteralInteger | astx.LiteralFloat) -> None:

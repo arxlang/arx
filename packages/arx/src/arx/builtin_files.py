@@ -1,5 +1,5 @@
 """
-title: Frontend discovery of the native-backed File builtin dependency.
+title: Discover native builtin dependencies in source syntax.
 """
 
 from collections.abc import Iterator
@@ -32,21 +32,22 @@ def source_children(node: astx.AST) -> Iterator[astx.AST]:
             if isinstance(value, astx.AST):
                 pending.append(value)
             elif isinstance(value, (list, tuple)):
-                pending.extend(
-                    item for item in value if isinstance(item, astx.AST)
-                )
+                for item in value:
+                    if isinstance(item, astx.AST):
+                        pending.append(item)
+                    elif isinstance(item, astx.TemplateParam):
+                        pending.append(item.bound)
+                    elif isinstance(item, astx.DataFrameColumn):
+                        pending.append(item.type_)
 
 
-def needs_file_builtin(module: astx.Module) -> bool:
+def native_builtin_names(module: astx.Module) -> set[str]:
     """
-    title: Request File lazily, without adding native dependencies to scalars.
+    title: Discover ambient native classes in a single syntax traversal.
     parameters:
-      module: Module to process.
-    returns: 'Result of this operation: request File lazily, without adding
-      native dependencies to scalars.'
+      module: Parsed module.
+    returns: Referenced builtin names.
     """
-    if module.name == BUILTIN_FILE_MODULE:
-        return False
     declared = {
         node.name
         for node in module.nodes
@@ -54,21 +55,34 @@ def needs_file_builtin(module: astx.Module) -> bool:
             node, (astx.FunctionDef, astx.FunctionPrototype, astx.ClassDefStmt)
         )
     }
+    needed: set[str] = set()
     for node in source_children(module):
+        if isinstance(node, astx.AnnotationName):
+            name = node.parts[0]
+        elif isinstance(node, astx.FunctionCall):
+            name = node.fn
+        elif isinstance(node, astx.ClassType):
+            name = node.name
+        else:
+            name = ""
+        if name in {"list", "set"}:
+            needed.add(name)
+        if module.name == BUILTIN_FILE_MODULE or BUILTIN_FILE in needed:
+            continue
         if (
             isinstance(node, astx.ImportFromStmt)
             and node.module == BUILTIN_FILE_MODULE
         ):
-            return True
+            needed.add(BUILTIN_FILE)
         if isinstance(node, astx.ImportStmt) and any(
             alias.name == BUILTIN_FILE_MODULE for alias in node.names
         ):
-            return True
+            needed.add(BUILTIN_FILE)
         if isinstance(node, astx.ClassType) and (
             (node.name == BUILTIN_FILE and BUILTIN_FILE not in declared)
             or node.module_key == BUILTIN_FILE_MODULE
         ):
-            return True
+            needed.add(BUILTIN_FILE)
         if (
             isinstance(node, astx.FunctionCall)
             and node.fn
@@ -78,11 +92,11 @@ def needs_file_builtin(module: astx.Module) -> bool:
             }
             and node.fn not in declared
         ):
-            return True
+            needed.add(BUILTIN_FILE)
         if (
             isinstance(node, astx.ClassConstruct)
             and node.class_name == BUILTIN_FILE
             and BUILTIN_FILE not in declared
         ):
-            return True
-    return False
+            needed.add(BUILTIN_FILE)
+    return needed

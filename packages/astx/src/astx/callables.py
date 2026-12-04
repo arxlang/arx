@@ -400,6 +400,7 @@ class FunctionPrototype(StatementType):
       visibility: Visibility.
       requires_native_provider: Whether this declaration requires a registered
         package feature.
+      receiver_name: Instance receiver on a bodyless method prototype.
     """
 
     loc: SourceLocation
@@ -411,6 +412,7 @@ class FunctionPrototype(StatementType):
     scope: ScopeKind
     visibility: VisibilityKind
 
+    receiver_name: str | None = None
     requires_native_provider: bool = False
 
     def __init__(

@@ -549,8 +549,19 @@ class SemanticRegistry:
             from irx.analysis.memory import (  # noqa: PLC0415
                 ClassHandleOperation,
                 CopyOperation,
+                validate_copy_registration,
             )
 
+            if memory == "copy":
+                try:
+                    validate_copy_registration(prototype)
+                except ValueError as error:
+                    self.context.diagnostics.add(
+                        str(error),
+                        node=prototype,
+                        code=DiagnosticCodes.FFI_INVALID_SIGNATURE,
+                    )
+                    return signature
             signature = replace(
                 signature,
                 operation=CopyOperation()

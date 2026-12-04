@@ -16,7 +16,13 @@ import astx
 from public import private, public
 
 from irx.diagnostics import SourceLocation
-from irx.native import NativeBinding, NativeFeature, TableIOOperation
+from irx.native import (
+    BuiltinClassBinding,
+    ClassImplementationBinding,
+    NativeBinding,
+    NativeFeature,
+    TableIOOperation,
+)
 from irx.typecheck import typechecked
 
 ModuleKey: TypeAlias = str
@@ -73,6 +79,7 @@ class ParsedModule:
         builtin exception hierarchy. IRx validates its nominal bases and
         native storage schema; matching source names alone never register
         an exception capability.
+      class_bindings: Class representation providers registered by the host.
     """
 
     key: ModuleKey
@@ -88,11 +95,34 @@ class ParsedModule:
     exception_classes: tuple[astx.ClassDefStmt, ...] = ()
     weak_class_type: bool = False
     temporal_storage_casts: bool = False
+    class_bindings: tuple[ClassImplementationBinding, ...] = ()
 
     def __post_init__(self) -> None:
         """
         title: Validate an explicit host capability against its parsed module.
         """
+        declarations: set[int] = set()
+        families: set[str] = set()
+        for binding in self.class_bindings:
+            interface_decl = binding.declaration
+            if not any(node is interface_decl for node in self.ast.nodes):
+                raise ValueError(
+                    "class implementation must belong to its module"
+                )
+            if id(interface_decl) in declarations:
+                raise ValueError("duplicate class implementation binding")
+            declarations.add(id(interface_decl))
+            if isinstance(binding, BuiltinClassBinding):
+                if (
+                    self.key != "builtins.collections"
+                    or self.origin != "arx:builtins/collections.xi"
+                ):
+                    raise ValueError(
+                        "builtin class requires its reserved resource"
+                    )
+                if binding.family in families:
+                    raise ValueError("duplicate native collection family")
+                families.add(binding.family)
         validate_file_registration(self.native_file_class, self.ast)
         validate_exception_registration(self.exception_classes, self.ast)
         for declaration in self.native_arrow_classes:
@@ -164,13 +194,10 @@ def validate_native_registration(
             validate_compute_registration(declaration)
         if binding.memory is not None:
             from irx.analysis.memory import (  # noqa: PLC0415
-                validate_copy_registration,
                 validate_handle_registration,
             )
 
-            if binding.memory == "copy":
-                validate_copy_registration(declaration)
-            else:
+            if binding.memory != "copy":
                 validate_handle_registration(declaration, binding.memory)
 
 

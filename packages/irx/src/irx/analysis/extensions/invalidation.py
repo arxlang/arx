@@ -32,6 +32,7 @@ def invalidate_facts(root: astx.AST) -> bool:
             if not annotations and isinstance(
                 value,
                 (
+                    astx.ClassInterfaceDecl,
                     astx.AnnotationContractDecl,
                     astx.AnnotationApply,
                     astx.AnnotationName,
