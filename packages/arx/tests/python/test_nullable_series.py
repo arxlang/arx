@@ -53,8 +53,10 @@ fn lift(value: i32) -> nullable[i32]:
 fn consume(value: nullable[i32]) -> i32:
   return fill_null(value, 0)
 
+type MaybeCount = i32 | none
+
 fn values() -> series[i32 | none]:
-  frame: dataframe[x:i32 | none] = dataframe({x:[1, none, 3]})
+  frame: dataframe[x:MaybeCount,] = dataframe({x:[1, none, 3]})
   return frame.x
 
 fn main() -> i32:

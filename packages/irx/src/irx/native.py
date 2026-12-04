@@ -17,7 +17,7 @@ from public import private, public
 
 from irx.typecheck import typechecked
 
-BuiltinCollectionFamily = Literal["list", "set"]
+BuiltinCollectionFamily = Literal["list", "set", "tensor", "dataframe"]
 
 
 @public

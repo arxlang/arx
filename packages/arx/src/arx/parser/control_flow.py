@@ -12,26 +12,11 @@ import astx
 
 from astx import SourceLocation
 
-from arx.dataframe import (
-    DataFrameBinding,
-    is_dataframe_type,
-)
-from arx.dataframe import (
-    binding_from_type as dataframe_binding_from_type,
-)
-from arx.dataframe import (
-    coerce_expression as coerce_dataframe_expression,
-)
 from arx.docstrings import validate_docstring
 from arx.exceptions import ParserException
 from arx.lexer import Token, TokenKind
 from arx.parser.base import ParserMixinBase
 from arx.parser.state import BORROW_OPERATORS, ParsedAnnotation, TypeUseContext
-from arx.tensor import (
-    TensorBinding,
-    binding_from_type,
-    is_tensor_type,
-)
 
 
 class ControlFlowParserMixin(ParserMixinBase):
@@ -68,18 +53,12 @@ class ControlFlowParserMixin(ParserMixinBase):
         self,
         allow_docstring: bool = False,
         declared_names: tuple[str, ...] = (),
-        declared_tensors: dict[str, TensorBinding | None] | None = None,
-        declared_dataframes: (
-            dict[str, DataFrameBinding | None] | None
-        ) = None,
     ) -> astx.Block:
         """
         title: Parse a block of nodes.
         parameters:
           allow_docstring: Whether to use allow docstring.
           declared_names: Declared names.
-          declared_tensors: Declared tensors.
-          declared_dataframes: Declared dataframes.
         returns: Parsed a block of nodes.
         """
         start_token = self.tokens.cur_tok
@@ -96,8 +75,6 @@ class ControlFlowParserMixin(ParserMixinBase):
         self.tokens.get_next_token()  # eat indentation
         self._push_value_scope(
             declared_names,
-            declared_tensors,
-            declared_dataframes,
         )
 
         block = astx.Block()
@@ -398,25 +375,7 @@ class ControlFlowParserMixin(ParserMixinBase):
         initializer = self.parse_inline_var_declaration()
         self._consume_operator(";")
 
-        declared_tensors: dict[str, TensorBinding | None] = {}
-        if is_tensor_type(initializer.type_):
-            binding = binding_from_type(initializer.type_)
-            if binding is None:
-                raise ParserException(
-                    "Tensor loop initializers require a static shape."
-                )
-            declared_tensors[initializer.name] = binding
-        declared_dataframes: dict[str, DataFrameBinding | None] = {}
-        if is_dataframe_type(initializer.type_):
-            declared_dataframes[initializer.name] = (
-                dataframe_binding_from_type(initializer.type_)
-            )
-
-        self._push_value_scope(
-            (initializer.name,),
-            declared_tensors,
-            declared_dataframes,
-        )
+        self._push_value_scope((initializer.name,))
         try:
             condition = self.parse_expression()
             self._consume_operator(";")
@@ -457,15 +416,7 @@ class ControlFlowParserMixin(ParserMixinBase):
         var_type = self.parse_type(type_context=TypeUseContext.INLINE_VARIABLE)
 
         self._consume_operator("=")
-        try:
-            raw_value = cast(astx.Expr, self.parse_expression())
-            value = coerce_dataframe_expression(
-                raw_value,
-                var_type,
-                context=f"inline variable '{name}'",
-            )
-        except ValueError as err:
-            raise ParserException(str(err)) from err
+        value = cast(astx.Expr, self.parse_expression())
 
         return astx.InlineVariableDeclaration(
             name=name,
@@ -552,15 +503,7 @@ class ControlFlowParserMixin(ParserMixinBase):
             )
 
         if has_initializer:
-            try:
-                raw_value = cast(astx.Expr, self.parse_expression())
-                value = coerce_dataframe_expression(
-                    raw_value,
-                    var_type,
-                    context=f"variable '{name}'",
-                )
-            except ValueError as err:
-                raise ParserException(str(err)) from err
+            value = cast(astx.Expr, self.parse_expression())
 
         if self.tokens.cur_tok == Token(TokenKind.kw_in, "in"):
             raise ParserException(
@@ -594,18 +537,6 @@ class ControlFlowParserMixin(ParserMixinBase):
             loc=var_loc,
         )
         self._declare_value_name(name)
-        if is_tensor_type(var_type):
-            binding = binding_from_type(var_type)
-            if binding is None:
-                raise ParserException(
-                    "Tensor declarations require a static shape."
-                )
-            self._declare_tensor_name(name, binding)
-        if is_dataframe_type(var_type):
-            self._declare_dataframe_name(
-                name,
-                dataframe_binding_from_type(var_type),
-            )
         return declaration
 
     def parse_assert_stmt(self) -> astx.AssertStmt:
@@ -663,14 +594,4 @@ class ControlFlowParserMixin(ParserMixinBase):
             return astx.FunctionReturn(astx.LiteralNone(), loc=return_loc)
 
         value = self.parse_expression()
-        return_type = self._current_return_type()
-        if return_type is not None:
-            try:
-                value = coerce_dataframe_expression(
-                    cast(astx.Expr, value),
-                    return_type,
-                    context="return value",
-                )
-            except ValueError as err:
-                raise ParserException(str(err)) from err
         return astx.FunctionReturn(cast(astx.DataType, value), loc=return_loc)

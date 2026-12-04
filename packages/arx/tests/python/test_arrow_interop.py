@@ -16,9 +16,7 @@ import pytest
 from arx.codegen import ArxBuilder
 from arx.io import ArxIO
 from arx.lexer import Lexer
-from arx.main import FileImportResolver
 from arx.parser import Parser
-from irx.analysis.module_interfaces import ParsedModule
 from irx.builder.runtime.exceptions import (
     exception_record_env,
     parse_exception_output,
@@ -96,9 +94,7 @@ def compile_program(source: str, path: Path) -> None:
     )
     module = Parser().parse(Lexer().lex(), "arrow_test")
     builder = ArxBuilder()
-    root = ParsedModule("arrow_test", module)
-    resolver = FileImportResolver(())
-    text = builder.translate_modules(root, resolver)
+    text = builder.translate(module)
     llvm.parse_assembly(text).verify()
     assert (
         "record_batch"

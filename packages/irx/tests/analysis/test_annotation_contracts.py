@@ -4,14 +4,15 @@ title: Class annotation definitions in host-supplied ASTx modules.
 
 from __future__ import annotations
 
-from typing import cast
+from typing import Literal, cast
 
 import astx
 import pytest
 
-from irx.analysis import SemanticError, analyze, analyze_modules
+from irx.analysis import ParsedModule, SemanticError, analyze, analyze_modules
 from irx.analysis.annotations import BOUND_ANNOTATION
 from irx.analysis.resolved_nodes import SemanticInfo
+from irx.native import BuiltinClassBinding, NativeBinding
 
 from ..conftest import StaticImportResolver, make_module, make_parsed_module
 
@@ -452,3 +453,163 @@ def test_empty_named_pack_retains_its_kind(marker: str, message: str) -> None:
     )
     with pytest.raises(SemanticError, match=message):
         analyze(module)
+
+
+def test_nested_alternatives_retain_distinct_nominal_identity() -> None:
+    """
+    title: Distinguish nested patterns even when they bind the same values.
+    """
+    element = astx.AnnotationSlot("T", "Any", "required", DECL)
+    grouped = astx.AnnotationSlot(None, "Group", "required", DECL, (element,))
+    shape = astx.AnnotationContractDecl(
+        "Shape",
+        (
+            astx.AnnotationPattern((element,)),
+            astx.AnnotationPattern((grouped,)),
+        ),
+        loc=DECL,
+    )
+    cls = astx.ClassDefStmt("Box", annotation_contract=shape)
+    module = make_module("app", cls)
+    module.type_aliases = (
+        alias("Flat", name("Box"), astx.Int32()),
+        alias(
+            "Grouped",
+            name("Box"),
+            astx.AnnotationGroup((astx.Int32(),), (None,), loc=USE),
+        ),
+    )
+    view = analyze(module)
+    assert isinstance(view, astx.Module)
+    assert {
+        cast(SemanticInfo, node.semantic)
+        .facts.require(BOUND_ANNOTATION)
+        .alternative_index
+        for node in view.nodes
+        if isinstance(node, astx.ClassDefStmt)
+    } == {0, 1}
+
+
+def test_nested_overlap_including_empty_pack_is_rejected() -> None:
+    """
+    title: Reject alternatives that both accept an empty inner group.
+    """
+    alternatives = []
+    kinds: tuple[Literal["Any", "Field"], ...] = ("Any", "Field")
+    for kind in kinds:
+        tail = astx.AnnotationSlot(None, kind, "*", DECL)
+        group = astx.AnnotationSlot(None, "Group", "required", DECL, (tail,))
+        alternatives.append(astx.AnnotationPattern((group,)))
+    shape = astx.AnnotationContractDecl(
+        "Ambiguous", tuple(alternatives), loc=DECL
+    )
+    with pytest.raises(
+        SemanticError, match="overlapping annotation alternatives"
+    ):
+        analyze(make_module("app", shape))
+
+
+def test_host_tensor_contract_checks_declared_layout_before_lowering() -> None:
+    """
+    title: A registered host interface carries checked shapes across module
+      aliases.
+    """
+    dtype = astx.AnnotationSlot("dtype", "Any", "required", DECL)
+    dims = astx.AnnotationSlot(
+        "dims", "Value", "+", DECL, value_type=astx.Int64()
+    )
+    marker = astx.AnnotationSlot(None, "...", "required", DECL)
+    shape = astx.AnnotationContractDecl(
+        "Tensor",
+        (
+            astx.AnnotationPattern((dtype, dims)),
+            astx.AnnotationPattern((dtype, marker)),
+        ),
+        loc=DECL,
+    )
+    interface = astx.ClassInterfaceDecl(
+        "tensor", methods=(), annotation_contract=name("Tensor"), loc=DECL
+    )
+    key = "builtins.collections"
+    builtin = ParsedModule(
+        key,
+        make_module(key, shape, interface),
+        origin="arx:builtins/collections.xi",
+        class_bindings=(BuiltinClassBinding(interface, "tensor"),),
+    )
+    parameter = astx.Argument(
+        "input",
+        astx.AnnotationApply(
+            name("Grid"),
+            (astx.Int32(), astx.AnnotationEllipsis(loc=USE)),
+            loc=USE,
+        ),
+    )
+    static = astx.AnnotationApply(
+        name("Grid"), (astx.Float32(), astx.LiteralInteger(2)), loc=USE
+    )
+    fn = returning("read", astx.Arguments(parameter), astx.LiteralInt8(1))
+    fn.body.nodes.insert(
+        0,
+        astx.VariableDeclaration(
+            "empty", static, mutability=astx.MutabilityKind.mutable
+        ),
+    )
+    root = make_parsed_module(
+        "app",
+        astx.ImportFromStmt(
+            module=key, names=[astx.AliasExpr("tensor", "Grid")]
+        ),
+        fn,
+    )
+    imports = StaticImportResolver({key: builtin})
+    checked = analyze_modules(root, imports).root.ast.nodes[-1]
+    assert isinstance(checked, astx.FunctionDef)
+    runtime = checked.prototype.args[0].type_
+    assert isinstance(runtime, astx.TensorType) and runtime.shape is None
+    local = checked.body.nodes[0]
+    assert isinstance(local, astx.VariableDeclaration) and isinstance(
+        local.value, astx.TensorLiteral
+    )
+    assert local.value.shape == (2,) and all(
+        isinstance(v, astx.LiteralFloat32) for v in local.value.values
+    )
+    static.arguments = (astx.Float32(), astx.LiteralInteger(-1, loc=USE))
+    with pytest.raises(SemanticError, match="non-negative"):
+        analyze_modules(root, imports)
+
+
+@pytest.mark.parametrize("write", [False, True])
+def test_table_io_rejects_nominal_frame_after_binding(write: bool) -> None:
+    """
+    title: Recheck native table signatures when a host supplies an application.
+    parameters:
+      write: Exercise the input frame of a writer or the output of a reader.
+    """
+    fields = astx.AnnotationSlot("columns", "Field", "+", DECL)
+    cls = astx.ClassDefStmt("Frame", annotation_contract=contract("F", fields))
+    frame = astx.AnnotationApply(
+        name("Frame"), (astx.Int32(),), labels=("id",), loc=USE
+    )
+    path = astx.Argument("path", astx.String())
+    proto = astx.FunctionPrototype(
+        "table_io",
+        astx.Arguments(astx.Argument("frame", frame), path)
+        if write
+        else astx.Arguments(path),
+        astx.NoneType() if write else frame,
+    )
+    setattr(proto, "is_extern", True)
+    module = ParsedModule(
+        "host",
+        make_module("host", cls, proto),
+        native_bindings=(
+            NativeBinding(
+                proto,
+                ("record_batch",),
+                table_io="write_csv" if write else "read_csv",
+            ),
+        ),
+    )
+    with pytest.raises(SemanticError, match="invalid table I/O capability"):
+        analyze_modules(module, StaticImportResolver({}))

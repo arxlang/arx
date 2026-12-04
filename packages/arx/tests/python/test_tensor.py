@@ -8,6 +8,9 @@ import astx
 import pytest
 
 from arx import tensor as tensor_module
+from arx.io import ArxIO
+from arx.lexer import Lexer
+from arx.parser import Parser
 from arx.tensor import (
     TensorBinding,
     attach_binding,
@@ -19,6 +22,7 @@ from arx.tensor import (
     tensor_shape,
     tensor_type,
 )
+from irx.analysis import SemanticError
 from irx.analysis.resolved_nodes import SemanticInfo
 from irx.buffer import BUFFER_DTYPE_TOKENS
 from irx.builtins.collections.tensor import (
@@ -26,6 +30,8 @@ from irx.builtins.collections.tensor import (
     TENSOR_FLAGS_EXTRA,
     TENSOR_LAYOUT_EXTRA,
 )
+
+from .file_support import analyze_arx
 
 
 def _binding_for(data_type: astx.DataType) -> TensorBinding:
@@ -177,3 +183,33 @@ def test_attach_binding_covers_semantic_paths() -> None:
     assert semantic.extras[TENSOR_LAYOUT_EXTRA] == binding.layout
     assert semantic.extras[TENSOR_ELEMENT_TYPE_EXTRA] == binding.element_type
     assert semantic.extras[TENSOR_FLAGS_EXTRA] == binding.flags
+
+
+@pytest.mark.parametrize(
+    ("arguments", "message", "bad_token"),
+    [
+        ("i32, -1", "non-negative", "-1"),
+        ("str, 1", "element types", "str"),
+        ("i64, 4611686018427387904", "byte extent", "4611686018427387904"),
+        ("i8, 9223372036854775808", "expected Value", "9223372036854775808"),
+        ("i32, f32", "expected Value", "f32"),
+        ("i32,", "expects at least", "]"),
+    ],
+)
+def test_tensor_contract_locations(
+    arguments: str, message: str, bad_token: str
+) -> None:
+    """
+    title: Reject an invalid argument at its own location before constructing
+      storage.
+    parameters:
+      arguments: Source entries inside the tensor brackets.
+      message: Expected diagnostic text.
+      bad_token: Source token where checking stops.
+    """
+    line = f"fn read(x: tensor[{arguments}]) -> i32:"
+    ArxIO.string_to_buffer(line + "\n  return 0")
+    with pytest.raises(SemanticError, match=message) as caught:
+        analyze_arx(Parser().parse(Lexer().lex()))
+    assert len(caught.value.diagnostics.diagnostics) == 1
+    assert f":1:{line.index(bad_token) + 1}:" in str(caught.value)

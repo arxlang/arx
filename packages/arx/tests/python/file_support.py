@@ -17,8 +17,8 @@ def analyze_arx(module: astx.Module) -> astx.Module:
     returns: 'Result of this operation: analyze Arx source through its
       owning builtin-module host.'
     """
-    analyze_modules(
+    session = analyze_modules(
         ParsedModule(module.name, inject_ambient_builtin_imports(module)),
         FileImportResolver(input_files=()),
     )
-    return module
+    return session.root.ast

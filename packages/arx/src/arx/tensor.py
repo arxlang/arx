@@ -19,6 +19,7 @@ from irx.builtins.collections.tensor import (
     TENSOR_FLAGS_EXTRA,
     TENSOR_LAYOUT_EXTRA,
     TensorLayout,
+    checked_tensor_type,
     tensor_buffer_dtype,
     tensor_default_strides,
     tensor_element_size_bytes,
@@ -116,15 +117,7 @@ def tensor_type(
       shape: Declared dimensions or result shape.
     returns: Constructed one static-shape tensor surface type.
     """
-    _element_size_bytes(element_type)
-    if not shape:
-        raise ValueError("tensor shapes must include at least one dimension")
-    if any(dim < 0 for dim in shape):
-        raise ValueError("tensor dimensions must be non-negative")
-    return _mark_tensor_type(
-        astx.TensorType(element_type, shape=shape),
-        shape,
-    )
+    return _mark_tensor_type(checked_tensor_type(element_type, shape), shape)
 
 
 def runtime_tensor_type(element_type: astx.DataType) -> astx.TensorType:
@@ -134,8 +127,7 @@ def runtime_tensor_type(element_type: astx.DataType) -> astx.TensorType:
       element_type: Type of each element.
     returns: Constructed one runtime-shaped tensor surface type.
     """
-    _element_size_bytes(element_type)
-    return _mark_tensor_type(astx.TensorType(element_type), None)
+    return _mark_tensor_type(checked_tensor_type(element_type, None), None)
 
 
 def binding_from_type(

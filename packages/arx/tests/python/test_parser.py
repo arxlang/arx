@@ -13,6 +13,9 @@ from arx.exceptions import ParserException
 from arx.io import ArxIO
 from arx.lexer import Lexer, TokenList
 from arx.parser import Parser
+from irx.analysis import SemanticError
+
+from .file_support import analyze_arx
 
 
 def _parse_module(code: str, module_name: str = "main") -> astx.Module:
@@ -1829,7 +1832,7 @@ def test_nullable_alias_preserves_dataframe_column_nullability() -> None:
         "fn read(frame: dataframe[label: Label]) -> i32:\n"
         "  return 0\n"
     )
-    (function,) = tree.nodes
+    function = analyze_arx(tree).nodes[-1]
     assert isinstance(function, astx.FunctionDef)
     frame = function.prototype.args.nodes[0].type_
     assert isinstance(frame, astx.DataFrameType)
@@ -1903,7 +1906,7 @@ def test_grouped_type_lookahead_preserves_column_parameters() -> None:
         "    count: i32\n  ]\n)\n"
         "fn inspect(value: Frame) -> i32:\n  return 0\n"
     )
-    frame = tree.nodes[0].prototype.args.nodes[0].type_
+    frame = analyze_arx(tree).nodes[-1].prototype.args.nodes[0].type_
     assert isinstance(frame, astx.DataFrameType)
     assert frame.columns is not None
     timestamp = frame.columns[0].type_
@@ -1948,8 +1951,8 @@ def test_invalid_grouped_types_restore_layout(
     ArxIO.string_to_buffer(source)
     tokens = Lexer().lex()
     stored = list(tokens.tokens)
-    with pytest.raises(ParserException, match=message):
-        Parser().parse(tokens)
+    with pytest.raises((ParserException, SemanticError), match=message):
+        analyze_arx(Parser().parse(tokens))
     assert not tokens.ignore_indentation
     assert tokens.tokens == stored
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
+from math import prod
 
 import astx
 
@@ -75,6 +76,102 @@ class TensorLayout:
         returns: The rank encoded by the layout.
         """
         return len(self.shape)
+
+
+@public
+@typechecked
+class TensorAnnotationError(ValueError):
+    """
+    title: Identify the dtype or dimension which invalidates a tensor
+      annotation.
+    attributes:
+      position: Zero-based index in the source argument list.
+    """
+
+    def __init__(self, message: str, position: int) -> None:
+        """
+        title: Locate the failure in the ordered annotation arguments.
+        parameters:
+          message: Reason the tensor type cannot be represented.
+          position: Zero-based index in the source argument list.
+        """
+        super().__init__(message)
+        self.position: int = position
+
+
+@public
+@typechecked
+def checked_tensor_type(
+    element: astx.DataType, shape: tuple[int, ...] | None
+) -> astx.TensorType:
+    """
+    title: Check the surface dtype and signed 64-bit byte extent
+      before allocating.
+    parameters:
+      element: Declared scalar type.
+      shape: Static dimensions, or None for a runtime parameter.
+    returns: Checked native tensor type.
+    """
+    if type(element) not in {
+        astx.Int8,
+        astx.Int16,
+        astx.Int32,
+        astx.Int64,
+        astx.Float32,
+        astx.Float64,
+    }:
+        raise TensorAnnotationError(
+            "tensor element types currently support only i8, i16, i32, "
+            "i64, f32, and f64",
+            0,
+        )
+    if shape is not None:
+        if not shape:
+            raise ValueError(
+                "tensor shapes must include at least one dimension"
+            )
+        extent = tensor_element_size_bytes(element)
+        assert extent is not None
+        for position, dim in enumerate(shape, start=1):
+            if dim < 0:
+                raise TensorAnnotationError(
+                    "tensor dimensions must be non-negative", position
+                )
+            if max(dim, 1) > ((1 << 63) - 1) // extent:
+                raise TensorAnnotationError(
+                    "tensor byte extent exceeds signed 64-bit range", position
+                )
+            extent *= max(dim, 1)
+    return astx.TensorType(element, shape=shape)
+
+
+@public
+@typechecked
+def default_tensor_literal(target: astx.TensorType) -> astx.TensorLiteral:
+    """
+    title: Initialize a checked static tensor with independently typed zero
+      values.
+    parameters:
+      target: Checked tensor to initialize.
+    returns: Zero-initialized static tensor.
+    """
+    element = target.element_type
+    assert element is not None and target.shape is not None
+    checked_tensor_type(element, target.shape)
+    zeros: dict[type[astx.DataType], type[astx.Literal]] = {
+        astx.Int8: astx.LiteralInt8,
+        astx.Int16: astx.LiteralInt16,
+        astx.Int32: astx.LiteralInt32,
+        astx.Int64: astx.LiteralInt64,
+        astx.Float32: astx.LiteralFloat32,
+        astx.Float64: astx.LiteralFloat64,
+    }
+    zero = zeros[type(element)]
+    return astx.TensorLiteral(
+        [zero(0) for _ in range(prod(target.shape))],
+        element_type=element,
+        shape=target.shape,
+    )
 
 
 @typechecked
@@ -374,8 +471,11 @@ __all__ = [
     "TENSOR_ELEMENT_TYPE_EXTRA",
     "TENSOR_FLAGS_EXTRA",
     "TENSOR_LAYOUT_EXTRA",
+    "TensorAnnotationError",
     "TensorLayout",
     "TensorOrder",
+    "checked_tensor_type",
+    "default_tensor_literal",
     "tensor_buffer_dtype",
     "tensor_buffer_view_metadata",
     "tensor_byte_bounds",

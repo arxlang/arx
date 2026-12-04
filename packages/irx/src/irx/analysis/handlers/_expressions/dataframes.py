@@ -13,6 +13,7 @@ import astx
 
 from irx.analysis.arrow_conversion import arrow_ownership
 from irx.analysis.class_lifecycle import lifecycle_error
+from irx.analysis.collection_access import attach_collection_operation
 from irx.analysis.dataframe_literals import dataframe_literal_ipc
 from irx.analysis.handlers.base import (
     SemanticAnalyzerCore,
@@ -237,6 +238,20 @@ class ExpressionDataFrameVisitorMixin(SemanticVisitorMixinBase):
         parameters:
           node: Syntax node to process.
         """
+        info = self._semantic(node)
+        info.normalized_collection = None
+        expected = info.literal_context
+        if (
+            node.type_.columns is None
+            and isinstance(expected, astx.DataFrameType)
+            and expected.columns is not None
+        ):
+            attach_collection_operation(
+                cast(SemanticAnalyzerCore, self),
+                node,
+                astx.DataFrameLiteral(node.columns, type_=expected),
+            )
+            return
         schema = schema_from_type(node.type_)
         if schema is not None and any(
             isinstance(c.type_, astx.ColumnType) for c in schema.columns

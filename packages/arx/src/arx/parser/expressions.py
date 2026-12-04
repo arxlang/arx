@@ -15,18 +15,11 @@ from irx.typecheck import typechecked
 from public import private
 
 from arx import builtins
-from arx.dataframe import (
-    attach_binding as attach_dataframe_binding,
-)
-from arx.dataframe import (
-    column_type as dataframe_column_type,
-)
 from arx.exceptions import ParserException
 from arx.lexer import Token, TokenKind
 from arx.lexer.core import COMPARISON_OPERATORS
 from arx.parser.base import ParserMixinBase
 from arx.parser.state import BORROW_OPERATORS, TypeUseContext
-from arx.tensor import attach_binding
 
 NOT_PRECEDENCE = 7
 PREFIX_PRECEDENCE = 50
@@ -347,9 +340,7 @@ class ExpressionParserMixin(ParserMixinBase):
                 parts = self.constructor_path(expr)
                 if parts is not None:
                     target = astx.AnnotationName(parts, loc=expr.loc)
-                    application = astx.AnnotationApply(
-                        target, self.parse_annotation_arguments(), loc=expr.loc
-                    )
+                    application = self.parse_annotation_application(target)
                     args, keywords = self.parse_postfix_arguments()
                     construct = astx.ClassConstruct(
                         ".".join(parts),
@@ -408,8 +399,6 @@ class ExpressionParserMixin(ParserMixinBase):
             class_name = self._class_name_from_expr(expr)
             if class_name is not None:
                 expr = astx.StaticFieldAccess(class_name, member_name)
-            elif self._is_dataframe_expr(expr):
-                expr = self._parse_dataframe_field_access(expr, member_name)
             else:
                 expr = astx.FieldAccess(expr, member_name)
                 expr.loc = member_loc
@@ -762,14 +751,7 @@ class ExpressionParserMixin(ParserMixinBase):
         template_args = self._parse_template_args_for_call()
 
         if not self._is_operator("("):
-            identifier = astx.Identifier(id_name, loc=id_loc)
-            binding = self._lookup_tensor_binding(id_name)
-            if binding is not None:
-                attach_binding(identifier, binding)
-            dataframe_binding = self._lookup_dataframe_binding(id_name)
-            if dataframe_binding is not None:
-                attach_dataframe_binding(identifier, dataframe_binding)
-            return identifier
+            return astx.Identifier(id_name, loc=id_loc)
 
         previous_layout = self.tokens.ignore_indentation
         self.tokens.ignore_indentation = True
@@ -801,7 +783,11 @@ class ExpressionParserMixin(ParserMixinBase):
           template_args: Explicit template arguments, when present.
         returns: Parsed call expression.
         """
-        if id_name == builtins.BUILTIN_DATAFRAME:
+        if (
+            id_name == builtins.BUILTIN_DATAFRAME
+            and id_name not in self.known_class_names
+            and not self._name_is_shadowed(id_name)
+        ):
             if template_args is not None:
                 raise ParserException(
                     f"Builtin '{id_name}' does not accept template arguments."
@@ -1018,30 +1004,14 @@ class ExpressionParserMixin(ParserMixinBase):
 
         self._consume_operator("]")
 
-        dataframe_base = self._coerce_dataframe_base(base)
-        if dataframe_base is not None:
-            if len(indices) != 1 or not isinstance(
-                indices[0],
-                astx.LiteralString,
-            ):
-                raise ParserException(
-                    "DataFrame string-key column access expects exactly one "
-                    "string literal key."
-                )
-            return self._parse_dataframe_string_access(
-                dataframe_base,
-                indices[0].value,
-            )
-
-        tensor_base = self._coerce_tensor_base(base)
-        if tensor_base is None and len(indices) == 1:
+        if len(indices) == 1:
             return astx.SubscriptExpr(
                 cast(astx.Expr, base),
                 indices[0],
                 loc=subscript_loc,
             )
 
-        result = astx.TensorIndex(tensor_base or base, indices)
+        result = astx.TensorIndex(base, indices)
         result.loc = subscript_loc
         return result
 
@@ -1094,120 +1064,6 @@ class ExpressionParserMixin(ParserMixinBase):
 
         self._consume_operator("}")
         return astx.DataFrameLiteral(columns)
-
-    def _is_dataframe_expr(self, expr: astx.AST) -> bool:
-        """
-        title: Return whether one expression is known as a DataFrame.
-        parameters:
-          expr: Expression to process.
-        returns: Whether one expression is known as a DataFrame.
-        """
-        if isinstance(expr, astx.DataFrameLiteral):
-            return True
-        if isinstance(expr, astx.Identifier):
-            return self._is_dataframe_name(expr.name)
-        return False
-
-    def _coerce_dataframe_base(self, base: astx.AST) -> astx.AST | None:
-        """
-        title: Return one DataFrame-aware access base when available.
-        parameters:
-          base: Base value or declaration.
-        returns: One DataFrame-aware access base when available.
-        """
-        if isinstance(base, astx.DataFrameLiteral):
-            return base
-        if not isinstance(base, astx.Identifier):
-            return None
-        binding = self._lookup_dataframe_binding(base.name)
-        if binding is not None:
-            attach_dataframe_binding(base, binding)
-            return base
-        if self._is_dataframe_name(base.name):
-            raise ParserException(
-                "Runtime-schema dataframe column access is not supported yet."
-            )
-        return None
-
-    def _parse_dataframe_field_access(
-        self,
-        base: astx.AST,
-        column_name: str,
-    ) -> astx.DataFrameColumnAccess:
-        """
-        title: Build and validate one DataFrame field-style column access.
-        parameters:
-          base: Base value or declaration.
-          column_name: Name of column.
-        returns: Constructed and validate one DataFrame field-style column
-          access.
-        """
-        dataframe_base = self._coerce_dataframe_base(base)
-        if dataframe_base is None:
-            raise ParserException("Expected a DataFrame value.")
-        if isinstance(base, astx.Identifier):
-            binding = self._lookup_dataframe_binding(base.name)
-            if (
-                binding is not None
-                and dataframe_column_type(
-                    binding,
-                    column_name,
-                )
-                is None
-            ):
-                raise ParserException(
-                    f"DataFrame has no column '{column_name}'."
-                )
-        return astx.DataFrameColumnAccess(dataframe_base, column_name)
-
-    def _parse_dataframe_string_access(
-        self,
-        base: astx.AST,
-        column_name: str,
-    ) -> astx.DataFrameStringColumnAccess:
-        """
-        title: Build and validate one DataFrame string-key column access.
-        parameters:
-          base: Base value or declaration.
-          column_name: Name of column.
-        returns: Constructed and validate one DataFrame string-key column
-          access.
-        """
-        if isinstance(base, astx.Identifier):
-            binding = self._lookup_dataframe_binding(base.name)
-            if (
-                binding is not None
-                and dataframe_column_type(
-                    binding,
-                    column_name,
-                )
-                is None
-            ):
-                raise ParserException(
-                    f"DataFrame has no column '{column_name}'."
-                )
-        return astx.DataFrameStringColumnAccess(base, column_name)
-
-    def _coerce_tensor_base(self, base: astx.AST) -> astx.AST | None:
-        """
-        title: Return one tensor-aware indexing base when available.
-        parameters:
-          base: Base value or declaration.
-        returns: One tensor-aware indexing base when available.
-        """
-        if isinstance(base, astx.TensorLiteral):
-            return base
-
-        if isinstance(base, astx.Identifier):
-            binding = self._lookup_tensor_binding(base.name)
-            if binding is not None:
-                attach_binding(base, binding)
-                return base
-            if self._is_tensor_name(base.name):
-                return base
-            return None
-
-        return None
 
     def parse_unary(self, min_precedence: int = 0) -> astx.AST:
         """

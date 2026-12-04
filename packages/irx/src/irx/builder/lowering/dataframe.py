@@ -19,6 +19,7 @@ from irx.builder.diagnostics import (
     require_semantic_metadata,
 )
 from irx.builder.lowering.classes import ClassVisitorMixin
+from irx.builder.lowering.collection_access import lower_collection_access
 from irx.builder.runtime import safe_pop
 from irx.builder.runtime.record_batch_api import ARROW_API_SIGNATURES
 from irx.builder.state import CleanupAction
@@ -548,6 +549,8 @@ class DataFrameVisitorMixin(ClassVisitorMixin):
         parameters:
           node: Syntax node to process.
         """
+        if lower_collection_access(cast(VisitorCore, self), node):
+            return
         info = getattr(node, "semantic", None)
         payload = (
             None if info is None else info.extras.get("dataframe_literal_ipc")

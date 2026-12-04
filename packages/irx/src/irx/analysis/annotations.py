@@ -28,7 +28,10 @@ from irx.analysis.builtin_classes import validate_collection_interface
 from irx.analysis.collection_base import CollectionBaseField
 from irx.analysis.context import SemanticContext
 from irx.analysis.facts import FactKey, SemanticFact
-from irx.analysis.module_interfaces import ParsedModule
+from irx.analysis.module_interfaces import (
+    ParsedModule,
+    validate_table_io_registration,
+)
 from irx.analysis.module_symbols import qualified_class_name
 from irx.analysis.native_handles import (
     SCALAR_NAMES,
@@ -45,9 +48,15 @@ from irx.analysis.resolved_nodes import (
 from irx.analysis.session import CompilationSession
 from irx.analysis.sets import supports_set_key
 from irx.analysis.types import clone_type, normalize_nullable_shorthand
+from irx.builtins.collections.dataframe import checked_dataframe_column
 from irx.builtins.collections.list import (
     list_element_type,
     list_supports_owned_element,
+)
+from irx.builtins.collections.tensor import (
+    TensorAnnotationError,
+    checked_tensor_type,
+    default_tensor_literal,
 )
 from irx.diagnostics import (
     DiagnosticCodes,
@@ -147,16 +156,120 @@ def bind_annotation(
     """
     resolver = context.annotations
     assert resolver is not None
-    slots = contract.alternatives[0].slots
-    group = astx.AnnotationGroup(
-        use.arguments, (None,) * len(use.arguments), loc=use.loc
-    )
+    candidates = contract.alternatives
+    selected = 0
+    if len(candidates) > 1:
+        pivot, branches = resolver.selectors[id(contract)]
+        if pivot < len(use.arguments) and branches:
+            kind = argument_kind(use.arguments[pivot], use.labels[pivot])
+            selected = branches.get(kind, 0)
+        else:
+            # Distinct lengths and nested groups need their complete prefix.
+            scores = [pattern_prefix(pattern, use) for pattern in candidates]
+            selected = max(range(len(scores)), key=scores.__getitem__)
     arguments: list[tuple[str | None, astx.DataType]] = []
-    if not match_slots(contract, slots, group, arguments, context):
+    if not match_slots(
+        contract, candidates[selected].slots, use, arguments, context
+    ):
         return None
     return BoundAnnotation(
-        resolver.contract_keys[id(contract)], 0, tuple(arguments)
+        resolver.contract_keys[id(contract)], selected, tuple(arguments)
     )
+
+
+@private
+@typechecked
+def slot_at(
+    slots: tuple[astx.AnnotationSlot, ...], index: int
+) -> astx.AnnotationSlot | None:
+    """
+    title: Return the constraint at an argument position, including a repeated
+      tail.
+    parameters:
+      slots: Ordered slots of one bracket group.
+      index: Zero-based argument position.
+    returns: Matching declared slot, if present.
+    """
+    if index < len(slots):
+        return slots[index]
+    return slots[-1] if slots and slots[-1].cardinality != "required" else None
+
+
+@private
+@typechecked
+def argument_kind(item: astx.DataType, label: str | None) -> str:
+    """
+    title: Classify a source argument without interpreting a value or binding
+      a name.
+    parameters:
+      item: Argument supplied at this position.
+      label: Optional source field name.
+    returns: Structural argument kind.
+    """
+    if isinstance(item, astx.AnnotationEllipsis):
+        kind = "..."
+    elif isinstance(item, astx.AnnotationGroup):
+        kind = "Group"
+    elif isinstance(item, astx.Literal):
+        kind = "Value"
+    else:
+        kind = "Any"
+    if label is None:
+        return kind
+    return "Field" if kind == "Any" else "invalid"
+
+
+@private
+@typechecked
+def pattern_prefix(
+    pattern: astx.AnnotationPattern,
+    group: astx.AnnotationGroup | astx.AnnotationApply,
+) -> tuple[int, ...]:
+    """
+    title: Rank by the position of the first mismatch, including nested groups.
+    parameters:
+      pattern: Declared argument pattern.
+      group: Source argument group.
+    returns: Ordered mismatch position or complete match length.
+    """
+    for index, (item, label) in enumerate(
+        zip(group.arguments, group.labels, strict=True)
+    ):
+        slot = slot_at(pattern.slots, index)
+        if slot is None or argument_kind(item, label) != slot.kind:
+            return (index,)
+        if isinstance(item, astx.AnnotationGroup):
+            inner = pattern_prefix(astx.AnnotationPattern(slot.children), item)
+            if inner != (len(item.arguments) + 1,):
+                return (index, *inner)
+    minimum = len(pattern.slots) - int(pattern.slots[-1].cardinality == "*")
+    return (len(group.arguments) + int(len(group.arguments) >= minimum),)
+
+
+@private
+@typechecked
+def patterns_overlap(
+    left: tuple[astx.AnnotationSlot, ...],
+    right: tuple[astx.AnnotationSlot, ...],
+) -> bool:
+    """
+    title: Decide whether the two positional languages share a shortest word.
+    parameters:
+      left: First slot sequence.
+      right: Second slot sequence.
+    returns: Whether any argument list can match both patterns.
+    """
+    size = max(
+        len(slots) - int(slots[-1].cardinality == "*")
+        for slots in (left, right)
+    )
+    for index in range(size):
+        a, b = slot_at(left, index), slot_at(right, index)
+        if a is None or b is None or a.kind != b.kind:
+            return False
+        if a.kind == "Group" and not patterns_overlap(a.children, b.children):
+            return False
+    return True
 
 
 @private
@@ -164,7 +277,7 @@ def bind_annotation(
 def match_slots(
     contract: astx.AnnotationContractDecl,
     slots: tuple[astx.AnnotationSlot, ...],
-    group: astx.AnnotationGroup,
+    group: astx.AnnotationGroup | astx.AnnotationApply,
     result: list[tuple[str | None, astx.DataType]],
     context: SemanticContext,
 ) -> bool:
@@ -181,13 +294,19 @@ def match_slots(
     repeated = bool(slots and slots[-1].cardinality != "required")
     minimum = len(slots) - int(bool(slots and slots[-1].cardinality == "*"))
     size = len(group.arguments)
-    if size < minimum or (not repeated and size != len(slots)):
+
+    def arity_error() -> bool:
+        """
+        title: Report the first extra argument or the closing bracket.
+        returns: False after recording the arity diagnostic.
+        """
         context.diagnostics.add(
             f"'{contract.name}' expects {'at least ' if repeated else ''}"
             f"{minimum} type argument(s), got {size}",
-            node=group.arguments[len(slots)]
-            if not repeated and size > len(slots)
-            else group,
+            node=group.arguments[len(slots)] if size > len(slots) else group,
+            source=source_location_from_loc(group.end_loc)
+            if size < minimum
+            else None,
             related=(
                 DiagnosticRelatedInformation(
                     "contract declared here", contract
@@ -195,7 +314,10 @@ def match_slots(
             ),
         )
         return False
+
     for index, slot in enumerate(slots):
+        if index >= size and slot.cardinality != "*":
+            return arity_error()
         if slot.cardinality == "required":
             item = group.arguments[index]
             if (
@@ -209,17 +331,26 @@ def match_slots(
                     return False
                 continue
             arg = match_slot(slot, item, group.labels[index], context)
+            if arg is not None and slot.kind == "Field":
+                arg = astx.AnnotationGroup(
+                    (arg,), (group.labels[index],), loc=item.loc
+                )
+                arg.entry_kind = slot.kind
         else:
             labels = group.labels[index:]
             entries = []
-            if slot.kind == "Field" and len(set(labels)) != len(labels):
-                context.diagnostics.add(
-                    "duplicate keyword in annotation pack", node=group
-                )
-                return False
+            seen: set[str] = set()
             for item, label in zip(
                 group.arguments[index:], labels, strict=True
             ):
+                if slot.kind == "Field" and label is not None:
+                    if label in seen:
+                        context.diagnostics.add(
+                            f"duplicate keyword in annotation pack: '{label}'",
+                            node=item if item.loc.line > 0 else group,
+                        )
+                        return False
+                    seen.add(label)
                 entry = match_slot(slot, item, label, context)
                 if entry is None:
                     return False
@@ -229,6 +360,8 @@ def match_slots(
         if arg is None:
             return False
         result.append((slot.name, arg))
+    if not repeated and size > len(slots):
+        return arity_error()
     return True
 
 
@@ -250,6 +383,12 @@ def match_slot(
     returns: Normalized argument on success.
     """
     if (
+        slot.kind == "..."
+        and isinstance(arg, astx.AnnotationEllipsis)
+        and label is None
+    ):
+        return arg
+    if (
         slot.kind == "Value"
         and label is None
         and isinstance(arg, astx.Literal)
@@ -264,7 +403,9 @@ def match_slot(
     elif (
         (slot.kind == "Field" and label is not None)
         or (slot.kind == "Any" and label is None)
-    ) and not isinstance(arg, (astx.AnnotationGroup, astx.Literal)):
+    ) and not isinstance(
+        arg, (astx.AnnotationGroup, astx.Literal, astx.AnnotationEllipsis)
+    ):
         return normalize_nullable_shorthand(arg)
     context.diagnostics.add(
         f"expected {slot.kind} annotation argument for "
@@ -308,7 +449,7 @@ def resolve_annotation(
     builtin = resolver.builtins.get(key)
     if builtin is None:
         return resolver.specialize(key, bound, use)
-    return native_collection_type(builtin, bound, use, context)
+    return native_collection_type(builtin, bound, use, context, site)
 
 
 @private
@@ -318,6 +459,7 @@ def native_collection_type(
     bound: BoundAnnotation,
     use: astx.AnnotationApply,
     context: SemanticContext,
+    site: AnnotationSite,
 ) -> astx.DataType | None:
     """
     title: Select native storage for a bound class or inherited base.
@@ -326,11 +468,55 @@ def native_collection_type(
       bound: Arguments checked against the declaration's contract.
       use: Located annotation application.
       context: Semantic state for diagnostics.
+      site: Position where the annotation is used.
     returns: Canonical storage type, or None after an invalid key.
     """
+    normalized: astx.DataType
     element = bound.arguments[0][1]
-    if builtin.family == "list":
-        normalized: astx.DataType = astx.ListType([element])
+    if builtin.family == "tensor":
+        dims = bound.arguments[1][1]
+        if (
+            isinstance(dims, astx.AnnotationEllipsis)
+            and site is not AnnotationSite.PARAMETER
+        ):
+            context.diagnostics.add(
+                "Runtime-layout tensor types using '...' are only "
+                "supported in function parameter annotations.",
+                node=dims,
+            )
+            return None
+        dimensions = (
+            dims.arguments if isinstance(dims, astx.AnnotationGroup) else ()
+        )
+        try:
+            normalized = checked_tensor_type(
+                element,
+                tuple(cast(astx.LiteralInt64, dim).value for dim in dimensions)
+                if dimensions
+                else None,
+            )
+        except TensorAnnotationError as error:
+            context.diagnostics.add(
+                str(error), node=use.arguments[error.position]
+            )
+            return None
+    elif builtin.family == "dataframe":
+        if isinstance(element, astx.AnnotationGroup):
+            columns = []
+            for label, item in zip(
+                element.labels, element.arguments, strict=True
+            ):
+                assert label is not None
+                try:
+                    columns.append(checked_dataframe_column(label, item))
+                except ValueError as error:
+                    context.diagnostics.add(str(error), node=item)
+                    return None
+            normalized = astx.DataFrameType(tuple(columns))
+        else:
+            normalized = astx.DataFrameType()
+    elif builtin.family == "list":
+        normalized = astx.ListType([element])
     elif supports_set_key(element):
         normalized = astx.RuntimeSetType(element)
     else:
@@ -426,9 +612,9 @@ def compatible_type_defs(
             tuple(map(structure, slot.children)),
         )
 
-    return tuple(map(structure, left.alternatives[0].slots)) == tuple(
-        map(structure, right.alternatives[0].slots)
-    )
+    return {tuple(map(structure, p.slots)) for p in left.alternatives} == {
+        tuple(map(structure, p.slots)) for p in right.alternatives
+    }
 
 
 @private
@@ -459,6 +645,8 @@ class AnnotationResolver:
       handles: Registered package class interfaces.
       handle_classes: Validated wrappers keyed by scalar specialization.
       native_operations: Adapter plans keyed by generated call identity.
+      selectors: Distinct argument kinds indexed at a shared position.
+      conditional_slots: Names absent from at least one alternative.
     """
 
     context: SemanticContext
@@ -477,6 +665,10 @@ class AnnotationResolver:
     contracts: dict[Key, astx.AnnotationContractDecl] = field(
         default_factory=dict
     )
+    selectors: dict[int, tuple[int, dict[str, int]]] = field(
+        default_factory=dict
+    )
+    conditional_slots: dict[int, set[str]] = field(default_factory=dict)
     contract_keys: dict[int, Key] = field(default_factory=dict)
     contracts_for_class: dict[Key, astx.AnnotationContractDecl] = field(
         default_factory=dict
@@ -632,6 +824,9 @@ class AnnotationResolver:
                 )
                 return
         if selected is not None:
+            conditional = self.conditional_slots.get(id(selected))
+            if conditional:
+                self.check_conditional_members(cls, conditional)
             self.contracts_for_class[key] = selected
             bindings.bind(
                 cls.name,
@@ -644,6 +839,45 @@ class AnnotationResolver:
                 node=cls,
                 module_key=key[0],
             )
+
+    def check_conditional_members(
+        self, cls: astx.ClassDefStmt, conditional: set[str]
+    ) -> None:
+        """
+        title: Require each referenced slot to exist in every alternative.
+        parameters:
+          cls: Class whose member annotations use the contract.
+          conditional: Slot names unavailable in some alternatives.
+        """
+        pending: list[object] = [cls.attributes, cls.methods]
+        seen: set[int] = set()
+        while pending:
+            value = pending.pop()
+            if id(value) in seen:
+                continue
+            seen.add(id(value))
+            if (
+                isinstance(value, astx.AnnotationName)
+                and len(value.parts) == 1
+                and value.parts[0] in conditional
+            ):
+                self.context.diagnostics.add(
+                    f"slot '{value.parts[0]}' is not bound "
+                    "on every alternative",
+                    node=value,
+                )
+            elif isinstance(value, astx.AST):
+                pending.extend(
+                    child
+                    for name, child in vars(value).items()
+                    if name not in {"parent", "semantic"}
+                )
+            elif isinstance(value, (list, tuple)):
+                pending.extend(value)
+            elif isinstance(value, astx.TemplateParam):
+                pending.append(value.bound)
+            elif isinstance(value, astx.DataFrameColumn):
+                pending.append(value.type_)
 
     def prepare_handle(
         self,
@@ -718,8 +952,11 @@ class AnnotationResolver:
           use: Located use of the class annotation.
         returns: Concrete nominal reference, or None after a diagnostic.
         """
+        arguments = [identity(t) for _, t in bound.arguments]
         encoded = json.dumps(
-            [identity(t) for _, t in bound.arguments],
+            [bound.alternative_index, arguments]
+            if len(self.contracts_for_class[key].alternatives) > 1
+            else arguments,
             sort_keys=True,
             separators=(",", ":"),
         )
@@ -773,8 +1010,19 @@ class AnnotationResolver:
                             return None
                         provider = self.builtins.get(base_key)
                         if provider is not None:
+                            if provider.family in {"tensor", "dataframe"}:
+                                self.context.diagnostics.add(
+                                    f"unsupported native base "
+                                    f"{provider.family}",
+                                    node=base,
+                                )
+                                return None
                             storage = native_collection_type(
-                                provider, base_bound, use, self.context
+                                provider,
+                                base_bound,
+                                use,
+                                self.context,
+                                AnnotationSite.FIELD,
                             )
                             if storage is None:
                                 return None
@@ -1021,6 +1269,7 @@ class AnnotationTree:
                 tuple(self.argument(entry) for entry in value.arguments),
                 value.labels,
                 loc=value.loc,
+                end_loc=value.end_loc,
             )
         if isinstance(
             value,
@@ -1041,13 +1290,18 @@ class AnnotationTree:
                 return literal
         if isinstance(value, astx.AnnotationApply):
             checkpoint = context.diagnostics.checkpoint()
-            use = astx.AnnotationApply(
-                value.target,
-                tuple(self.argument(arg) for arg in value.arguments),
-                loc=value.loc,
-            )
-            if context.diagnostics.has_errors_since(checkpoint):
-                return FailedInferenceType()
+            arguments = []
+            for item in value.arguments:
+                arguments.append(self.argument(item))
+                if context.diagnostics.has_errors_since(checkpoint):
+                    return FailedInferenceType()
+            use = value
+            if any(
+                a is not b
+                for a, b in zip(arguments, value.arguments, strict=True)
+            ):
+                use = copy.copy(value)
+                use.arguments = tuple(arguments)
             return (
                 resolve_annotation(use, context, site=site)
                 or FailedInferenceType()
@@ -1156,7 +1410,12 @@ class AnnotationTree:
                 ),
             ):
                 continue
-            position = site
+            position = (
+                AnnotationSite.NESTED
+                if isinstance(value, astx.types.AnyType)
+                and not isinstance(value, astx.UnionType)
+                else site
+            )
             if isinstance(value, astx.Argument):
                 position = AnnotationSite.PARAMETER
             elif name == "return_type":
@@ -1170,11 +1429,23 @@ class AnnotationTree:
                 and site is not AnnotationSite.FIELD
             ):
                 position = AnnotationSite.LOCAL
+            if (
+                isinstance(value, astx.Cast)
+                and name == "type_"
+                and child is value.target_type
+            ):
+                continue
             updated = self.rewrite(child, argument=argument, site=position)
             if updated is not child:
                 if result is value:
                     result = copy.copy(value)
                 setattr(result, name, updated)
+        if (
+            isinstance(result, astx.Cast)
+            and isinstance(value, astx.Cast)
+            and value.type_ is value.target_type
+        ):
+            result.type_ = result.target_type
         if (
             isinstance(result, astx.Argument)
             and result.borrow_access is None
@@ -1194,9 +1465,16 @@ class AnnotationTree:
             and isinstance(value, astx.VariableDeclaration)
             and isinstance(value.type_, astx.AnnotationApply)
             and isinstance(result.value, astx.Undefined)
-            and site is not AnnotationSite.FIELD
         ):
-            if isinstance(result.type_, astx.ListType):
+            if (
+                isinstance(result.type_, astx.TensorType)
+                and result.type_.shape is not None
+                and result.mutability is not astx.MutabilityKind.constant
+            ):
+                result.value = default_tensor_literal(result.type_)
+            elif site is AnnotationSite.FIELD:
+                pass
+            elif isinstance(result.type_, astx.ListType):
                 element = list_element_type(result.type_)
                 assert element is not None
                 result.value = astx.ListCreate(element)
@@ -1237,38 +1515,80 @@ def validate_contract(
       node: Annotation declaration to validate.
       context: Current semantic analysis.
     """
-    if len(node.alternatives) != 1 or not node.alternatives[0].slots:
+    if not node.alternatives or any(not p.slots for p in node.alternatives):
         context.diagnostics.add(
             "a contract requires a nonempty type pattern", node=node
         )
         return
-    names: set[str] = set()
-    pending = [node.alternatives[0].slots]
-    while pending:
-        slots = pending.pop()
-        for i, slot in enumerate(slots):
-            message = ""
-            if slot.name is not None and slot.name in names:
-                message = f"duplicate annotation slot '{slot.name}'"
-            elif slot.cardinality != "required" and i != len(slots) - 1:
-                message = "a repeated slot must end its bracket group"
-            elif slot.kind == "Group" and not slot.children:
-                message = "an empty declaration group requires a repeated slot"
-            elif slot.kind == "Value" and (
-                slot.value_type is None
-                or type(slot.value_type) not in INTEGER_LITERALS
-            ):
-                message = "Value requires an integer type"
-            if message:
-                context.diagnostics.add(
-                    message,
-                    node=node,
-                    source=source_location_from_loc(slot.loc),
-                )
-            if slot.name is not None:
-                names.add(slot.name)
-            if slot.children:
-                pending.append(slot.children)
+    resolver = context.annotations
+    assert resolver is not None
+    checkpoint = context.diagnostics.checkpoint()
+    common: dict[str, tuple[str, str, type]] = {}
+    name_sets: list[set[str]] = []
+    for pattern in node.alternatives:
+        names: set[str] = set()
+        pending = [pattern.slots]
+        while pending:
+            slots = pending.pop()
+            for i, slot in enumerate(slots):
+                message = ""
+                if slot.name is not None and slot.name in names:
+                    message = f"duplicate annotation slot '{slot.name}'"
+                elif slot.cardinality != "required" and i != len(slots) - 1:
+                    message = "a repeated slot must end its bracket group"
+                elif slot.kind == "Group" and not slot.children:
+                    message = (
+                        "an empty declaration group requires a repeated slot"
+                    )
+                elif slot.kind == "Value" and (
+                    slot.value_type is None
+                    or type(slot.value_type) not in INTEGER_LITERALS
+                ):
+                    message = "Value requires an integer type"
+                if message:
+                    context.diagnostics.add(
+                        message,
+                        node=node,
+                        source=source_location_from_loc(slot.loc),
+                    )
+                if slot.name is not None:
+                    role = (slot.kind, slot.cardinality, type(slot.value_type))
+                    if common.setdefault(slot.name, role) != role:
+                        context.diagnostics.add(
+                            f"alternatives disagree on slot '{slot.name}'",
+                            node=node,
+                            source=source_location_from_loc(slot.loc),
+                        )
+                    names.add(slot.name)
+                if slot.children:
+                    pending.append(slot.children)
+        name_sets.append(names)
+    if context.diagnostics.has_errors_since(checkpoint):
+        return
+    if len(node.alternatives) == 1:
+        return
+    resolver.conditional_slots[id(node)] = set.union(
+        *name_sets
+    ) - set.intersection(*name_sets)
+    for index, pattern in enumerate(node.alternatives):
+        if any(
+            patterns_overlap(pattern.slots, other.slots)
+            for other in node.alternatives[:index]
+        ):
+            context.diagnostics.add(
+                "overlapping annotation alternatives",
+                node=node,
+                source=source_location_from_loc(pattern.slots[0].loc),
+            )
+            return
+    resolver.selectors[id(node)] = (0, {})
+    for pivot, slots in enumerate(zip(*(p.slots for p in node.alternatives))):
+        branches = {slot.kind: index for index, slot in enumerate(slots)}
+        if len(branches) == len(slots):
+            resolver.selectors[id(node)] = (pivot, branches)
+            break
+        if len(branches) != 1 or slots[0].kind == "Group":
+            break
 
 
 @private
@@ -1448,6 +1768,7 @@ def prepare_annotations(
             )
             view.nodes = []
             prototypes: dict[int, astx.FunctionPrototype] = {}
+            arrow_classes: dict[int, astx.ClassDefStmt] = {}
             for node in module.ast.nodes:
                 if isinstance(
                     node,
@@ -1461,6 +1782,10 @@ def prepare_annotations(
                     continue
                 prepared = cast(astx.AST, tree.rewrite(node))
                 view.nodes.append(prepared)
+                if module.native_arrow_classes and isinstance(
+                    prepared, astx.ClassDefStmt
+                ):
+                    arrow_classes[id(node)] = prepared
                 if module.native_bindings and isinstance(
                     prepared, astx.FunctionPrototype
                 ):
@@ -1472,19 +1797,44 @@ def prepare_annotations(
                 if prepared_proto is binding.declaration:
                     continue
                 if (
-                    binding.memory == "copy"
+                    (binding.memory == "copy" or binding.table_io is not None)
                     and prepared_proto is not None
                     and session is not None
                 ):
-                    # Preserve the registered intrinsic on its rewritten bound.
+                    if binding.table_io is not None:
+                        try:
+                            validate_table_io_registration(
+                                prepared_proto, binding.table_io
+                            )
+                        except ValueError as error:
+                            context.diagnostics.add(
+                                str(error),
+                                node=prepared_proto,
+                                module_key=module.key,
+                                code=DiagnosticCodes.FFI_INVALID_SIGNATURE,
+                            )
+                            continue
+                    # Move the host capability to the checked prototype.
                     prepared_bindings[index] = replace(
                         binding, declaration=prepared_proto
                     )
-                    session.native_memory[id(prepared_proto)] = binding.memory
+                    if binding.memory is not None:
+                        session.native_memory[id(prepared_proto)] = (
+                            binding.memory
+                        )
+                        context.native_memory[id(prepared_proto)] = (
+                            binding.memory
+                        )
+                    if binding.table_io is not None:
+                        session.native_table_io[id(prepared_proto)] = (
+                            binding.table_io
+                        )
+                        context.native_table_io[id(prepared_proto)] = (
+                            binding.table_io
+                        )
                     session.native_bindings[id(prepared_proto)] = (
                         binding.features
                     )
-                    context.native_memory[id(prepared_proto)] = binding.memory
                     context.native_bindings[id(prepared_proto)] = (
                         binding.features
                     )
@@ -1499,6 +1849,13 @@ def prepare_annotations(
             ast=view,
             class_bindings=(),
             native_bindings=tuple(prepared_bindings),
+            native_arrow_classes=tuple(
+                arrow_classes[id(cls)] for cls in module.native_arrow_classes
+            ),
+            native_record_batch_class=arrow_classes.get(
+                id(module.native_record_batch_class),
+                module.native_record_batch_class,
+            ),
         )
     context.diagnostics.raise_if_errors()
     for (module_key, _), declaration in resolver.generated.items():

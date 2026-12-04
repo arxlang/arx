@@ -328,3 +328,29 @@ def test_dataframe_identity_cast_keeps_temporary_owner() -> None:
     )
     result = build_and_run(Builder(), module)
     assert result.returncode == EXPECTED_ROW_OR_COLUMN_COUNT
+
+
+def test_contextual_frame_keeps_explicit_schema_and_source_order() -> None:
+    """
+    title: A checked schema view leaves the original literal reusable.
+    """
+    declared = _declare_dataframe()
+    assert isinstance(declared.value, astx.DataFrameLiteral)
+    source = astx.DataFrameLiteral(tuple(reversed(declared.value.columns)))
+    declared.value = source
+    ir = Builder().translate(
+        make_main_module(declared, astx.FunctionReturn(astx.LiteralInt32(0)))
+    )
+    assert "irx_arrow_table_new_from_arrays" in ir
+    assert source.type_.columns is None
+    assert tuple(c.name for c in source.columns) == ("ok", "score", "id")
+    declared.value = _dataframe_literal()
+    declared.type_ = astx.DataFrameType(
+        (astx.DataFrameColumn("other", astx.String()),)
+    )
+    with pytest.raises(SemanticError):
+        analyze(
+            make_main_module(
+                declared, astx.FunctionReturn(astx.LiteralInt32(0))
+            )
+        )
