@@ -41,7 +41,7 @@ class BuiltinClassBinding(ClassImplementationBinding):
     title: Select an existing native collection implementation.
     attributes:
       family: Native storage and operation family.
-      declaration: '...'
+      declaration: Interface declaration selected by identity.
     """
 
     family: BuiltinCollectionFamily

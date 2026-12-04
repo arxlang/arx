@@ -30,6 +30,7 @@ from irx.analysis.arrow_conversion import (
 )
 from irx.analysis.builtin_file import reject_native_file_cast
 from irx.analysis.class_lifecycle import class_ownership, resolve_store
+from irx.analysis.collection_base import collection_operand
 from irx.analysis.handlers._expressions.lists import resolve_list_store
 from irx.analysis.handlers.base import (
     SemanticAnalyzerCore,
@@ -522,6 +523,7 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
             )
             return
 
+        analyzer = cast(SemanticAnalyzerCore, self)
         first = node.comparators[0]
         source_literal = (astx.LiteralInteger, astx.LiteralFloat)
         left_literal = isinstance(node.left, source_literal)
@@ -539,46 +541,53 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
                     first, node.ops, node.comparators, 1
                 )
             self.visit(first)
-            expected = self._expr_type(first)
+            expected = self._expr_type(
+                collection_operand(analyzer, first, sets_only=True)
+            )
             if node.ops[0] in {"in", "not in"}:
                 expected = set_element_type(expected)
             contextualize_literal(node.left, expected)
         self.visit(node.left)
-        lhs_type = self._expr_type(node.left)
+        lhs_operand = collection_operand(analyzer, node.left, sets_only=True)
+        lhs_type = self._expr_type(lhs_operand)
         lhs_valid = isinstance(
             node.left, astx.LiteralNone
         ) or self._require_value_expression(
             node.left, context="Comparison chain", fallback=node
         )
         plans: list[ResolvedOperator] = []
-        lhs_operand: astx.AST = node.left
-        for index, (operator, operand) in enumerate(
+        for index, (operator, source_operand) in enumerate(
             zip(node.ops, node.comparators)
         ):
             if index != visited_peer and (index != 0 or not first_visited):
                 if operator in {"in", "not in"} and isinstance(
-                    operand, astx.SetExpr
+                    source_operand, astx.SetExpr
                 ):
                     visited_peer = self.contextualize_comparison_collection(
-                        operand, node.ops, node.comparators, index + 1
+                        source_operand, node.ops, node.comparators, index + 1
                     )
                 else:
-                    contextualize_literal(operand, lhs_type)
+                    contextualize_literal(source_operand, lhs_type)
                 # Only the first comparison is guaranteed to be evaluated.
                 with self.context.constant_diagnostics(index == 0):
                     if isinstance(lhs_type, astx.RuntimeSetType):
                         analyze_set_operand(
                             cast(SemanticAnalyzerCore, self),
                             lhs_operand,
-                            operand,
+                            source_operand,
                         )
                     elif isinstance(lhs_type, astx.ListType) and operator in {
                         "==",
                         "!=",
                     }:
-                        self.analyze_list_comparison_rhs(lhs_operand, operand)
+                        self.analyze_list_comparison_rhs(
+                            lhs_operand, source_operand
+                        )
                     else:
-                        self.visit(operand)
+                        self.visit(source_operand)
+            operand = collection_operand(
+                analyzer, source_operand, sets_only=True
+            )
             rhs_type = self._expr_type(operand)
             rhs_valid = isinstance(
                 operand, astx.LiteralNone
@@ -887,6 +896,11 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
             node.op_code in {"in", "not in"}
             or isinstance(lhs_type, astx.RuntimeSetType)
             or isinstance(rhs_type, astx.RuntimeSetType)
+            or (
+                node.op_code
+                in {"|", "&", "-", "^", "==", "!=", "<", "<=", ">", ">="}
+                and isinstance(lhs_type, astx.ClassType)
+            )
         ) and resolve_set_binary(cast(SemanticAnalyzerCore, self), node):
             return
         if node.op_code == "%" and not (

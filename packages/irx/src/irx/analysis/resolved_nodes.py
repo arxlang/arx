@@ -117,7 +117,7 @@ class ResolvedListStore:
       resource_kind: Copy and release contract for an owned element.
     """
 
-    root: astx.Identifier
+    root: astx.Identifier | astx.FieldAccess
     indices: tuple[astx.AST, ...]
     element_type: astx.DataType
     resource_kind: ResourceKind | None = None
@@ -1332,7 +1332,7 @@ class SemanticBinding:
       class_: Class being processed.
       module: Module to process.
       type_def: Effective source declaration defining the class annotation.
-      builtin_class: '...'
+      builtin_class: Native provider selected by this class declaration.
     """
 
     kind: str

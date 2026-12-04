@@ -469,20 +469,23 @@ class ControlFlowVisitorMixin(VisitorMixinBase):
                 context="sequence iteration",
             )
         if sequence is not None:
-            self.visit(node.iterable)
+            self.visit(iteration.iterable_node)
             source = require_lowered_value(
                 safe_pop(self.result_stack),
-                node=node.iterable,
+                node=iteration.iterable_node,
                 context="sequence iteration",
             )
             list_ptr = adapt_sequence(
-                cast(VisitorCore, self), node.iterable, source, sequence
+                cast(VisitorCore, self),
+                iteration.iterable_node,
+                source,
+                sequence,
             )
             length = self._llvm.ir_builder.extract_value(list_ptr, 1)
         else:
             list_ptr, length = cast(
                 Any, self
-            )._list_pointer_and_length_for_iteration(node.iterable)
+            )._list_pointer_and_length_for_iteration(iteration.iterable_node)
 
         cond_bb, body_bb, advance_bb, exit_bb = self._append_basic_blocks(
             "for.in",
@@ -532,14 +535,14 @@ class ControlFlowVisitorMixin(VisitorMixinBase):
                 item_value = (
                     read_sequence(
                         cast(VisitorCore, self),
-                        node.iterable,
+                        iteration.iterable_node,
                         list_ptr,
                         current_index,
                         iteration.element_type,
                     )
                     if sequence is not None
                     else cast(Any, self)._load_list_element_at_index(
-                        base=node.iterable,
+                        base=iteration.iterable_node,
                         list_ptr=list_ptr,
                         index=current_index,
                     )

@@ -114,7 +114,7 @@ class CompilationSession:
       runtime_exception_types: Types of runtime exception.
       _resolution_cache: Resolution cache.
       _probe_cache: Probe cache.
-      class_bindings: '...'
+      class_bindings: Class representation providers registered by the host.
     """
 
     root: ParsedModule

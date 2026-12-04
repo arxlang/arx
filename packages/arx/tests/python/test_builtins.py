@@ -8,6 +8,7 @@ import shutil
 import tomllib
 import zipfile
 
+from dataclasses import replace
 from pathlib import Path
 from textwrap import dedent
 
@@ -18,6 +19,7 @@ from arx import builtins
 from arx import main as main_module
 from arx.exceptions import ParserException
 from arx.testing import ArxTestRunner
+from irx.analysis import analyze_modules
 from irx.diagnostics import SemanticError
 
 HAS_CLANG = shutil.which("clang") is not None
@@ -634,3 +636,39 @@ def test_zipped_builtin_module_sources(
         assert builtins.load_builtin_module("builtins.other").origin.endswith(
             "other.xi"
         )
+
+
+def test_collection_binding_requires_trusted_declaration() -> None:
+    """
+    title: Validate declaration membership, provider uniqueness and origin.
+    """
+    resolver = main_module.FileImportResolver(())
+    module = resolver._load_builtin_module("builtins.collections")
+    other = resolver._load_builtin_module("builtins.collections")
+    assert {binding.declaration.name for binding in module.class_bindings} == {
+        "list",
+        "set",
+    }
+    with pytest.raises(ValueError, match="belong to its module"):
+        replace(module, class_bindings=other.class_bindings)
+    with pytest.raises(ValueError, match="duplicate class implementation"):
+        replace(module, class_bindings=module.class_bindings * 2)
+    with pytest.raises(ValueError, match="reserved resource"):
+        replace(module, origin="user/collections.xi")
+
+
+def test_collection_methods_must_match_provider_signature() -> None:
+    """title: Reject an invalid intrinsic before lowering its callers."""
+    resolver = main_module.FileImportResolver(())
+    module = resolver._load_builtin_module("builtins.collections")
+    declaration = next(
+        binding.declaration
+        for binding in module.class_bindings
+        if binding.declaration.name == "list"
+    )
+    (append,) = declaration.methods
+    append.return_type = irx_astx.String()
+    with pytest.raises(
+        SemanticError, match=r"invalid intrinsic signature for list\.append"
+    ):
+        analyze_modules(module, resolver)

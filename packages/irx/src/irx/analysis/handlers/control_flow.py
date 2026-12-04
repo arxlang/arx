@@ -21,6 +21,7 @@ from irx.analysis.class_lifecycle import (
     CONTEXT_EXIT_HOOK,
     class_ownership,
 )
+from irx.analysis.collection_base import collection_base_access
 from irx.analysis.handlers.base import (
     SemanticAnalyzerCore,
     SemanticVisitorMixinBase,
@@ -821,9 +822,19 @@ class ControlFlowVisitorMixin(SemanticVisitorMixinBase):
         """
         with self.context.scope("for-in"):
             self.visit(node.iterable)
-            iterable_type = self._expr_type(node.iterable)
+            iterable = node.iterable
+            analyzer = cast(SemanticAnalyzerCore, self)
+            base = collection_base_access(
+                analyzer,
+                iterable,
+                astx.BorrowAccess.read_only,
+                unless_overridden="__iter__",
+            )
+            if base is not None:
+                iterable = base
+            iterable_type = self._expr_type(iterable)
             iteration = resolve_iteration_capability(
-                node.iterable,
+                iterable,
                 iterable_type,
                 analyzer=cast(SemanticAnalyzerCore, self),
             )

@@ -630,6 +630,8 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
         parameters:
           depth: Cleanup stack depth before evaluating call operands.
         """
+        if len(self.cleanup_stack) == depth:
+            return
         for action in reversed(self.cleanup_stack[depth:]):
             if action.collection_loan:
                 action.emitter()
@@ -1647,6 +1649,7 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
           member_name: Name of member.
           layout: Layout.
           field: Field to process.
+          collection_access: Shared or exclusive access to the descriptor.
         returns: Lowered one resolved class-instance field slot to an address.
         """
         self.visit(receiver)
@@ -1684,6 +1687,9 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
             )
 
             def release_loan() -> None:
+                """
+                title: End the loan before releasing the receiver pin.
+                """
                 self._llvm.ir_builder.call(release, [raw])
 
             self.cleanup_stack.append(

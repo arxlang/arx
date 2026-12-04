@@ -68,8 +68,8 @@ class SourceLocation:
       line: Source line coordinate.
       col: Source column coordinate.
       source_name: Optional filename or resource origin.
-      end_line: '...'
-      end_col: '...'
+      end_line: Optional final line of the source range.
+      end_col: Optional exclusive ending column of the range.
     """
 
     line: int

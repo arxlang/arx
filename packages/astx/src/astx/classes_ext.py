@@ -133,7 +133,13 @@ class ClassInterfaceDecl(astx.base.StatementType):
       name: Public class name.
       methods: Ordered member prototypes.
       annotation_contract: Annotation pattern or selector.
+      kind: AST kind of the bodyless declaration.
     """
+
+    kind: astx.ASTKind
+    name: str
+    methods: tuple[astx.FunctionPrototype, ...]
+    annotation_contract: AnnotationName | AnnotationContractDecl | None
 
     def __init__(
         self,

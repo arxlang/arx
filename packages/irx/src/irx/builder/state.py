@@ -47,7 +47,8 @@ class CleanupAction:
         suspends that state.
       lexical: Whether to retain an action that has no transferable
         owner.
-      collection_loan: '...'
+      collection_loan: Whether a call boundary must end this temporary
+        loan.
     """
 
     emitter: CleanupEmitter

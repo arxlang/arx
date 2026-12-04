@@ -113,6 +113,7 @@ def validate_collection_interface(
         if (
             expected.pop(method.name, None) != (parameters, result)
             or method.receiver_name != "self"
+            or astx.get_template_params(method)
             or method.visibility is not astx.VisibilityKind.public
             or any(
                 arg.pack

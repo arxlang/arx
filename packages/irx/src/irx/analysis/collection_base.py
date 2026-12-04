@@ -27,7 +27,13 @@ if TYPE_CHECKING:
 @private
 @typechecked
 class CollectionBaseField(astx.VariableDeclaration):
-    """title: Compiler-owned collection descriptor in the class layout."""
+    """
+    title: Compiler-owned collection descriptor in the class layout.
+    attributes:
+      provider: Native implementation selected by the base declaration.
+    """
+
+    provider: BuiltinClassBinding
 
     def __init__(
         self,
@@ -54,7 +60,17 @@ class CollectionBaseField(astx.VariableDeclaration):
 @private
 @typechecked
 class CollectionBaseAccess(astx.FieldAccess):
-    """title: Checked projection of a native base for one operation or loan."""
+    """
+    title: Checked projection of a native base for one operation or loan.
+    attributes:
+      access: Shared or exclusive access to the descriptor.
+      loc: Location of the source receiver.
+      semantic: Checked layout and ownership of the base projection.
+    """
+
+    access: astx.BorrowAccess
+    loc: astx.SourceLocation
+    semantic: SemanticInfo
 
     def __init__(
         self,
@@ -88,6 +104,7 @@ def collection_base_access(
     access: astx.BorrowAccess,
     *,
     method: str | None = None,
+    unless_overridden: str | None = None,
 ) -> CollectionBaseAccess | None:
     """
     title: Select a native operation from the class's inherited layout.
@@ -96,6 +113,7 @@ def collection_base_access(
       receiver: Already analyzed receiver.
       access: Required loan mode.
       method: Optional method to look up on the native base.
+      unless_overridden: Prefer an explicit class protocol hook.
     returns: Checked storage projection when the native base supplies it.
     """
     type_ = analyzer._expr_type(receiver)
@@ -105,6 +123,8 @@ def collection_base_access(
         type_, node=receiver, unknown_message="unknown class {name}"
     )
     if cls is None or cls.layout is None:
+        return None
+    if unless_overridden in cls.method_groups:
         return None
     field = cls.layout.visible_field_slots.get("$collection")
     if field is None or not isinstance(
@@ -120,3 +140,31 @@ def collection_base_access(
     return CollectionBaseAccess(
         receiver, ResolvedClassFieldAccess(cls, field.member, field), access
     )
+
+
+@private
+@typechecked
+def collection_operand(
+    analyzer: SemanticAnalyzerCore,
+    operand: astx.DataType,
+    *,
+    sets_only: bool = False,
+) -> astx.DataType:
+    """
+    title: Select a read-only base for a native operand.
+    parameters:
+      analyzer: Semantic analyzer with the checked receiver type.
+      operand: Previously analyzed expression.
+      sets_only: Project only native set storage for an operator.
+    returns: Original operand or a checked native base projection.
+    """
+    if isinstance(analyzer._expr_type(operand), astx.ClassType):
+        base = collection_base_access(
+            analyzer, operand, astx.BorrowAccess.read_only
+        )
+        if base is not None and (
+            not sets_only
+            or isinstance(analyzer._expr_type(base), astx.RuntimeSetType)
+        ):
+            return base
+    return operand

@@ -79,7 +79,7 @@ class ParsedModule:
         builtin exception hierarchy. IRx validates its nominal bases and
         native storage schema; matching source names alone never register
         an exception capability.
-      class_bindings: '...'
+      class_bindings: Class representation providers registered by the host.
     """
 
     key: ModuleKey

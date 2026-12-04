@@ -560,7 +560,7 @@ class ParserMixinBase:
         title: Parse one class declaration.
         parameters:
           prefix: Selected contract or inline annotation pattern.
-          interface: '...'
+          interface: Whether to parse bodyless interface methods.
         returns: Parsed one class declaration.
         """
         del prefix, interface

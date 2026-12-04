@@ -115,6 +115,7 @@ int32_t irx_class_require(void* value, char* error) {
   return value ? 0 : irx_class_error(error, "access to an empty class value");
 }
 int32_t irx_class_borrow_collection(void* value, int32_t exclusive) {
+  if (!value || (exclusive != 0 && exclusive != 1)) return 1;
   int32_t* loans = &irx_class_token(value)->collection_loans;
   if (exclusive) {
     if (*loans != 0) return 1;
@@ -127,9 +128,10 @@ int32_t irx_class_borrow_collection(void* value, int32_t exclusive) {
 }
 
 void irx_class_end_collection_borrow(void* value) {
+  if (!value) return;
   int32_t* loans = &irx_class_token(value)->collection_loans;
   if (*loans < 0) *loans = 0;
-  else --*loans;
+  else if (*loans > 0) --*loans;
 }
 
 void irx_class_complete(void* value) { irx_class_token(value)->completed++; }

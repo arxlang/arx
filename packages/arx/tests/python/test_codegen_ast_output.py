@@ -4158,7 +4158,7 @@ def test_imported_native_subclass_signature(tmp_path: Path) -> None:
     """
     title: An imported subclass carries its inherited annotation signature.
     parameters:
-      tmp_path: '...'
+      tmp_path: Temporary project containing the consumer and its dependency.
     """
     (tmp_path / "models.x").write_text(
         "```\ntitle: Native subclasses\n```\n"
@@ -4180,4 +4180,37 @@ def test_imported_native_subclass_signature(tmp_path: Path) -> None:
     root = ParsedModule("main", Parser().parse(Lexer().lex()), str(entry))
     llvm.parse_assembly(
         ArxBuilder().translate_modules(root, FileImportResolver((str(entry),)))
+    ).verify()
+
+
+def test_collection_constructor_aliases() -> None:
+    """
+    title: Bind constructors by named import, namespace or explicit type.
+    """
+    ArxIO.string_to_buffer(
+        "import list as Items from builtins.collections\n"
+        "import builtins.collections as collections\n"
+        "fn main() -> i32:\n"
+        "  values: Items[i32] = Items(range(3))\n"
+        "  keys: collections.set[i32] = collections.set(values)\n"
+        "  empty: auto = collections.set[i64]()\n"
+        "  assert len(keys) == 3\n  assert empty.is_empty()\n  return 0\n"
+    )
+    llvm.parse_assembly(
+        ArxBuilder().translate(Parser().parse(Lexer().lex()))
+    ).verify()
+
+
+def test_user_class_shares_list_contract() -> None:
+    """
+    title: A shared annotation contract preserves nominal class behavior.
+    """
+    ArxIO.string_to_buffer(
+        "import List from stdlib.typing\n"
+        "@[List]\nclass Box:\n  item: element\n"
+        "fn main() -> i32:\n  box: Box[i32] = Box()\n"
+        "  box.item = 7\n  return box.item - 7\n"
+    )
+    llvm.parse_assembly(
+        ArxBuilder().translate(Parser().parse(Lexer().lex()))
     ).verify()

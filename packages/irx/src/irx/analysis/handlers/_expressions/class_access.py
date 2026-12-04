@@ -33,6 +33,7 @@ from irx.analysis.class_lifecycle import (
     class_ownership,
     constructor_arguments,
     field_resource,
+    lifecycle_error,
     reject_hook_call,
 )
 from irx.analysis.collection_access import resolve_collection_access
@@ -350,6 +351,14 @@ class ExpressionClassAccessVisitorMixin(ExpressionClassSupportVisitorMixin):
             self._resolve_module_namespace_call(node, module, [])
             return
         if resolve_collection_access(cast(SemanticAnalyzerCore, self), node):
+            return
+        if self._semantic(node.receiver).lifecycle_self:
+            lifecycle_error(
+                cast(SemanticAnalyzerCore, self),
+                node.receiver,
+                "lifecycle self cannot escape or receive method calls",
+            )
+            self._set_type(node, FailedInferenceType())
             return
         receiver_type = self._expr_type(node.receiver)
         if is_string_type(receiver_type):

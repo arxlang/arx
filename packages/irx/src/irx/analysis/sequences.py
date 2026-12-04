@@ -13,6 +13,7 @@ from plum import dispatch
 from public import private
 
 from irx.analysis.borrows import check_call_borrows
+from irx.analysis.collection_base import collection_operand
 from irx.analysis.handlers.base import SemanticAnalyzerCore
 from irx.analysis.numeric_literals import contextualize_literal
 from irx.analysis.ownership import list_resource_ownership
@@ -189,7 +190,7 @@ def resolve_materialization(
     parameters:
       analyzer: Semantic analyzer resolving the operation.
       node: Syntax node to process.
-      binary: '...'
+      binary: Whether to materialize checked byte values.
     """
     from irx.analysis.iterables import (  # noqa: PLC0415
         resolve_iteration_capability,
@@ -216,6 +217,7 @@ def resolve_materialization(
     if binary and isinstance(source, astx.ListExpr) and not source.elements:
         contextualize_literal(source, astx.ListType([astx.UInt8()]))
     analyzer.visit(source)
+    source = collection_operand(analyzer, source)
     source_type = analyzer._expr_type(source)
     iteration = resolve_iteration_capability(
         source, source_type, analyzer=analyzer

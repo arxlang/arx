@@ -304,6 +304,26 @@ def resolve_annotation(
     builtin = resolver.builtins.get(key)
     if builtin is None:
         return resolver.specialize(key, bound, use)
+    return native_collection_type(builtin, bound, use, context)
+
+
+@private
+@typechecked
+def native_collection_type(
+    builtin: BuiltinClassBinding,
+    bound: BoundAnnotation,
+    use: astx.AnnotationApply,
+    context: SemanticContext,
+) -> astx.DataType | None:
+    """
+    title: Select native storage for a bound class or inherited base.
+    parameters:
+      builtin: Registered representation provider.
+      bound: Arguments checked against the declaration's contract.
+      use: Located annotation application.
+      context: Semantic state for diagnostics.
+    returns: Canonical storage type, or None after an invalid key.
+    """
     element = bound.arguments[0][1]
     if builtin.family == "list":
         normalized: astx.DataType = astx.ListType([element])
@@ -430,7 +450,8 @@ class AnnotationResolver:
       declarations: Located declarations used for related diagnostics.
       type_aliases: Type aliases indexed by module and name.
       resolving_aliases: Alias identities active during target resolution.
-      builtins: '...'
+      builtins: Native collection providers keyed by canonical class
+        identity.
     """
 
     context: SemanticContext
@@ -660,16 +681,8 @@ class AnnotationResolver:
                             return None
                         provider = self.builtins.get(base_key)
                         if provider is not None:
-                            storage = resolve_annotation(
-                                astx.AnnotationApply(
-                                    astx.AnnotationName(
-                                        (base.name,), loc=base.loc
-                                    ),
-                                    use.arguments,
-                                    loc=use.loc,
-                                ),
-                                self.context,
-                                site=AnnotationSite.FIELD,
+                            storage = native_collection_type(
+                                provider, base_bound, use, self.context
                             )
                             if storage is None:
                                 return None
@@ -680,8 +693,8 @@ class AnnotationResolver:
                                 )
                             ):
                                 self.context.diagnostics.add(
-                                    "a class requires one native collection base "
-                                    "with an owned element type",
+                                    "native collection base must be unique "
+                                    "and have an owned element type",
                                     node=base,
                                 )
                                 return None

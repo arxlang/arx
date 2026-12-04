@@ -99,7 +99,7 @@ ordinary indexed callable. Replace superseded golden files and examples. No
 backward-compatibility tests or compatibility aliases for the retired class
 syntax.
 
-**Later milestones.** M3 registers the native lowercase `list` and `set` via
+**Collection milestones.** M3 registers the native lowercase `list` and `set` via
 shipped `.xi` definitions and verifies native subclass layout, allocation and
 release. M4 reuses class metadata for native interfaces. M5 reuses M2’s nested
 groups, named entries and cardinality for Tensor and DataFrame, using checked
@@ -148,13 +148,13 @@ source in executable fixtures starts with its own Douki module docstring.
 
 ```arx
 # stdlib/typing.xi
-type List[Any]
-type Set[Any]
+type List[element: Any]
+type Set[element: Any]
 ```
 
-The proposed `builtins/collections.xi` will attach `List` to the lowercase
-`list` class. See the
-[tested retry policy example](https://github.com/xmnlab/arx/blob/feat/xi-annotation-contracts/docs/arx/classes.md#reusable-annotation-contracts).
+The bundled `builtins/collections.xi` attaches `List` to `list` and `Set`
+to `set`. An ordinary class can reuse either contract. See the
+[tested retry policy example](classes.md#reusable-annotation-contracts).
 The documentation test compiles and executes that exact program for
 `RetryPolicy[str]` and `RetryPolicy[i64]`.
 

@@ -15,6 +15,7 @@ from irx.analysis.borrows import check_borrow_access
 from irx.analysis.collection_base import (
     CollectionBaseAccess,
     collection_base_access,
+    collection_operand,
 )
 from irx.analysis.numeric_literals import contextualize_literal
 from irx.analysis.numeric_policy import integer_bounds
@@ -255,6 +256,8 @@ def resolve_set_constructor(
                 else astx.ListType([target]),
             )
         analyzer.visit(source)
+        source = collection_operand(analyzer, source)
+        args = (source,)
         source_type = analyzer._expr_type(source)
         key = set_element_type(source_type) or list_element_type(source_type)
         if key is None:
@@ -485,11 +488,14 @@ def resolve_set_binary(
     op = node.op_code
     if op == "=":
         return False
-    first = analyzer._expr_type(node.lhs)
-    second = analyzer._expr_type(node.rhs)
-    left_key, right_key = set_element_type(first), set_element_type(second)
+    left = collection_operand(analyzer, node.lhs, sets_only=True)
+    right = collection_operand(analyzer, node.rhs, sets_only=True)
+    left_key = set_element_type(analyzer._expr_type(left))
+    right_key = set_element_type(analyzer._expr_type(right))
+    if left_key is None and right_key is None and op not in {"in", "not in"}:
+        return False
     if op in {"in", "not in"}:
-        plan = resolve_set_membership(analyzer, node, op, node.lhs, node.rhs)
+        plan = resolve_set_membership(analyzer, node, op, left, right)
     elif (
         left_key is None
         or right_key is None
@@ -504,11 +510,11 @@ def resolve_set_binary(
             SetAction.COMBINE,
             astx.RuntimeSetType(left_key),
             left_key,
-            (node.lhs, node.rhs),
+            (left, right),
             code=SET_OPERATORS[op],
         )
     elif op in COMPARISONS:
-        plan = set_comparison(op, left_key, node.lhs, node.rhs)
+        plan = set_comparison(op, left_key, left, right)
     else:
         set_error(analyzer, node, f"'{op}' is not a set operator")
         plan = None
@@ -578,23 +584,35 @@ def resolve_set_aug_assignment(
     if not isinstance(node.target, astx.Identifier):
         return False
     target = analyzer.context.scopes.resolve(node.target.name)
-    key = set_element_type(target.type_ if target is not None else None)
+    receiver: astx.DataType = node.target
+    target_type = target.type_ if target is not None else None
+    if isinstance(target_type, astx.ClassType):
+        analyzer.visit(node.target)
+        base = collection_base_access(
+            analyzer, node.target, astx.BorrowAccess.exclusive
+        )
+        if base is not None:
+            receiver = base
+            target_type = analyzer._expr_type(base)
+    key = set_element_type(target_type)
     if key is None:
         return False
     opcode = SET_OPERATORS.get(node.op_code[:-1])
     if opcode is None:
         set_error(analyzer, node, f"'{node.op_code}' is not a set update")
         return True
-    analyzer.visit(node.target)
-    if validate_set_mutation(analyzer, node, node.target):
+    if receiver is node.target:
+        analyzer.visit(node.target)
+    if validate_set_mutation(analyzer, node, receiver):
         expected = astx.RuntimeSetType(key)
         contextualize_literal(node.value, expected)
         analyze_set_operand(analyzer, node.target, node.value)
+        value = collection_operand(analyzer, node.value, sets_only=True)
         validate_assignment(
             analyzer.context.diagnostics,
             target_name="set update",
             target_type=expected,
-            value_type=analyzer._expr_type(node.value),
+            value_type=analyzer._expr_type(value),
             node=node.value,
         )
         attach_set_plan(
@@ -604,7 +622,7 @@ def resolve_set_aug_assignment(
                 SetAction.UPDATE,
                 astx.NoneType(),
                 key,
-                (node.target, node.value),
+                (receiver, value),
                 code=opcode,
             ),
         )
