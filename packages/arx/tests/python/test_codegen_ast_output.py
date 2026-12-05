@@ -4142,7 +4142,7 @@ def test_nullable_set_key_span() -> None:
 
 def test_imported_native_subclass_signature(tmp_path: Path) -> None:
     """
-    title: An imported subclass carries its inherited annotation signature.
+    title: An imported subclass forwards its local parameter to a native base.
     parameters:
       tmp_path: Temporary project containing the consumer and its dependency.
     """

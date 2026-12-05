@@ -104,57 +104,50 @@ members.
 
 ## Declaring parameters locally
 
-Each class lists its own parameters, including parameters used only to
-distinguish specializations. Importing a name leaves the header unchanged. For
-example, `@<RESULT>` declares a parameter named `RESULT` even when a declaration
-with that name is already visible. A subclass supplies its base's arguments
-explicitly.
+A class template declares its parameters in `@<...>`. Use those names in field
+and method annotations. A subclass declares its own parameters and passes
+arguments to the base in the base list. Importing or subclassing a generic class
+never introduces its parameter names into the local scope.
 
 ````arx
 ```
-title: Retry policies for typed results
+title: Typed results for numbered attempts
 ```
 
 @<RESULT>
-class RetryPolicy:
-  max_attempts: i32
+class Attempt:
+  result: RESULT
 
-  fn __init__(self, max_attempts: i32) -> none:
-    self.max_attempts = max_attempts
-
-  fn allows_retry(self, attempts: i32) -> bool:
-    return attempts < self.max_attempts
-
-
-@<RESULT>
-class RetryStats:
-  attempts: i32
+  fn read(self) -> RESULT:
+    return self.result
 
 
 @<ITEM>
-class DetailedStats(RetryStats<ITEM>):
-  failures: i32
+class NumberedAttempt(Attempt<ITEM>):
+  number: i32
+
+  fn __init__(self, number: i32, result: ITEM) -> none:
+    self.number = number
+    self.result = result
 
 
 fn main() -> i32:
-  text_policy: RetryPolicy[str] = RetryPolicy(3)
-  count_policy: RetryPolicy[i64] = RetryPolicy(1)
-  assert text_policy.allows_retry(2)
-  assert not text_policy.allows_retry(3)
-  assert not count_policy.allows_retry(1)
-  stats: DetailedStats[str] = DetailedStats()
-  stats.attempts = 2
-  stats.failures = 1
-  assert stats.attempts == 2
+  text: NumberedAttempt[str] = NumberedAttempt<str>(1, "ready")
+  count: NumberedAttempt[i64] = NumberedAttempt<i64>(2, 4294967296)
+  message: str = text.read()
+  total: i64 = count.read()
+  assert message == "ready"
+  assert total == 4294967296
+  assert count.number == 2
   return 0
 ````
 
-In `RetryPolicy[str]`, `str` identifies the operation’s result type. The class
-declares its retry limit and attempt count as `i32` for every result type. The
-annotated destination supplies the type argument to the constructor. Both
-`RetryPolicy` and `RetryStats` declare a local `RESULT`. `DetailedStats`
-forwards its own `ITEM` into the base. For `DetailedStats[str]`, the base is
-`RetryStats[str]`.
+`NumberedAttempt<str>(1, "ready")` binds the local `ITEM` to `str` and calls the
+initializer. The explicit base `Attempt<ITEM>` binds `Attempt`’s own `RESULT` to
+that same type. The inherited field `result` therefore stores a `str` and
+`read()` returns a `str`. The annotation `NumberedAttempt[str]` names that
+concrete type. In the second call the initializer, field and return type all use
+`i64`. The attempt number stays `i32` in both.
 
 ### Type and value parameters
 

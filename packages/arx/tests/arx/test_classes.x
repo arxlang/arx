@@ -232,12 +232,12 @@ class WideCell(CountedCell<T>):
   title: Forward the type parameter to inherited members
   ```
 
-@<T>
+@<COUNT>
 class Meter(BaseCounter):
   ```
-  title: Declare a type parameter above an ordinary base
+  title: Store a typed count alongside an ordinary inherited field
   ```
-  ticks: i32
+  ticks: COUNT
 
 
 @<key, value>
@@ -267,10 +267,10 @@ fn test_annotation_contracts() -> none:
   assert inherited.measure() == 4294967296
   assert inherited.value == 41
   assert inherited.reads == 2
-  selected: Meter[str] = Meter()
-  selected.ticks = 7
-  assert selected.value == 41
-  assert selected.ticks == 7
+  meter: Meter[i64] = Meter<i64>()
+  meter.ticks = 4294967296
+  assert meter.value == 41
+  assert meter.ticks == 4294967296
 
 
 @<T, N: Value[i64]>

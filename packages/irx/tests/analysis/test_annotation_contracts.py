@@ -705,9 +705,16 @@ def test_method_parameter_must_exist_in_every_alternative() -> None:
     assert "app.x:7:9" in str(raised.value)
 
 
-def test_constructor_specialization_must_belong_to_named_class() -> None:
+@pytest.mark.parametrize("explicit", [False, True])
+@pytest.mark.parametrize("callee", ["Left", "Right"])
+def test_constructor_specialization_must_belong_to_named_class(
+    explicit: bool, callee: str
+) -> None:
     """
-    title: Reject a host constructor carrying another class's application.
+    title: Check nominal identity for explicit and contextual construction.
+    parameters:
+      explicit: Attach the specialization to the host constructor.
+      callee: Class named in the constructor call.
     """
     slot = astx.AnnotationSlot("T", "Any", "required", DECL)
     left = astx.ClassDefStmt(
@@ -716,14 +723,37 @@ def test_constructor_specialization_must_belong_to_named_class() -> None:
     right = astx.ClassDefStmt(
         "Right", annotation_contract=contract("Right", slot)
     )
-    other = astx.AnnotationApply(name("Right"), (astx.Int32(),), loc=USE)
-    call = astx.ClassConstruct("Left", specialization=other, loc=USE)
+    target = astx.AnnotationApply(name("Right"), (astx.Int32(),), loc=USE)
+    call = astx.ClassConstruct(
+        callee, specialization=target if explicit else None, loc=USE
+    )
     fn = returning("check", astx.Arguments(), astx.LiteralInt8(1))
-    fn.body.nodes.insert(0, call)
-    with pytest.raises(
-        SemanticError, match="specialization does not match constructor"
-    ) as raised:
-        analyze(make_module("app", left, right, fn))
+    fn.body.nodes.insert(
+        0, astx.VariableDeclaration("item", target, value=call)
+    )
+    module = make_module("app", left, right, fn)
+    if callee == "Right":
+        view = analyze(module)
+        assert isinstance(view, astx.Module)
+        checked = next(
+            n for n in view.nodes if isinstance(n, astx.FunctionDef)
+        )
+        item = checked.body.nodes[0]
+        assert isinstance(item, astx.VariableDeclaration)
+        assert isinstance(item.type_, astx.ClassType)
+        assert isinstance(item.value, astx.ClassConstruct)
+        plan = cast(
+            SemanticInfo, item.value.semantic
+        ).resolved_class_construction
+        assert plan is not None and plan.class_.name == item.type_.name
+        return
+    message = (
+        "specialization does not match constructor"
+        if explicit
+        else "requires a matching annotated destination"
+    )
+    with pytest.raises(SemanticError, match=message) as raised:
+        analyze(module)
     assert "app.x:7:9" in str(raised.value)
 
 
@@ -748,3 +778,51 @@ def test_diamond_rejects_distinct_values_for_one_ancestor() -> None:
     ) as raised:
         analyze(module)
     assert "app.x:7:9" in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("parameter", "argument", "message"),
+    [
+        ("ITEM", None, "requires explicit arguments"),
+        ("ITEM", name("RESULT"), "unknown annotation name 'RESULT'"),
+        ("ITEM", astx.ClassType("Base"), "requires a concrete class type"),
+        ("Base", astx.Int32(), "shadows base"),
+    ],
+)
+def test_base_arguments_use_the_derived_parameter_scope(
+    parameter: str, argument: astx.DataType | None, message: str
+) -> None:
+    """
+    title: Require an explicit mapping in the scope of the derived template.
+    parameters:
+      parameter: Name introduced by the derived class.
+      argument: Type supplied to the base or None for a bare base.
+      message: Expected error in the derived header.
+    """
+    result = astx.AnnotationSlot("RESULT", "Any", "required", DECL)
+    base = astx.ClassDefStmt(
+        "Base", annotation_contract=contract("Base", result)
+    )
+    local = astx.AnnotationSlot(parameter, "Any", "required", USE)
+    parent = astx.ClassType("Base")
+    if argument is not None:
+        use = astx.AnnotationApply(name("Base"), (argument,), loc=USE)
+        parent = astx.SpecializedBase(use)
+    cls = astx.ClassDefStmt(
+        "Child", bases=[parent], annotation_contract=contract("Child", local)
+    )
+    with pytest.raises(SemanticError, match=message):
+        analyze(make_module("app", base, cls))
+
+
+def test_explicit_arguments_cannot_break_an_inheritance_cycle() -> None:
+    """
+    title: Reject an unused template that names itself as a fixed base.
+    """
+    header = contract("Loop", value_slot("N"))
+    use = astx.AnnotationApply(name("Loop"), (astx.LiteralInt8(1),), loc=USE)
+    cls = astx.ClassDefStmt(
+        "Loop", annotation_contract=header, bases=[astx.SpecializedBase(use)]
+    )
+    with pytest.raises(SemanticError, match="inheritance: Loop -> Loop"):
+        analyze(make_module("app", cls))

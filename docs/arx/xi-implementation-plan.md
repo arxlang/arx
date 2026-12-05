@@ -159,9 +159,9 @@ class list:
 ```
 
 Ordinary classes also declare their own parameters. See the
-[tested retry policy example](classes.md#declaring-parameters-locally). The
+[tested numbered attempt example](classes.md#declaring-parameters-locally). The
 documentation test compiles and executes that exact program for
-`RetryPolicy[str]` and `RetryPolicy[i64]`.
+`NumberedAttempt[str]` and `NumberedAttempt[i64]`.
 
 ## Baseline and ownership
 
@@ -355,12 +355,12 @@ M1 even if later milestones are postponed.
 
 ## M2. Declare a parameterized Arx class
 
-A package declares `@<RESULT>` before `class RetryPolicy:` and an importing
-application uses policies for two result types. The same mechanism supports
-multiple slots, for example `@<KEY, VALUE>` before `class Pair:`. This tests
-ordered binding independently of built-in names. The slots describe the
-annotation structure. Using a slot in a field or method additionally requires
-the ordinary class implementation to support that concrete type.
+A package declares `@<RESULT>` before `class Attempt:` and uses `RESULT` for the
+stored result and the return type of `read()`. A subclass declares `@<ITEM>` and
+passes `ITEM` to `Attempt<ITEM>`. An importing application can construct the
+subclass with `str` and `i64` and read the corresponding concrete types. A
+template with two parameters, such as `@<KEY, VALUE>`, can likewise use each
+parameter as the type of a separate field.
 
 ### Files, symbols, and handoff
 
@@ -550,8 +550,8 @@ Applications construct a specialization and use its declared method.
 ```arx
 @<ELEMENT>
 class Samples:
-  fn __init__(self, initial: i32) -> none
-  fn read(self) -> i32
+  fn __init__(self, initial: ELEMENT) -> none
+  fn read(self) -> ELEMENT
 ```
 
 ```arx
@@ -559,7 +559,7 @@ import Samples from acme.samples
 
 
 fn check_samples() -> i32:
-  sample: Samples[i32] = Samples(7)
+  sample: Samples[i32] = Samples<i32>(7)
   alias: Samples[i32] = sample
   assert alias.read() == 7
   return 0
