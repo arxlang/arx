@@ -28,11 +28,11 @@ class set:
   fn issuperset(self, other: &set[ELEMENT]) -> bool
   fn isdisjoint(self, other: &set[ELEMENT]) -> bool
 
-@<DTYPE, *DIMS: Value[i64]+> | <DTYPE, ...>
+@<DTYPE, *DIMS: Value[i64]+ | ...>
 class tensor:
   ...
 
-@<**COLUMNS+> | <...>
+@<**COLUMNS+ | ...>
 class dataframe:
   fn nrows(self) -> i64
   fn ncols(self) -> i64

@@ -386,7 +386,7 @@ def test_native_and_nominal_schema_specializations() -> None:
     """
     source = """
     import dataframe as Frame from builtins.collections
-    @<**COLUMNS+> | <...>
+    @<**COLUMNS+>
     class dataframe:
       count: i32 = 1
     type Label = str | none
@@ -420,7 +420,8 @@ def test_native_and_nominal_schema_specializations() -> None:
         ("type Shape[x: Any, x: Any]", "duplicate annotation slot"),
         ("type Shape[x: Any] | [x: Value[i64]]", "disagree"),
         (
-            "@<X> | <...>\nclass Row:\n  value: X",
+            "@<**COLUMNS+ | ...>\nclass Row:\n"
+            "  fn record(self, **values: COLUMNS) -> none:\n    return none",
             "every alternative",
         ),
         (

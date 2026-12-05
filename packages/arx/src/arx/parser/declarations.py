@@ -762,7 +762,7 @@ class DeclarationParserMixin(ParserMixinBase):
     @typechecked
     def parse_template_header(self) -> ParsedDeclarationPrefixes:
         """
-        title: Parse a declaration's local parameters and alternatives.
+        title: Parse one template header with an optional runtime layout.
         returns: Declaration prefix with the full header location.
         """
         prefix = self.tokens.cur_tok.location
@@ -770,36 +770,48 @@ class DeclarationParserMixin(ParserMixinBase):
             prefix.line, prefix.col, source_name=prefix.source_name
         )
         self._consume_operator("@")
-        alternatives = []
-        while True:
-            previous = self.tokens.ignore_indentation
-            self.tokens.ignore_indentation = True
-            try:
-                self._consume_operator("<")
-                entries = self.parse_template_entries(header, ">")
-                end = self.tokens.cur_tok.location
-            finally:
-                self.tokens.ignore_indentation = previous
-            self._consume_operator(">")
-            alternatives.append(entries)
-            if not self._is_operator("|"):
-                break
-            self._consume_operator("|")
+        previous = self.tokens.ignore_indentation
+        self.tokens.ignore_indentation = True
+        marker = None
+        try:
+            self._consume_operator("<")
+            entries = self.parse_template_entries(header, ">")
+            if self._is_operator("|"):
+                self._consume_operator("|")
+                loc = self.tokens.cur_tok.location
+                self.consume_ellipsis()
+                marker = astx.AnnotationSlot(None, "...", "required", loc)
+                if self._is_operator(","):
+                    self._consume_operator(",")
+                if not self._is_operator(">"):
+                    raise ParserException(
+                        "'| ...' must end the template header",
+                        self.tokens.cur_tok.location,
+                    )
+            end = self.tokens.cur_tok.location
+        finally:
+            self.tokens.ignore_indentation = previous
+        self._consume_operator(">")
+        if self._is_operator("|"):
+            raise ParserException(
+                "'|' must be inside a single template header",
+                self.tokens.cur_tok.location,
+            )
         header.end_line = end.line
         header.end_col = end.col + 1
         result = ParsedDeclarationPrefixes(
             loc=header, description="template parameter block"
         )
-        if len(alternatives) == 1 and all(
-            isinstance(p, astx.TemplateParam) for p in entries
-        ):
+        if marker is not None:
+            static = self.class_pattern(entries)
+            runtime = astx.AnnotationPattern((*static.slots[:-1], marker))
+            result.patterns = (static, runtime)
+        elif all(isinstance(p, astx.TemplateParam) for p in entries):
             result.template_params = cast(
                 tuple[astx.TemplateParam, ...], entries
             )
         else:
-            result.patterns = tuple(
-                self.class_pattern(a) for a in alternatives
-            )
+            result.patterns = (self.class_pattern(entries),)
         return result
 
     @private
@@ -872,7 +884,7 @@ class DeclarationParserMixin(ParserMixinBase):
         parameters:
           header: Location shared by the parameter declarations.
           close: Closing delimiter of this group.
-        returns: Ordered parameters, groups and ellipsis markers.
+        returns: Local parameters and nested groups in order.
         """
         if self._is_operator(close):
             raise ParserException(
@@ -896,13 +908,6 @@ class DeclarationParserMixin(ParserMixinBase):
                         "required",
                         token.location,
                         pattern.slots,
-                    )
-                )
-            elif self._is_operator("."):
-                self.consume_ellipsis()
-                entries.append(
-                    astx.AnnotationSlot(
-                        None, "...", "required", token.location
                     )
                 )
             else:
@@ -958,6 +963,8 @@ class DeclarationParserMixin(ParserMixinBase):
                             cardinality="+" if minimum else "*",
                         )
                     )
+                    if minimum and close == ">" and self._is_operator("|"):
+                        break
                 else:
                     entries.append(param)
             if not self._is_operator(close):

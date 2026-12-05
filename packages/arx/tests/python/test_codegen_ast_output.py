@@ -4396,12 +4396,12 @@ fn main() -> i32:
             "requires explicit arguments",
         ),
         (
-            "@<*SIZES: Value[i8]+> | <...>\nclass Sizes:\n  n: i32\n"
+            "@<*SIZES: Value[i8]+ | ...>\nclass Sizes:\n  n: i32\n"
             "type Empty = Sizes[]",
             "expects at least 1",
         ),
         (
-            "@<**COLUMNS+> | <...>\nclass Schema:\n  n: i32\n"
+            "@<**COLUMNS+ | ...>\nclass Schema:\n  n: i32\n"
             "type Empty = Schema[]",
             "expects at least 1",
         ),
@@ -4410,7 +4410,6 @@ fn main() -> i32:
             "@<*ARGS>\nclass Bad(Base<ARGS>):\n  y: i32",
             "pack forwarding in base arguments",
         ),
-        ("@<T> | <U>\nclass Bad:\n  n: i32", "overlapping"),
         (
             "@<[*ARGS], ARGS>\nclass Bad:\n  n: i32",
             "duplicate annotation slot",

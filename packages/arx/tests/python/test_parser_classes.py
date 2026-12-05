@@ -717,11 +717,21 @@ fn main() -> i32:
         "@ [T]",
         "@<type Contract>",
         "@<pkg.Contract>",
-        "@<T> | <>",
+        "@<T> | <U>",
+        "@<DTYPE, *DIMS: Value[i64]+> | <DTYPE, ...>",
+        "@<**COLUMNS+> | <...>",
+        "@<T, ...>",
+        "@<T | ...>",
+        "@<*DIMS: Value[i64] | ...>",
+        "@<**COLUMNS+ | OTHER>",
+        "@<**COLUMNS+ | ..>",
+        "@<**COLUMNS+ | ..., T>",
+        "@<**COLUMNS+, | ...>",
+        "@<[*DIMS: Value[i64]+ | ...]>",
         "@<**>",
         "@<*>",
         "@<T+>",
-        "@<T> | <...>\n@<U>",
+        "@<**COLUMNS+ | ...>\n@<U>",
         "@<T>\n@<*ARGS>",
     ],
 )
@@ -742,7 +752,7 @@ def test_reject_obsolete_or_malformed_class_header(
         Parser().parse(Lexer().lex(), source_kind=kind)
 
 
-def test_located_interface_alternatives() -> None:
+def test_located_interface_layouts() -> None:
     """
     title: Preserve the entire local header and its constrained value pack.
     """
@@ -750,9 +760,10 @@ def test_located_interface_alternatives() -> None:
 title: Header
 ```
 @<
-  ELEMENT,
-  *SIZES: Value[i64]+,
-> | <ELEMENT, ...>
+  ELEMENT: i32 | i64,
+  *SIZES: Value[i64]+ |
+    ...,
+>
 class Tensor:
   ...
 """)
@@ -762,13 +773,15 @@ class Tensor:
     local = cls.annotation_contract
     assert isinstance(local, astx.AnnotationContractDecl)
     assert local.name == "Tensor"
-    assert (local.loc.line, local.loc.end_line) == (4, 7)
+    assert (local.loc.line, local.loc.end_line, local.loc.end_col) == (4, 8, 2)
     static, dynamic = local.alternatives
     elem, dims = static.slots
-    assert elem.name == "ELEMENT" and isinstance(
-        elem.bound, astx.UniversalTypeBound
-    )
+    assert elem.name == "ELEMENT" and isinstance(elem.bound, astx.UnionType)
+    assert [type(t) for t in elem.bound.members] == [astx.Int32, astx.Int64]
     assert (dims.name, dims.kind, dims.cardinality) == ("SIZES", "Value", "+")
     assert isinstance(dims.value_type, astx.Int64)
     assert dims.loc.line == 6
-    assert dynamic.slots[1].kind == "..."
+    shared, marker = dynamic.slots
+    assert shared is elem
+    assert marker.kind == "..."
+    assert (marker.loc.line, marker.loc.col) == (7, 5)

@@ -669,9 +669,9 @@ type DataFrame[columns: Field+] | [...]
 
 Examples to preserve are `tensor[i32, 2, 3]`, `tensor[i32, ...]`,
 `dataframe[id: i64, label: str | none]` and `dataframe[...]`. An application
-class with the local header `@<**COLUMNS+> | <...>` can consume either form.
+class with the local header `@<**COLUMNS+ | ...>` can consume either form.
 Native operations require a registered provider. The builtin tensor declares
-`@<DTYPE, *DIMS: Value[i64]+> | <DTYPE, ...>`.
+`@<DTYPE, *DIMS: Value[i64]+ | ...>`.
 
 1. Reuse M2’s named entries and repeated groups in ASTx `annotations.py`; reuse
    M2’s integer literals and introduce the literal ellipsis and distinguishable

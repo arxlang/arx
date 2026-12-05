@@ -429,7 +429,10 @@ class TypeParserMixin(ParserMixinBase):
         """
         for _ in range(3):
             if not self._is_operator("."):
-                raise ParserException("Runtime-layout marker must be '...'.")
+                raise ParserException(
+                    "Runtime-layout marker must be '...'.",
+                    self.tokens.cur_tok.location,
+                )
             self._consume_operator(".")
 
     def _default_value_for_type(self, data_type: astx.DataType) -> astx.Expr:

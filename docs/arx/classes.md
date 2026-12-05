@@ -197,19 +197,25 @@ positional parameter. `[strict: bool]` supplies one required keyword-only
 parameter. A method can forward those parameters with `callee(*args, **kwargs)`.
 Named arguments may be supplied in any order.
 
-### Alternative class signatures
+### Static and runtime collection layouts
 
-A class can list distinct signatures separated by `| <...>` after the first
-angle group. Each alternative declares its own parameters. A trailing `+` on a
-pack requires at least one entry. The bundled tensor interface declares
-`@<DTYPE, *DIMS: Value[i64]+> | <DTYPE, ...>`. The first alternative matches
-`tensor[i32, 2, 3]`. The second matches `tensor[i32, ...]` in a function
-parameter. The dataframe interface declares `@<**COLUMNS+> | <...>` for
-`dataframe[id: i64]` and `dataframe[...]`. An empty application matches neither
-signature. The compiler rejects overlapping alternatives and members that depend
-on a name missing from an alternative. Declaring these parameters on an ordinary
-class gives it its own nominal identity. Native operations require a registered
-implementation.
+A class has one `@<...>` header. In `@<T: i32 | i64>`, the union specifies the
+types allowed for `T`. The native collections also need to describe whether
+their layout is known at compile time.
+
+- Tensor declares `@<DTYPE, *DIMS: Value[i64]+ | ...>`. In `tensor[i32, 2, 3]`,
+  `DTYPE` is `i32` and `DIMS` contains two extents. A function accepting
+  `tensor[i32, ...]` knows the element type and reads the shape at runtime.
+  `DTYPE` is required in both cases.
+- Dataframe declares `@<**COLUMNS+ | ...>`. In `dataframe[id: i64]` the column
+  name and type are known at compile time. [`read_csv`](csv.md) returns
+  `dataframe[...]` because the file determines the schema.
+
+The `+` requires at least one static entry. The optional `| ...` applies only to
+that final nonempty pack. At the use site, supply the static entries or the
+single `...` marker. An omitted pack and a mixture of entries and `...` are
+invalid. The runtime form leaves the static pack unbound, so members cannot
+require that pack. Native operations require a registered implementation.
 
 ## Modifier Rules
 
