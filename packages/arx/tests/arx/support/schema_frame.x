@@ -70,8 +70,16 @@ class MyDF:
     return MyDF<**SELECTED>(selected)
 
   fn __slice__(
-    self, start: nullable[i64], stop: nullable[i64], step: nullable[i64]
+    self, start: i64 = 0, stop: i64 = self.rows, step: i64 = 1
   ) -> MyDF[**SCHEMA]:
+    ```
+    title: Copy the same interval from every column
+    parameters:
+      start: Inclusive row offset, relative to the end when negative.
+      stop: Exclusive row offset, defaulting to the current length.
+      step: Distance between rows. This implementation accepts one.
+    returns: Independent snapshot with the original element types.
+    ```
     selected: Record[MapTypes[SCHEMA, MySeries]] = Record()
     for key in SCHEMA:
       selected[key] = self.columns[key][start:stop:step]

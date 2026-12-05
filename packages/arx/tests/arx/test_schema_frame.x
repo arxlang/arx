@@ -33,7 +33,18 @@ fn test_owned_frame() -> none:
   sliced: MyDF[id: i64, score: f32] = frame[1:3]
   assert sliced.nrows() == 2
   assert sliced.score.get(0) == 3.5
+  tail: MyDF[id: i64, score: f32] = frame[-2:]
+  assert tail.nrows() == 2
+  assert tail.score.get(1) == 4.5
+  whole: MySeries[i64] = id[:]
+  assert whole.get(2) == 9
   caught: bool = false
+  try:
+    frame[::2]
+  except ValueError:
+    caught = true
+  assert caught
+  caught = false
   try:
     frame.append(id=10, score=5.5)
   except ValueError:

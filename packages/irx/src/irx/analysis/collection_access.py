@@ -164,23 +164,31 @@ def resolve_schema_selection(
     if isinstance(node, astx.SubscriptExpr) and node.is_slice:
         if "__slice__" not in cls.method_groups:
             return False
-        bounds = tuple(
-            astx.Cast(value, astx.NullableType(astx.Int64()))
-            if isinstance(value, astx.LiteralNone)
-            else cast(astx.DataType, value)
-            for value in (node.lower, node.upper, node.step)
+        names = ("start", "stop", "step")
+        bounds = (node.lower, node.upper, node.step)
+        keywords = tuple(
+            astx.KeywordArgument(
+                name, cast(astx.DataType, bound), loc=bound.loc
+            )
+            for name, bound in zip(names, bounds, strict=True)
+            if not isinstance(bound, astx.LiteralNone)
         )
-        call = astx.MethodCall(node.value, "__slice__", bounds)
+        call = astx.MethodCall(node.value, "__slice__", (), keywords=keywords)
         call.loc = node.loc
         analyzer.resolve_receiver_method(call)
         dispatch = analyzer._semantic(call).resolved_method_call
-        if dispatch and any(
-            not same_type(param.type_, astx.NullableType(astx.Int64()))
-            for param in dispatch.function.prototype.args
-        ):
-            analyzer.context.diagnostics.add(
-                "slice bounds must be nullable[i64]", node=node
-            )
+        if dispatch:
+            params = tuple(dispatch.function.prototype.args)
+            if tuple(param.name for param in params) != names or any(
+                not same_type(param.type_, astx.Int64())
+                or not analyzer._argument_has_default(param)
+                for param in params
+            ):
+                analyzer.context.diagnostics.add(
+                    "slice hooks require defaulted i64 bounds "
+                    "start, stop and step",
+                    node=node,
+                )
         actual = analyzer._expr_type(call)
         if actual is not None and not same_type(
             actual, analyzer._expr_type(node.value)

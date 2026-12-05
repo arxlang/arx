@@ -68,14 +68,21 @@ class MySeries:
     return result
 
   fn __slice__(
-    self, start: nullable[i64], stop: nullable[i64], step: nullable[i64]
+    self, start: i64 = 0, stop: i64 = self.size(), step: i64 = 1
   ) -> MySeries[T]:
-    stride: i64 = fill_null(step, 1)
-    if stride != 1:
+    ```
+    title: Copy a contiguous slice of the owned values
+    parameters:
+      start: Inclusive row offset, relative to the end when negative.
+      stop: Exclusive row offset, defaulting to the current length.
+      step: Distance between rows. This implementation accepts one.
+    returns: Independent snapshot with the original element types.
+    ```
+    if step != 1:
       raise ValueError("column slice requires unit stride")
     size: i64 = self.size()
-    begin: i64 = fill_null(start, 0)
-    end: i64 = fill_null(stop, size)
+    begin: i64 = start
+    end: i64 = stop
     if begin < 0:
       begin = begin + size
     if end < 0:

@@ -588,14 +588,31 @@ def test_frame_selection_contract(body: str, message: str) -> None:
         "@<**F+>\nclass Frame:\n"
         "  @<**S>\n  fn __project__(self) -> Frame[**F]:\n    return self\n"
         "  @<**S>\n  fn __columns__(self) -> Frame[**F]:\n    return self\n"
-        "  fn __slice__(self, a: nullable[i64], b: nullable[i64], "
-        "c: nullable[i64]) -> bool:\n"
+        "  fn __slice__(self, start: i64 = 0, stop: i64 = 0, "
+        "step: i64 = 1) -> bool:\n"
         "    return true\n"
         "  fn append(self, **row: F) -> none:\n    return\n"
         "fn use(f: Frame[id: i64, score: f32], key: str) -> none:\n"
         f"  {body}\n"
     )
     with pytest.raises(SemanticError, match=message):
+        analyze(module)
+
+
+@pytest.mark.parametrize("start", ["start: i64", "start: i32 = 0"])
+def test_slice_hook_bounds(start: str) -> None:
+    """
+    title: Reject slice hooks without three defaulted signed 64-bit bounds.
+    parameters:
+      start: Invalid first parameter supplied by the hook author.
+    """
+    module = _parse(
+        "class Window:\n"
+        f"  fn __slice__(self, {start}, stop: i64 = 0, step: i64 = 1) "
+        "-> Window:\n    return self\n"
+        "fn use(w: Window) -> Window:\n  return w[1:2]\n"
+    )
+    with pytest.raises(SemanticError, match="defaulted i64 bounds"):
         analyze(module)
 
 
