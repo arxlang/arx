@@ -392,7 +392,15 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
             (is_none_type(lhs_type) and is_none_type(rhs_type))
             or (is_string_type(lhs_storage) and is_string_type(rhs_storage))
             or (
-                isinstance(lhs_type, (astx.ClassType, astx.OpaqueHandleType))
+                isinstance(
+                    lhs_type,
+                    (
+                        astx.ClassType,
+                        astx.OpaqueHandleType,
+                        astx.TypeDescriptorType,
+                        astx.SchemaMapType,
+                    ),
+                )
                 and same_type(lhs_type, rhs_type)
             )
         )
@@ -831,6 +839,15 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
                 "file operators and reassignment are unsupported",
                 node=node,
                 code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,
+            )
+            return
+        if (
+            node.op_code == "="
+            and isinstance(node.lhs, (astx.SubscriptExpr, astx.FieldAccess))
+            and self._semantic(node.lhs).metadata_query
+        ):
+            self.context.diagnostics.add(
+                "schema metadata is read-only", node=node.lhs
             )
             return
         if (

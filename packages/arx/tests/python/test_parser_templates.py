@@ -495,3 +495,69 @@ def test_static_and_value_spreads_are_distinct() -> None:
     assert (location.col, field.loc.col) == (26, 33)
     assert isinstance(call.args[0], astx.PackExpansion)
     assert isinstance(call.keywords[0].value, astx.PackExpansion)
+
+
+@pytest.mark.parametrize(
+    ("expression", "message"),
+    [
+        ("f.advance(true)", "argument|overload|matching"),
+        ('alias["id"] = alias["id"]', "read-only"),
+        ('alias["id"].nullable = true', "read-only"),
+        ("n: Type = alias[42]", "one string key"),
+    ],
+)
+def test_schema_rejections(expression: str, message: str) -> None:
+    """
+    title: Reject incompatible arguments and mutation through metadata aliases.
+    parameters:
+      expression: Operation on a concrete frame or its metadata alias.
+      message: Diagnostic for the violated contract.
+    """
+    module = _parse(
+        "@<**FIELDS>\nclass Frame:\n"
+        "  schema: const :: Map[str, Type] = FIELDS\n"
+        '  fn advance(self, x: FIELDS["id"]) -> none:\n    return\n'
+        "fn main() -> i32:\n  f: Frame[id: i32] = Frame()\n"
+        "  alias: Map[str, Type] = f.schema\n"
+        f"  {expression}\n  return 0\n"
+    )
+    with pytest.raises(SemanticError, match=message):
+        analyze(module)
+
+
+def test_runtime_name_in_type_projection() -> None:
+    """
+    title: Require a static key when a projection determines storage.
+    """
+    module = _parse(
+        "@<**FIELDS>\nclass Frame:\n"
+        "  fn use(self, key: str) -> i32:\n"
+        "    x: FIELDS[key] = 1\n    return x\n"
+        "fn main() -> i32:\n  f: Frame[id: i32] = Frame()\n"
+        '  return f.use("id")\n'
+    )
+    with pytest.raises(SemanticError, match="requires a static string key"):
+        analyze(module)
+
+
+@pytest.mark.parametrize("spread", ["*FIELDS", "**FIELDS"])
+def test_standalone_schema_spread(spread: str) -> None:
+    """
+    title: Require an argument list to receive a pack expansion.
+    parameters:
+      spread: Standalone expansion used as a field initializer.
+    """
+    with pytest.raises(ParserException, match="Expected an expression"):
+        _parse("@<**FIELDS>\nclass Info:\n  value: Type = " + spread + "\n")
+
+
+def test_empty_positional_type_projection() -> None:
+    """
+    title: Reject indexing a statically empty positional type pack.
+    """
+    module = _parse(
+        "@<*ARGS>\nfn dtype() -> Type:\n  return ARGS[0]\n"
+        "fn main() -> i32:\n  t: Type = dtype<>()\n  return 0\n"
+    )
+    with pytest.raises(SemanticError, match="type pack index out of bounds"):
+        analyze(module)

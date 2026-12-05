@@ -1898,8 +1898,10 @@ class SemanticAnalyzerCore(BaseVisitor):
             self._resolve_declared_type(nullable_class, node=node)
             self._set_type(type_, type_)
             return type_
-        # A template bound lists alternatives; it does not own union storage.
-        if storage_required or not isinstance(type_, astx.UnionType):
+        # Static column metadata does not require scalar storage.
+        if storage_required or not isinstance(
+            type_, (astx.UnionType, astx.ColumnType, astx.NullableType)
+        ):
             validate_column_declaration(self, type_, node)
         if (
             storage_required

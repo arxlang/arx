@@ -44,7 +44,9 @@ from irx.analysis.resolved_nodes import (
     FailedInferenceType,
     SemanticBinding,
     SemanticInfo,
+    StaticMetadata,
     StaticValueSequence,
+    TypeDescriptor,
 )
 from irx.analysis.session import CompilationSession
 from irx.analysis.sets import supports_set_key
@@ -436,6 +438,12 @@ def match_slots(
             arg.entry_type = slot.value_type
         if arg is None:
             return False
+        if isinstance(arg, astx.AnnotationGroup) and arg.entry_kind == "Field":
+            arg.field_positions = {
+                label: index
+                for index, label in enumerate(arg.labels)
+                if label is not None
+            }
         result.append((slot.name, arg))
     if not repeated and size > len(slots):
         return arity_error()
@@ -473,6 +481,24 @@ class ForwardedInteger(astx.TemplateTypeVar):
 
 @private
 @typechecked
+def static_text_error(value: str) -> str | None:
+    """
+    title: Validate a decoded key against the language string representation.
+    parameters:
+      value: Decoded key or field label.
+    returns: A diagnostic when the key cannot be represented losslessly.
+    """
+    if "\0" in value:
+        return "static string contains NUL"
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        return "static string requires valid Unicode scalar values"
+    return None
+
+
+@private
+@typechecked
 def match_slot(
     slot: astx.AnnotationSlot,
     arg: astx.DataType,
@@ -488,6 +514,13 @@ def match_slot(
       context: Current semantic analysis.
     returns: Normalized argument on success.
     """
+    if (
+        slot.kind == "Field"
+        and label is not None
+        and (error := static_text_error(label))
+    ):
+        context.diagnostics.add(error, node=arg)
+        return None
     if isinstance(arg, SymbolicEntry):
         if slot.cardinality == "required" or slot.kind != arg.slot.kind:
             context.diagnostics.add(
@@ -728,13 +761,49 @@ def native_collection_type(
 
 @private
 @typechecked
-def identity(value: object) -> object:
+def identity(value: object, *, descriptor: bool = False) -> object:
     """
     title: Encode concrete type structure without aliases or coordinates.
     parameters:
       value: Source node or nested component.
+      descriptor: Require a concrete, inspectable type at every level.
     returns: Canonical structure used to derive a specialization name.
     """
+    if (
+        descriptor
+        and isinstance(value, astx.DataType)
+        and not isinstance(
+            value,
+            (
+                astx.Integer,
+                astx.Floating,
+                astx.Boolean,
+                astx.String,
+                astx.NoneType,
+                astx.Date,
+                astx.Time,
+                astx.Timestamp,
+                astx.DateTime,
+                astx.Bytes,
+                astx.NullableType,
+                astx.ColumnType,
+                astx.UnionType,
+                astx.ListType,
+                astx.RuntimeSetType,
+                astx.SequenceType,
+                astx.RangeType,
+                astx.SeriesType,
+                astx.TensorType,
+                astx.DataFrameType,
+                astx.ClassType,
+                astx.StructType,
+                astx.TypeDescriptorType,
+                astx.SchemaMapType,
+                astx.CallableType,
+            ),
+        )
+    ):
+        raise ValueError(f"unsupported descriptor kind {type(value).__name__}")
     if isinstance(value, astx.Literal):
         return ["value", type(value.type_).__name__, value.value]
     if isinstance(value, astx.AnnotationGroup):
@@ -742,7 +811,7 @@ def identity(value: object) -> object:
             "group",
             value.entry_kind,
             value.labels,
-            [identity(arg) for arg in value.arguments],
+            [identity(arg, descriptor=descriptor) for arg in value.arguments],
         ]
     if isinstance(value, astx.ClassType):
         return ["class", value.module_key, value.resolved_name or value.name]
@@ -751,15 +820,22 @@ def identity(value: object) -> object:
     if isinstance(value, astx.UnionType):
         return [
             "union",
-            sorted(json.dumps(identity(arg)) for arg in value.members),
+            sorted(
+                json.dumps(identity(arg, descriptor=descriptor))
+                for arg in value.members
+            ),
         ]
     if isinstance(value, astx.DataFrameColumn):
-        return [value.name, identity(value.type_), value.nullable]
+        return [
+            value.name,
+            identity(value.type_, descriptor=descriptor),
+            value.nullable,
+        ]
     if isinstance(value, astx.DataType):
         return [
             type(value).__name__,
             {
-                name: identity(item)
+                name: identity(item, descriptor=descriptor)
                 for name, item in vars(value).items()
                 if name
                 not in {
@@ -779,10 +855,41 @@ def identity(value: object) -> object:
             },
         ]
     if isinstance(value, (tuple, list)):
-        return [identity(item) for item in value]
+        return [identity(item, descriptor=descriptor) for item in value]
     if isinstance(value, (str, int, bool)) or value is None:
         return value
     raise TypeError(f"unsupported annotation component {type(value).__name__}")
+
+
+@private
+@typechecked
+def describe_type(
+    type_: astx.DataType, site: astx.AST, context: SemanticContext
+) -> TypeDescriptor:
+    """
+    title: Identify the concrete type independently of spelling and location.
+    parameters:
+      type_: Resolved type selected in the declaring lexical environment.
+      site: Expression requesting its metadata.
+      context: Current analysis and diagnostics.
+    returns: Canonical descriptor used by type and schema values.
+    """
+    type_ = normalize_nullable_shorthand(type_)
+    try:
+        key = identity(type_, descriptor=True)
+    except (TypeError, ValueError) as error:
+        context.diagnostics.add(
+            str(error), node=site, code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH
+        )
+        return TypeDescriptor("invalid", False)
+    return TypeDescriptor(
+        json.dumps(key, sort_keys=True, separators=(",", ":")),
+        isinstance(type_, (astx.NullableType, astx.NoneType))
+        or (
+            isinstance(type_, astx.UnionType)
+            and any(isinstance(t, astx.NoneType) for t in type_.members)
+        ),
+    )
 
 
 @private
@@ -1624,6 +1731,27 @@ class AnnotationTree:
                     literal.loc = value.loc
                     result.append(literal)
                 continue
+            if (
+                pack is None
+                and isinstance(static, astx.AnnotationGroup)
+                and (
+                    (static.entry_kind == "Field" and keyword)
+                    or (static.entry_kind == "Any" and not keyword)
+                )
+            ):
+                for label, entry in zip(
+                    static.labels, static.arguments, strict=True
+                ):
+                    descriptor = StaticMetadata(
+                        describe_type(entry, value, self.resolver.context),
+                        value.loc,
+                    )
+                    result.append(
+                        astx.KeywordArgument(label, descriptor, loc=value.loc)
+                        if label is not None
+                        else descriptor
+                    )
+                continue
             if pack is None or (pack[0] == "**") != keyword:
                 self.resolver.context.diagnostics.add(
                     "unknown or incompatible forwarded pack", node=value
@@ -1678,6 +1806,40 @@ class AnnotationTree:
         result = self.rewrite(value, argument=True)
         assert isinstance(result, astx.DataType)
         return result
+
+    def project(
+        self, group: astx.AnnotationGroup, key: astx.AST
+    ) -> astx.DataType:
+        """
+        title: Project one concrete type from a bound pack in source order.
+        parameters:
+          group: Bound positional types or named schema.
+          key: Static key expression at the projection.
+        returns: Selected type or a located diagnostic recovery type.
+        """
+        name = pack_reference(key) if isinstance(key, astx.DataType) else None
+        if isinstance(key, astx.Identifier):
+            name = key.name
+        bound = self.slots.get(name, key) if name is not None else key
+        if group.entry_kind == "Field":
+            if isinstance(bound, (astx.LiteralString, astx.LiteralUTF8String)):
+                invalid = static_text_error(bound.value)
+                index = group.field_positions.get(bound.value)
+                if invalid is None and index is not None:
+                    return group.arguments[index]
+                message = invalid or f"unknown schema key '{bound.value}'"
+            else:
+                message = "schema type projection requires a static string key"
+        elif isinstance(bound, astx.Literal) and type(bound.value) is int:
+            if 0 <= bound.value < len(group.arguments):
+                return group.arguments[bound.value]
+            message = "type pack index out of bounds"
+        else:
+            message = "positional type projection requires a static integer"
+        self.resolver.context.diagnostics.add(
+            message, node=bound, code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH
+        )
+        return FailedInferenceType()
 
     def application(
         self, value: astx.AnnotationApply
@@ -1812,18 +1974,41 @@ class AnnotationTree:
                 )
             elif (
                 isinstance(binding, astx.AnnotationGroup)
-                and binding.entry_kind == "Value"
+                and (
+                    not isinstance(value, astx.Argument)
+                    or value.pack is None
+                    or binding.entry_kind == "Value"
+                )
             ) or (
                 not isinstance(value, astx.Argument)
-                and (
-                    value.name in self.packs
-                    or isinstance(binding, astx.AnnotationGroup)
-                )
+                and value.name in self.packs
             ):
                 context.diagnostics.add(
                     f"cannot shadow pack '{value.name}'", node=value
                 )
-        if isinstance(value, astx.Identifier) and value.name in self.slots:
+        if isinstance(value, astx.SubscriptExpr) and isinstance(
+            value.value, astx.Identifier
+        ):
+            group = self.slots.get(value.value.name)
+            if (
+                isinstance(group, astx.AnnotationGroup)
+                and group.entry_kind in {"Field", "Any"}
+                and not value.is_slice
+            ):
+                key = value.index
+                if group.entry_kind == "Any" or isinstance(key, astx.Literal):
+                    entry = self.project(group, key)
+                    if isinstance(entry, FailedInferenceType):
+                        return entry
+                    return StaticMetadata(
+                        describe_type(entry, value, self.resolver.context),
+                        value.loc,
+                    )
+        if (
+            isinstance(value, astx.Identifier)
+            and not isinstance(value, astx.Argument)
+            and value.name in self.slots
+        ):
             constant = self.slots[value.name]
             if (
                 isinstance(constant, astx.AnnotationGroup)
@@ -1842,11 +2027,62 @@ class AnnotationTree:
                     ),
                     value.loc,
                 )
+            if (
+                isinstance(constant, astx.AnnotationGroup)
+                and constant.entry_kind == "Field"
+            ):
+                return StaticMetadata(
+                    tuple(
+                        (
+                            label,
+                            describe_type(entry, value, self.resolver.context),
+                        )
+                        for label, entry in zip(
+                            constant.labels, constant.arguments, strict=True
+                        )
+                        if label is not None
+                    ),
+                    value.loc,
+                )
+            if site is AnnotationSite.FIELD and not isinstance(
+                constant, (astx.AnnotationGroup, astx.Literal)
+            ):
+                return StaticMetadata(
+                    describe_type(constant, value, context), value.loc
+                )
             if isinstance(constant, astx.Literal):
                 literal = copy.copy(constant)
                 literal.loc = value.loc
                 return literal
         if isinstance(value, astx.AnnotationApply):
+            target = value.target.parts
+            group = self.slots.get(target[0]) if len(target) == 1 else None
+            if isinstance(
+                group, astx.AnnotationGroup
+            ) and group.entry_kind in {"Field", "Any"}:
+                if len(value.arguments) != 1 or value.labels != (None,):
+                    context.diagnostics.add(
+                        "type projection requires one key", node=value
+                    )
+                    return FailedInferenceType()
+                return self.project(group, value.arguments[0])
+            if (
+                target == ("Map",)
+                and "Map" not in self.slots
+                and (self.module, "Map") not in self.resolver.aliases
+                and (self.module, "Map") not in self.resolver.declarations
+            ):
+                args = self.expand_static(value)
+                if (
+                    args.labels == (None, None)
+                    and isinstance(args.arguments[0], astx.String)
+                    and isinstance(args.arguments[1], astx.TypeDescriptorType)
+                ):
+                    return astx.SchemaMapType(loc=value.loc)
+                context.diagnostics.add(
+                    "schema metadata requires Map[str, Type]", node=value
+                )
+                return FailedInferenceType()
             use = self.application(value)
             if use is None:
                 return FailedInferenceType()

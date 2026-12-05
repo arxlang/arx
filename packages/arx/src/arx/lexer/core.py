@@ -718,6 +718,8 @@ class Lexer:
         if self.last_char != quote:
             raise LexerError("Unterminated quoted literal", literal_loc)
 
+        literal_loc.end_line = self.lex_loc.line
+        literal_loc.end_col = self.lex_loc.col + 1
         self.last_char = self.advance()
 
         if quote == "'":

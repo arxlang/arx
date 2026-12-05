@@ -14,6 +14,7 @@ import astx
 
 from public import private
 
+from irx.analysis.annotations import describe_type
 from irx.analysis.arrow_conversion import arrow_ownership
 from irx.analysis.borrows import (
     analyze_call_borrow_operand,
@@ -70,6 +71,7 @@ from irx.analysis.resolved_nodes import (
     SemanticClass,
     SemanticFunction,
     SemanticModule,
+    StaticMetadata,
 )
 from irx.analysis.sequences import resolve_materialization
 from irx.analysis.sets import resolve_set_constructor
@@ -721,6 +723,7 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
         info = self._semantic(node)
         info.resource_ownership = None
         info.lifecycle_self = False
+        info.static_metadata = None
         info.resolved_function = None
         info.resolved_callable = None
         symbol = self.context.scopes.resolve(node.name)
@@ -839,6 +842,36 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
                 self._set_module(node, module)
             return
 
+        function = self.context.current_function
+        concrete = (
+            next(
+                (
+                    p.type_
+                    for p in function.template_bindings
+                    if p.name == node.name
+                ),
+                None,
+            )
+            if function is not None
+            else None
+        )
+        owner = self.context.current_class
+        resolver = self.context.annotations
+        if concrete is None and owner is not None and resolver is not None:
+            bound = resolver.applications.get((owner.module_key, owner.name))
+            if bound is not None:
+                concrete = next(
+                    (t for name, t in bound.arguments if name == node.name),
+                    None,
+                )
+        if concrete is not None and not isinstance(
+            concrete, (astx.AnnotationGroup, astx.Literal)
+        ):
+            info.static_metadata = StaticMetadata(
+                describe_type(concrete, node, self.context), node.loc
+            )
+            self._set_type(node, astx.TypeDescriptorType())
+            return
         binding = self.bindings.resolve(node.name)
         if binding and binding.kind in {
             "annotation_class",

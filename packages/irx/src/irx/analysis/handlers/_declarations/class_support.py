@@ -20,6 +20,7 @@ from irx.analysis.resolved_nodes import (
     FunctionSignature,
     SemanticClass,
     SemanticClassMember,
+    StaticMetadata,
 )
 from irx.analysis.types import display_type_name
 from irx.diagnostics import DiagnosticCodes
@@ -158,6 +159,7 @@ class DeclarationClassSupportVisitorMixin(ClassMemberFormattingVisitorMixin):
         return isinstance(
             value,
             (
+                StaticMetadata,
                 astx.LiteralBoolean,
                 astx.LiteralInt8,
                 astx.LiteralInt16,

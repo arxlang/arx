@@ -29,7 +29,9 @@ from astx.annotations import (
     AnnotationPattern,
     AnnotationSlot,
     AnnotationSpread,
+    SchemaMapType,
     TypeAliasDecl,
+    TypeDescriptorType,
 )
 from astx.array import (
     ArrayInt32ArrayLength,
@@ -616,6 +618,7 @@ __all__ = [
     "RangeType",
     "RightShiftBinOp",
     "RuntimeSetType",
+    "SchemaMapType",
     "ScopeKind",
     "SequenceType",
     "SeriesReduction",
@@ -660,6 +663,7 @@ __all__ = [
     "TupleType",
     "TypeAliasDecl",
     "TypeCastExpr",
+    "TypeDescriptorType",
     "TypeOfExpr",
     "UInt8",
     "UInt16",

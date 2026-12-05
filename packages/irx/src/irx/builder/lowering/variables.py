@@ -29,6 +29,7 @@ from irx.builder.diagnostics import (
 )
 from irx.builder.lowering.classes import ClassVisitorMixin
 from irx.builder.lowering.collection_access import lower_collection_access
+from irx.builder.lowering.metadata import lower_metadata_query
 from irx.builder.runtime import safe_pop
 from irx.builder.state import CleanupAction
 from irx.builder.text_cache import (
@@ -436,6 +437,10 @@ class VariableVisitorMixin(ClassVisitorMixin):
         parameters:
           node: Syntax node to process.
         """
+        info = getattr(node, "semantic", None)
+        if isinstance(info, SemanticInfo) and info.static_metadata is not None:
+            self.visit(info.static_metadata)
+            return
         symbol_key = semantic_symbol_key(node, node.name)
         expr_var = self.named_values.get(symbol_key)
         if expr_var:
@@ -466,7 +471,9 @@ class VariableVisitorMixin(ClassVisitorMixin):
             assert isinstance(self, Visitor)
         if self.lower_function_reference(node):
             return
-        if lower_collection_access(self, node):
+        if lower_metadata_query(
+            cast(VisitorCore, self), node
+        ) or lower_collection_access(self, node):
             return
         namespace_value = self._namespace_value(node)
         if namespace_value is not None:

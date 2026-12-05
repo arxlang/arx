@@ -268,7 +268,8 @@ class TypeParserMixin(ParserMixinBase):
 
     def parse_shape_argument(self, *, angle: bool = False) -> astx.DataType:
         """
-        title: Read a complete type, group, or signed compile-time integer.
+        title: Read a type, group, compile-time integer or quoted projection
+          key.
         parameters:
           angle: Whether this is an explicit call or base argument.
         returns: Argument at this position.
@@ -289,6 +290,12 @@ class TypeParserMixin(ParserMixinBase):
                 )
             self.tokens.get_next_token()
             return astx.AnnotationSpread(str(token.value), named, loc=loc)
+        if not angle and self.tokens.cur_tok.kind == TokenKind.string_literal:
+            literal = astx.LiteralString(
+                str(self.tokens.cur_tok.value), loc=loc
+            )
+            self.tokens.get_next_token()
+            return literal
         if self._is_operator("["):
             return self.parse_static_arguments("]")
         if (
@@ -641,17 +648,22 @@ class TypeParserMixin(ParserMixinBase):
             if allow_template_vars:
                 template_bound = self._lookup_template_bound(type_name)
 
-            if (
+            descriptor_name = (
                 type_name == "Type"
-                and type_context is TypeUseContext.TEMPLATE_BOUND
                 and self._peek_token().value not in (".", "[")
+            )
+            descriptor_visible = descriptor_name and not (
+                type_name in self.known_class_names
+                or type_name in self.imported_type_names
+                or type_name in self.type_aliases
+                or type_name in self.forward_aliases
+                or template_bound is not None
+            )
+            if (
+                descriptor_name
+                and type_context is TypeUseContext.TEMPLATE_BOUND
             ):
-                if (
-                    type_name in self.known_class_names
-                    or type_name in self.imported_type_names
-                    or type_name in self.type_aliases
-                    or type_name in self.forward_aliases
-                ):
+                if not descriptor_visible:
                     raise ParserException(
                         "ambiguous bound 'Type', omit the bound or rename "
                         "the conflicting declaration",
@@ -659,6 +671,9 @@ class TypeParserMixin(ParserMixinBase):
                     )
                 self.tokens.get_next_token()
                 type_ = astx.UniversalTypeBound(loc=type_location)
+            elif descriptor_visible:
+                self.tokens.get_next_token()
+                type_ = astx.TypeDescriptorType(loc=type_location)
             elif type_name == "Callable":
                 type_ = self.parse_callable_type(
                     allow_template_vars=allow_template_vars

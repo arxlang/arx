@@ -20,6 +20,22 @@ from astx.types import AnyType
 
 @public
 @typechecked
+class TypeDescriptorType(AnyType):
+    """
+    title: Immutable metadata identifying one complete concrete type.
+    """
+
+
+@public
+@typechecked
+class SchemaMapType(AnyType):
+    """
+    title: Immutable ordered mapping from field names to type descriptors.
+    """
+
+
+@public
+@typechecked
 class TypeAliasDecl(StatementType):
     """
     title: Associate a module-local spelling with a resolved type.
@@ -73,7 +89,7 @@ class AnnotationSlot:
       cardinality: Number of arguments the slot accepts.
       loc: Physical source coordinates.
       children: Slots within a nested bracket group.
-      value_type: Declared integer type of a constant parameter.
+      value_type: Declared type of a compile-time value parameter.
       bound: Constraint on a type argument.
       bound_loc: Position of an explicit constraint.
     """
@@ -278,8 +294,9 @@ class AnnotationGroup(AnyType):
       kind: Structural node kind.
       arguments: Entries in source order.
       labels: Field names aligned with the entries.
+      field_positions: Index of each label after binding a named pack.
       entry_kind: Constraint of a specialized pack, including an empty pack.
-      entry_type: Integer domain of a matched value pack, including empty
+      entry_type: Declared domain of a matched value pack, including empty
         packs.
       end_loc: Location of the closing bracket.
       label_locs: Aligned locations of written labels.
@@ -317,6 +334,7 @@ class AnnotationGroup(AnyType):
             raise ValueError("annotation group entries require aligned labels")
         self.arguments: tuple[DataType, ...] = arguments
         self.labels: tuple[str | None, ...] = labels
+        self.field_positions: dict[str, int] = {}
         self.entry_kind: str | None = None
         self.entry_type: DataType | None = None
 

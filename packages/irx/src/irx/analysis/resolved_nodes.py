@@ -39,6 +39,54 @@ class FailedInferenceType(astx.DataType):
 
 @private
 @typechecked
+@dataclass(frozen=True)
+class TypeDescriptor:
+    """
+    title: Canonical identity and outer nullability of a concrete type.
+    attributes:
+      identity: Stable structural encoding with qualified nominal identities.
+      nullable: Whether the type admits none.
+    """
+
+    identity: str
+    nullable: bool
+
+
+@private
+@typechecked
+class StaticMetadata(astx.Literal):
+    """
+    title: Materialized type or schema with program lifetime.
+    attributes:
+      value: Descriptor or ordered schema entries resolved by specialization.
+      type_: Type visible to the caller.
+    """
+
+    value: TypeDescriptor | tuple[tuple[str, TypeDescriptor], ...]
+    type_: astx.ExprType
+
+    def __init__(
+        self,
+        value: TypeDescriptor | tuple[tuple[str, TypeDescriptor], ...],
+        loc: astx.SourceLocation,
+    ) -> None:
+        """
+        title: Record a closed descriptor or ordered schema at its use.
+        parameters:
+          value: Immutable type or schema facts.
+          loc: Use of the template binding.
+        """
+        super().__init__(loc=loc)
+        self.value = value
+        self.type_ = (
+            astx.TypeDescriptorType()
+            if isinstance(value, TypeDescriptor)
+            else astx.SchemaMapType()
+        )
+
+
+@private
+@typechecked
 class StaticValueSequence(astx.Literal):
     """
     title: A sequence whose elements and storage lifetime are compile-time
@@ -2209,6 +2257,8 @@ class SemanticInfo:
       to a single AST node.
     attributes:
       range_construction: Range construction.
+      static_metadata: Descriptor bound by an ordinary function template.
+      metadata_query: Validated operation on immutable type metadata.
       range_access: Whether to use range access.
       materialization: Materialization.
       sequence_access: Sequence access.
@@ -2286,6 +2336,8 @@ class SemanticInfo:
     """
 
     range_construction: ResolvedRangeConstruction | None = None
+    static_metadata: StaticMetadata | None = None
+    metadata_query: Literal["count", "lookup", "nullable"] | None = None
     range_access: bool = False
     materialization: ResolvedMaterialization | None = None
     sequence_access: ResolvedSequenceAccess | None = None
