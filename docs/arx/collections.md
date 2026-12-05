@@ -223,11 +223,13 @@ iteration. Nested and field storage for sets is currently unsupported.
 
 ## Read-only numeric consumers
 
-`sequence[T]` is a **parameter-only borrow**, not a new owning container. Like
-Python's `collections.abc.Sequence`, it offers ordered iteration, integer
-indexing, and `len -> i64`. Unlike Python sequences, negative indices, slicing,
-Boolean elements, and implicit element conversions are not supported. Numeric
-elements are signed/unsigned 8-64-bit integers or `f32`/`f64`.
+`sequence[T]` borrows its input for the duration of a call. A constant bound
+directly to a specialized integer value pack can store its read-only shape with
+static lifetime. Like Python's `collections.abc.Sequence`, it offers ordered
+iteration, integer indexing, and `len -> i64`. Unlike Python sequences, negative
+indices, slicing, Boolean elements, and implicit element conversions are not
+supported. Numeric elements are signed/unsigned 8-64-bit integers or
+`f32`/`f64`.
 
 ```arx
 @<T: i32 | i64 | f64>

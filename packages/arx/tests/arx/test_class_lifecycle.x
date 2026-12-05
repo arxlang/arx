@@ -6,6 +6,9 @@ summary: Verifies constructor keywords, aliases, returns, and final destruction.
 import stdlib.memory as memory
 import (weak as Observer, downgrade) from stdlib.memory
 
+import (MySeries, MyTensor, Volume) from tests.arx.support.owned_collections
+
+
 class Counter:
   ```
   title: Counter
@@ -261,3 +264,91 @@ fn test_weak_downgrade_cleanup() -> none:
   except RuntimeError:
     current: FallibleCopy | none = memory.upgrade(observer)
     assert cast(current, FallibleCopy).value == 4
+
+
+fn test_owned_shapes() -> none:
+  ```
+  title: Preserve independent storage and row-major indexing across shapes
+  ```
+  values: list[i32] = [10, 20, 30, 40, 50, 60]
+  series: MySeries[i32] = MySeries(&values)
+  matrix: MyTensor[i32, 2, 3] = MyTensor(&values)
+  transposed_shape: MyTensor[i32, 3, 2] = MyTensor(&values)
+  volume: Volume[i32, 1, 2, 3] = Volume(&values)
+  values[0] = 99
+  assert series.get(0) == 10
+  assert matrix.at(1, 0) == 40
+  assert transposed_shape.at(1, 0) == 30
+  assert volume.rank() == 3
+  assert volume.extent(1) == 2
+  assert volume.size() == 6
+  assert volume.get(5) == 60
+  alias: MySeries[i32] = series
+  series.replace(&values)
+  assert alias.get(0) == 99
+
+
+fn test_owned_shape_boundaries() -> none:
+  ```
+  title: Check flat indices, individual coordinates, and shape products
+  ```
+  empty: list[f32] = []
+  series: MySeries[f32] = MySeries(&empty)
+  assert series.size() == 0
+  try:
+    series.get(0)
+    assert false
+  except IndexError:
+    assert series.size() == 0
+
+  zero: MyTensor[f32, 0, 3] = MyTensor(&empty)
+  assert zero.rows == 0
+  assert zero.cols == 3
+  try:
+    wrong: MyTensor[f32, 2, 3] = MyTensor(&empty)
+    assert false
+  except ValueError:
+    assert len(empty) == 0
+
+  one: list[i8] = [-3]
+  scalar: Volume[i8] = Volume(&one)
+  assert scalar.rank() == 0
+  assert scalar.get(0) == -3
+  try:
+    scalar.extent(0)
+    assert false
+  except IndexError:
+    assert scalar.size() == 1
+
+  huge: Volume[f32, 9223372036854775807, 2, 0] = Volume(&empty)
+  assert huge.size() == 0
+  try:
+    overflow: Volume[f32, 9223372036854775807, 2] = Volume(&empty)
+    assert false
+  except OverflowError:
+    assert len(empty) == 0
+  try:
+    negative: Volume[f32, 0, -1] = Volume(&empty)
+    assert false
+  except ValueError:
+    assert huge.extent(2) == 0
+
+  values: list[i16] = [-1, 2, 3, 4, 5, 6]
+  matrix: MyTensor[i16, 2, 3] = MyTensor(&values)
+  assert matrix.at(0, 0) == -1
+  assert matrix.at(1, 2) == 6
+  try:
+    matrix.at(0, 3)
+    assert false
+  except IndexError:
+    assert matrix.size() == 6
+  try:
+    matrix.at(-1, 2)
+    assert false
+  except IndexError:
+    assert matrix.get(0) == -1
+  try:
+    matrix.get(6)
+    assert false
+  except IndexError:
+    assert matrix.get(5) == 6

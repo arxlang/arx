@@ -217,7 +217,10 @@ and one optional named pack. Separate groups like `[**LEFT], [**RIGHT]` keep
 independent schemas. Passing a bare pack as a static argument preserves its
 group. Spreading it inserts the entries into the surrounding list. An integer
 pack such as `*DIMS: Value[i64]` can supply static extents in `Base<*DIMS>` or
-integer operands in `area(*DIMS)`.
+integer operands in `area(*DIMS)`. In an expression, bare `DIMS` is a read-only
+sequence with static storage. A class can declare
+`shape: const :: sequence[i64] = DIMS`, read `len(self.shape)`, and index
+`self.shape[axis]`. An empty pack retains its declared integer width.
 
 Supply the complete static arguments for functions and methods declaring packs.
 Write `<>` for an empty argument list or `[]` for one empty group. For example,
@@ -547,11 +550,21 @@ the
 [owned-file example](https://github.com/arxlang/arx/blob/main/examples/class-lifecycle.x)
 and [file API](file-io.md). File subclassing and reopening are deferred.
 
+An instance field can own a list of numeric, Boolean, or string elements.
+Declare the field private when changing its length would invalidate a shape. In
+a constructor taking `values: &list[T]`, validate the length before assigning
+`self.data = copy(values)` using `copy` from `stdlib.memory`. The caller keeps
+its list. Assignment of the class reference shares the instance. A fresh list or
+an owned local moves into the field. A successful replacement releases the
+previous buffer. Use `len(self.data)` and `self.data[index]` for direct reads,
+or `copy(self.data)` for a list that can outlive the receiver. Failed
+construction releases the initialized buffers.
+
 This reference-counted subset is synchronous and non-atomic. Cyclic field-type
 graphs are rejected conservatively, including edges through assignable subtypes,
 even if a particular program would not create a cycle. Class values in
 containers/unions/struct fields, owned globals/statics, generator capture, and
-list/Arrow/resource aggregate fields are unsupported in this subset.
+nested list, Arrow, and other resource aggregate fields are unsupported.
 Package-owned native classes use the handle ABI described above. Weak references
 use `downgrade` and `upgrade` from `stdlib.memory`. There is no garbage
 collector, resurrection, explicit deletion, or thread-safe reference counting.

@@ -142,7 +142,7 @@ class DeclarationClassLayoutVisitorMixin(SemanticVisitorMixinBase):
 
         if (
             sum(
-                field.resource_kind is ResourceKind.LIST
+                isinstance(field.member.declaration, CollectionBaseField)
                 for field in instance_fields
             )
             > 1

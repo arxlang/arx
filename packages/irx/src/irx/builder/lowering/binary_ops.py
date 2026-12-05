@@ -732,12 +732,15 @@ class BinaryOpVisitorMixin(ClassVisitorMixin):
                 node=node.rhs,
                 context="managed assignment",
             )
+            assert managed is not None
+            if managed.resource_kind is ResourceKind.LIST:
+                self.store_local_resource(node, address, value)
+                return
             value = self._cast_ast_value(
                 value,
                 source_type=self._resolved_ast_type(node.rhs),
                 target_type=self._resolved_ast_type(node),
             )
-            assert managed is not None
             if managed.resource_kind in {*CLASS_RESOURCES, *ARROW_RESOURCES}:
                 value = self.class_acquire(node, value)
                 previous = self._llvm.ir_builder.load(address)

@@ -943,3 +943,179 @@ assert log.path == "third"
 """,
     )
     assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize(
+    ("member", "message"),
+    [
+        ("return self.data", "cannot escape its receiver"),
+        ("self.data = values", "requires an owned value"),
+        ("self.data = moved\n    return moved", "after a move"),
+    ],
+)
+def test_owned_list_field_escape(member: str, message: str) -> None:
+    """
+    title: Reject a field escape, borrowed transfer, or reuse of a moved list.
+    parameters:
+      member: Statements in the tested method.
+      message: Expected analysis diagnostic.
+    """
+    source = (
+        """class Buffer:
+  data: list[i32]
+  fn read(self, values: &list[i32]) -> list[i32]:
+    moved: list[i32] = [4]
+    """
+        + member
+        + "\n    return [0]\n"
+    )
+    with pytest.raises(SemanticError, match=message):
+        analyze(parsed(source, "Buffer()"))
+
+
+def test_list_field_faults_and_last_drop(tmp_path: Path) -> None:
+    """
+    title: Count published buffers through partial construction and
+      replacement.
+    parameters:
+      tmp_path: Temporary compilation directory.
+    """
+    from irx.builder.runtime.features import NativeArtifact  # noqa: PLC0415
+    from irx.builder.runtime.linking import link_executable  # noqa: PLC0415
+
+    if shutil.which("clang") is None:
+        pytest.skip("native lifetime accounting requires clang")
+    declarations = """import copy from stdlib.memory
+
+class Buffers:
+  first: private :: list[str]
+  second: private :: list[str]
+  fn __init__(self, words: &list[str]) -> none:
+    self.first = copy(words)
+    self.second = copy(words)
+  fn replace(self, words: &list[str]) -> none:
+    incoming: list[str] = copy(words)
+    self.first = incoming
+  fn select(self, words: &list[str]) -> i64:
+    self.replace(&words)
+    return 0
+  fn replace_and_read(self, words: &list[str]) -> str:
+    return self.first[self.select(&words)]
+  fn snapshot(self) -> list[str]:
+    return copy(self.first)
+  fn head(self) -> str:
+    return self.first[0]
+  fn __del__(self) -> none:
+    print("drop")
+"""
+    body = """words: list[str] = ["old"]
+try:
+  Buffers(&words)
+  assert false
+except RuntimeError:
+  assert words[0] == "old"
+pair: Buffers = Buffers(&words)
+alias: Buffers = pair
+words[0] = "new"
+try:
+  pair.replace(&words)
+  assert false
+except RuntimeError:
+  assert alias.head() == "old"
+assert pair.replace_and_read(&words) == "new"
+assert alias.head() == "new"
+snapshot: list[str] = alias.snapshot()
+snapshot[0] = "mine"
+assert pair.head() == "new"
+"""
+    builder = ArxBuilder()
+    module = llvm.parse_assembly(builder.translate(parsed(declarations, body)))
+    module.verify()
+    primary = tmp_path / "program.o"
+    primary.write_bytes(builder.translator.target_machine.emit_object(module))
+    artifacts = builder.translator.runtime_features.native_artifacts()
+    header = next(
+        item.path.parent
+        for item in artifacts
+        if item.path.name == "irx_list_runtime.c"
+    )
+    wrapper = tmp_path / "account.c"
+    wrapper.write_text(
+        """#include <assert.h>
+#include <stdlib.h>
+#include "irx_list_runtime.h"
+static int attempts, released;
+static void *owners[7];
+int32_t __real_irx_list_clone(const irx_list*, irx_list*);
+void __real_irx_list_destroy(irx_list*);
+static void verify(void) { assert(attempts == 7 && released == 5); }
+int32_t __wrap_irx_list_clone(const irx_list* source, irx_list* output) {
+  if (!attempts) atexit(verify);
+  int attempt = ++attempts;
+  assert(attempt <= 7);
+  if (attempt == 2 || attempt == 5) return IRX_LIST_ALLOCATION_FAILED;
+  int32_t status = __real_irx_list_clone(source, output);
+  if (!status) owners[attempt - 1] = output->data;
+  return status;
+}
+void __wrap_irx_list_destroy(irx_list* value) {
+  for (int i = 0; value->data && i < attempts; ++i) {
+    if (owners[i] == value->data) { owners[i] = NULL; ++released; }
+  }
+  __real_irx_list_destroy(value);
+}
+""",
+        encoding="utf-8",
+    )
+    program = tmp_path / "account"
+    link_executable(
+        primary_object=primary,
+        output_file=program,
+        artifacts=(*artifacts, NativeArtifact("c_source", wrapper, (header,))),
+        linker_flags=(
+            "-Wl,--wrap=irx_list_clone",
+            "-Wl,--wrap=irx_list_destroy",
+        ),
+    )
+    result = subprocess.run(
+        [str(program)], text=True, capture_output=True, timeout=15, check=False
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "drop\n"
+
+
+@pytest.mark.parametrize(
+    ("use", "message"),
+    [
+        (
+            "ragged: list[list[i32]] = [[1], [2, 3]]\n"
+            "matrix: MyTensor[i32, 2, 2] = MyTensor(&ragged)",
+            "incompatible type",
+        ),
+        (
+            "series: MySeries[i32] = MySeries(&values)\nseries.values = []",
+            "not accessible",
+        ),
+        (
+            "volume: Volume[i32, 1] = Volume(&values)\nvolume.shape[0] = 2",
+            "assignment target",
+        ),
+    ],
+)
+def test_owned_collection_boundaries(
+    monkeypatch: pytest.MonkeyPatch, use: str, message: str
+) -> None:
+    """
+    title: Reject ragged input, external resizing, and writes to static shape.
+    parameters:
+      monkeypatch: Select the project containing the compiled fixture.
+      use: Invalid collection use in the caller.
+      message: Diagnostic raised before lowering.
+    """
+    monkeypatch.chdir(Path(__file__).resolve().parents[2])
+    declarations = (
+        "import (MyTensor, MySeries, Volume) "
+        "from tests.arx.support.owned_collections\n"
+    )
+    with pytest.raises(SemanticError, match=message):
+        analyze(parsed(declarations, "values: list[i32] = [1]\n" + use))

@@ -62,6 +62,7 @@ from irx.analysis.resolved_nodes import (
     SemanticModule,
     SemanticStruct,
     SemanticSymbol,
+    StaticValueSequence,
 )
 from irx.analysis.session import CompilationSession
 from irx.analysis.types import (
@@ -1823,7 +1824,15 @@ class SemanticAnalyzerCore(BaseVisitor):
                 code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,
             )
         if isinstance(type_, astx.SequenceType):
-            if not isinstance(node, astx.Argument):
+            static_shape = (
+                isinstance(
+                    node,
+                    (astx.VariableDeclaration, astx.InlineVariableDeclaration),
+                )
+                and isinstance(node.value, StaticValueSequence)
+                and node.mutability == astx.MutabilityKind.constant
+            )
+            if not isinstance(node, astx.Argument) and not static_shape:
                 self.context.diagnostics.add(
                     "sequence borrows are parameter-only; return or store an "
                     "owned collection instead",

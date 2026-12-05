@@ -20,8 +20,9 @@ from irx.analysis.resolved_nodes import (
     ResolvedListStore,
     ResourceKind,
     SemanticInfo,
+    StaticValueSequence,
 )
-from irx.analysis.types import is_string_type, sequence_element_type
+from irx.analysis.types import bit_width, is_string_type, sequence_element_type
 from irx.builder.core import VisitorCore, semantic_symbol_key
 from irx.builder.diagnostics import (
     raise_lowering_error,
@@ -32,6 +33,7 @@ from irx.builder.diagnostics import (
 from irx.builder.lowering.cursors import LoweredCursor
 from irx.builder.protocols import VisitorMixinBase
 from irx.builder.runtime import safe_pop
+from irx.builder.runtime.sequence import sequence_view_type
 from irx.builder.state import CleanupAction
 from irx.builtins.collections.list import (
     LIST_APPEND_SYMBOL,
@@ -974,7 +976,7 @@ class ListVisitorMixin(VisitorMixinBase):
             and info.constant_list_elements is not None
         ):
             list_ptr = self.static_list_read_storage(
-                base, info.constant_list_elements
+                self._resolved_ast_type(base), info.constant_list_elements
             )
             self._load_list_element_via_runtime(
                 base=base, list_ptr=list_ptr, index_node=index_node
@@ -1054,16 +1056,16 @@ class ListVisitorMixin(VisitorMixinBase):
 
     @private
     def static_list_read_storage(
-        self, base: astx.AST, elements: tuple[int, ...]
+        self, type_: astx.DataType | None, elements: tuple[int, ...]
     ) -> ir.GlobalVariable:
         """
         title: Emit read-only element data and a descriptor for checked reads.
         parameters:
-          base: List expression with a resolved element type.
+          type_: Collection type with a resolved integer element.
           elements: Resolved integer values.
         returns: Constant descriptor passed only to the read-only list API.
         """
-        element_type = self._list_element_llvm_type(base)
+        element_type = self._list_element_llvm_type_from_type(type_)
         array = ir.Constant(
             ir.ArrayType(element_type, len(elements)),
             [ir.Constant(element_type, value) for value in elements],
@@ -1076,7 +1078,7 @@ class ListVisitorMixin(VisitorMixinBase):
         storage.global_constant = True
         storage.initializer = array
         descriptor = self.list_value_for_storage(
-            self._resolved_ast_type(base),
+            type_,
             storage.bitcast(self._llvm.INT8_TYPE.as_pointer()),
             len(elements),
         )
@@ -1087,6 +1089,31 @@ class ListVisitorMixin(VisitorMixinBase):
         view.global_constant = True
         view.initializer = descriptor
         return view
+
+    @VisitorCore.visit.dispatch
+    def visit(self, node: StaticValueSequence) -> None:
+        """
+        title: Materialize a read-only sequence over constant module storage.
+        parameters:
+          node: Specialized value pack with its integer element domain.
+        """
+        assert isinstance(node.type_, astx.SequenceType)
+        storage = self.static_list_read_storage(node.type_, node.value)
+        reader = self.require_runtime_symbol("list", "irx_list_sequence_read")
+        self.result_stack.append(
+            ir.Constant(
+                sequence_view_type(),
+                [
+                    storage.bitcast(self._llvm.INT8_TYPE.as_pointer()),
+                    ir.Constant(self._llvm.INT64_TYPE, len(node.value)),
+                    reader,
+                    ir.Constant(
+                        self._llvm.INT32_TYPE,
+                        bit_width(node.type_.element_type) // 8,
+                    ),
+                ],
+            )
+        )
 
     @private
     def copy_list_string_result(self, node: astx.AST) -> None:

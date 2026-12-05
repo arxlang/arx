@@ -618,3 +618,46 @@ def test_repeated_string_field_initializer(encoding: str) -> None:
     )
     text = Builder().translate(module)
     llvm.parse_assembly(text).verify()
+
+
+@pytest.mark.parametrize("static", [False, True])
+def test_owned_list_field_initializer(static: bool) -> None:
+    """
+    title: Only independently owned descriptors can initialize a list field.
+    parameters:
+      static: Use immutable literal storage as the candidate initializer.
+    """
+    values = [astx.LiteralInt32(7)]
+    initializer = astx.LiteralList(values) if static else astx.ListExpr(values)
+    holder = astx.ClassDefStmt(
+        "Holder",
+        attributes=[
+            astx.VariableDeclaration(
+                "items", astx.ListType([astx.Int32()]), value=initializer
+            )
+        ],
+    )
+    body = astx.Block()
+    body.append(
+        astx.FunctionReturn(
+            astx.ListIndex(
+                astx.FieldAccess(astx.ClassConstruct("Holder"), "items"),
+                astx.LiteralInt32(0),
+            )
+        )
+    )
+    module = astx.Module("main")
+    module.block.append(holder)
+    module.block.append(
+        astx.FunctionDef(
+            astx.FunctionPrototype("main", astx.Arguments(), astx.Int32()),
+            body,
+        )
+    )
+    if static:
+        with pytest.raises(SemanticError, match="requires an owned list"):
+            analyze(module)
+    else:
+        from .conftest import assert_jit_int_main_result  # noqa: PLC0415
+
+        assert_jit_int_main_result(Builder(), module, EXPECTED_FIELD_VALUE)

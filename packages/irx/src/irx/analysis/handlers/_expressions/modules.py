@@ -41,6 +41,7 @@ from irx.analysis.handlers.base import (
     SemanticVisitorMixinBase,
 )
 from irx.analysis.iterables import resolve_iteration_builtin
+from irx.analysis.memory import CopyOperation
 from irx.analysis.native_handles import (
     NATIVE_HANDLE,
     SCALARS,
@@ -602,16 +603,20 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
             allowed=current is not None
             and current.signature.metadata.get("generator") is None,
         )
-        self.call_visitor.visit(
-            operation,
-            AnalysisCall(
-                node,
-                function,
-                self._semantic(node),
-                self.context.diagnostics,
-                services,
-            ),
+        call = AnalysisCall(
+            node,
+            function,
+            self._semantic(node),
+            self.context.diagnostics,
+            services,
         )
+        if isinstance(operation, CopyOperation) and (
+            operands := tuple(node.args)
+        ):
+            with self.context.list_field_use(operands[0]):
+                self.call_visitor.visit(operation, call)
+        else:
+            self.call_visitor.visit(operation, call)
         return True
 
     @private

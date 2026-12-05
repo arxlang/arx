@@ -153,15 +153,21 @@ class DeclarationClassMemberVisitorMixin(DeclarationClassMethodVisitorMixin):
             has_storage_type = not isinstance(
                 attribute_type, FailedInferenceType
             )
-            if self._attribute_is_static(attribute) and field_resource(
-                attribute_type
-            ) in {ResourceKind.FILE, *CLASS_RESOURCES}:
+            resource = field_resource(attribute_type)
+            if self._attribute_is_static(attribute) and resource in {
+                ResourceKind.FILE,
+                ResourceKind.LIST,
+                *CLASS_RESOURCES,
+            }:
                 self.context.diagnostics.add(
                     "owning static class fields are unsupported",
                     node=attribute,
                     code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,
                 )
-            if isinstance(attribute, CollectionBaseField):
+            if (
+                isinstance(attribute, CollectionBaseField)
+                or resource is ResourceKind.LIST
+            ):
                 pass
             elif isinstance(
                 attribute_type,
@@ -1090,6 +1096,21 @@ class DeclarationClassMemberVisitorMixin(DeclarationClassMethodVisitorMixin):
                                 node=initializer.field.member.declaration,
                             )
                             ownership = resource_ownership(value)
+                            if (
+                                initializer.field.resource_kind
+                                is ResourceKind.LIST
+                                and (
+                                    ownership is None
+                                    or ownership.kind
+                                    is not OwnershipKind.OWNED
+                                )
+                            ):
+                                self.context.diagnostics.add(
+                                    "list field initializer requires "
+                                    "an owned list",
+                                    node=value,
+                                    code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,
+                                )
                             if (
                                 ownership is not None
                                 and ownership.kind is OwnershipKind.OWNED

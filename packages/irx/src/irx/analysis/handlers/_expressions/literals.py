@@ -60,6 +60,7 @@ from irx.analysis.resolved_nodes import (
     OwnershipKind,
     ResolvedCollectionMethod,
     ResolvedGeneratorFunction,
+    StaticValueSequence,
     TextOperationKind,
 )
 from irx.analysis.sequences import resolve_sequence_access
@@ -580,7 +581,8 @@ class ExpressionLiteralVisitorMixin(SemanticVisitorMixinBase):
         info.resolved_collection_method = None
         info.range_access = False
         info.sequence_access = None
-        self.visit(node.base)
+        with self.context.list_field_use(node.base):
+            self.visit(node.base)
         analyzer = cast(SemanticAnalyzerCore, self)
         base = collection_base_access(
             analyzer, node.base, astx.BorrowAccess.read_only
@@ -842,6 +844,16 @@ class ExpressionLiteralVisitorMixin(SemanticVisitorMixinBase):
                 argument_types=expected_types,
             )
         self._set_type(node, return_type)
+
+    @SemanticAnalyzerCore.visit.dispatch
+    def visit(self, node: StaticValueSequence) -> None:
+        """
+        title: Expose the immutable shape through the read-only sequence ABI.
+        parameters:
+          node: Pack materialized at a concrete specialization.
+        """
+        assert isinstance(node.type_, astx.SequenceType)
+        self._set_type(node, node.type_)
 
     @SemanticAnalyzerCore.visit.dispatch
     def visit(self, node: astx.LiteralList) -> None:
@@ -1141,7 +1153,8 @@ class ExpressionLiteralVisitorMixin(SemanticVisitorMixinBase):
         parameters:
           node: Syntax node to process.
         """
-        self.visit(node.base)
+        with self.context.list_field_use(node.base):
+            self.visit(node.base)
         if not self._require_value_expression(
             node.base,
             context="list length",

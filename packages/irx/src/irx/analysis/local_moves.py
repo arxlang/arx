@@ -327,7 +327,14 @@ class LocalOwnershipCheck:
         self.reads(node, state, standalone=True)
         paths = {outcome: state for outcome in flow_outcomes(node)}
         store = list_store(node)
-        if store is not None and store.source_symbol_id is not None:
+        if (
+            store is not None
+            and store.source_symbol_id is not None
+            and not (
+                isinstance(node, astx.BinaryOp)
+                and not isinstance(node.lhs, astx.Identifier)
+            )
+        ):
             # Loading and moving a validated local descriptor cannot raise.
             paths.pop(FlowOutcome.RAISE, None)
         info = getattr(node, "semantic", None)
