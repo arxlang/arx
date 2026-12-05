@@ -211,10 +211,10 @@ class ExpressionParserMixin(ParserMixinBase):
                 token = self.tokens.cur_tok
                 if (
                     token.kind != TokenKind.identifier
-                    or not self.in_annotation_class
+                    or not self.in_annotation_scope
                 ):
                     raise ParserException(
-                        "expected a method parameter pack", loc
+                        "expected a local parameter pack", loc
                     )
                 self.tokens.get_next_token()
                 expansion = astx.PackExpansion(str(token.value), loc=loc)
@@ -930,6 +930,8 @@ class ExpressionParserMixin(ParserMixinBase):
                 construct.specialization = astx.AnnotationApply(
                     astx.AnnotationName((id_name,), loc=id_loc),
                     template_args.arguments,
+                    labels=template_args.labels,
+                    label_locs=template_args.label_locs,
                     loc=id_loc,
                     end_loc=template_args.end_loc,
                 )

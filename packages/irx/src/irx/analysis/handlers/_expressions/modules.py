@@ -460,10 +460,18 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
             node, binding.function
         ):
             return
-        arg_types.extend(
-            self.analyze_function_arguments(node, binding.function)
-        )
         function = binding.function
+        concrete = None
+        if (
+            function is not None
+            and function.prototype.template_contract is not None
+        ):
+            concrete = self._resolve_template_call_target(function, [], node)
+            if concrete is None:
+                return
+        arg_types.extend(
+            self.analyze_function_arguments(node, concrete or function)
+        )
         if function is None:
             self.context.diagnostics.add(
                 (
@@ -481,10 +489,13 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
             function.template_params
             or astx.get_template_args(node) is not None
         ):
-            resolved_specialization = self._resolve_template_call_target(
-                function,
-                arg_types,
-                node,
+            resolved_specialization = (
+                concrete
+                or self._resolve_template_call_target(
+                    function,
+                    arg_types,
+                    node,
+                )
             )
             if resolved_specialization is None:
                 self._set_type(node, None)
@@ -1054,12 +1065,20 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
                 return
             self.resolve_class_construction(node, binding.class_)
             return
+        concrete = None
         if binding is not None and binding.function is not None:
             if self.analyze_operation(node, binding.function):
                 return
-            contextualize_null_arguments(node, binding.function)
+            if binding.function.prototype.template_contract is not None:
+                concrete = self._resolve_template_call_target(
+                    binding.function, [], node
+                )
+                if concrete is None:
+                    return
+            contextualize_null_arguments(node, concrete or binding.function)
         arg_types = self.analyze_function_arguments(
-            node, binding.function if binding is not None else None
+            node,
+            concrete or (binding.function if binding is not None else None),
         )
         binding = self.bindings.resolve(node.fn)
         if binding is None:
@@ -1090,10 +1109,13 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
             function.template_params
             or astx.get_template_args(node) is not None
         ):
-            resolved_specialization = self._resolve_template_call_target(
-                function,
-                arg_types,
-                node,
+            resolved_specialization = (
+                concrete
+                or self._resolve_template_call_target(
+                    function,
+                    arg_types,
+                    node,
+                )
             )
             if resolved_specialization is None:
                 self._set_type(node, None)

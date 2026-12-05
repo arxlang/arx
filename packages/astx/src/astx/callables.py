@@ -8,6 +8,7 @@ from typing import Any, Iterable, Optional, cast
 
 from public import private, public
 
+from astx.annotations import AnnotationContractDecl
 from astx.base import (
     NO_SOURCE_LOCATION,
     ASTKind,
@@ -44,6 +45,8 @@ class Argument(Variable):
       borrow_access: Access mode for an explicitly borrowed parameter.
       pack: Expansion marker for a declared method parameter pack.
       keyword_only: Whether callers must supply this parameter by name.
+      positional_only: Whether callers must supply this operand by position.
+      keyword_label: Public name of a generated keyword parameter.
     """
 
     kind: ASTKind
@@ -83,6 +86,8 @@ class Argument(Variable):
         self.borrow_access = borrow_access
         self.pack: str | None = None
         self.keyword_only: bool = False
+        self.positional_only: bool = False
+        self.keyword_label: str | None = None
         self.kind = ASTKind.ArgumentKind
 
     def __str__(self) -> str:
@@ -401,6 +406,7 @@ class FunctionPrototype(StatementType):
       requires_native_provider: Whether this declaration requires a registered
         package feature.
       receiver_name: Instance receiver on a bodyless method prototype.
+      template_contract: Local shape of explicit static arguments.
     """
 
     loc: SourceLocation
@@ -412,6 +418,7 @@ class FunctionPrototype(StatementType):
     scope: ScopeKind
     visibility: VisibilityKind
 
+    template_contract: AnnotationContractDecl | None = None
     receiver_name: str | None = None
     requires_native_provider: bool = False
 

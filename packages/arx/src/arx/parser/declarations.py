@@ -337,17 +337,18 @@ class DeclarationParserMixin(ParserMixinBase):
                     raise ParserException("Parser: Expected base class name.")
                 target = self.parse_annotation_name()
                 if self._is_operator("<"):
-                    self.in_annotation_class = True
+                    self.in_annotation_scope = True
                     try:
                         group = self.parse_static_arguments(">")
                     finally:
-                        self.in_annotation_class = False
+                        self.in_annotation_scope = False
                     bases.append(
                         astx.SpecializedBase(
                             astx.AnnotationApply(
                                 target,
                                 group.arguments,
                                 labels=group.labels,
+                                label_locs=group.label_locs,
                                 loc=target.loc,
                                 end_loc=group.end_loc,
                             )
@@ -369,7 +370,7 @@ class DeclarationParserMixin(ParserMixinBase):
             self.parse_class_modifiers() if self._is_operator("::") else None
         )
         self._consume_operator(":")
-        self.in_annotation_class = contract is not None or bool(bases)
+        self.in_annotation_scope = contract is not None or bool(bases)
         try:
             if interface:
                 if annotations is not None or bases:
@@ -382,7 +383,7 @@ class DeclarationParserMixin(ParserMixinBase):
                 )
             attributes, methods = self.parse_class_body()
         finally:
-            self.in_annotation_class = False
+            self.in_annotation_scope = False
         declaration = astx.ClassDefStmt(
             class_name,
             bases=bases,
@@ -517,10 +518,12 @@ class DeclarationParserMixin(ParserMixinBase):
                     "decorators require a top-level function", prefixes.loc
                 )
             if prefixes.patterns:
-                raise ParserException(
-                    "parameter patterns require a class", prefixes.loc
-                )
-            if self.tokens.cur_tok.kind == TokenKind.kw_function:
+                if self.tokens.cur_tok.kind != TokenKind.kw_function:
+                    raise ParserException(
+                        "expected a method after template header", prefixes.loc
+                    )
+                methods.append(self.parse_pack_callable(prefixes, method=True))
+            elif self.tokens.cur_tok.kind == TokenKind.kw_function:
                 methods.append(
                     self.parse_method_decl(prefixes.template_params)
                 )
@@ -607,6 +610,34 @@ class DeclarationParserMixin(ParserMixinBase):
         self._apply_field_modifiers(field, modifiers)
         return field
 
+    def parse_pack_callable(
+        self, prefixes: ParsedDeclarationPrefixes, *, method: bool = False
+    ) -> astx.FunctionDef:
+        """
+        title: Parse a callable whose explicit template arguments follow
+          one pattern.
+        parameters:
+          prefixes: Header containing the local parameter pattern.
+          method: Whether the declaration is inside a class.
+        returns: Function definition with its local pattern.
+        """
+        if len(prefixes.patterns) != 1:
+            raise ParserException(
+                "runtime alternatives require a class", prefixes.loc
+            )
+        params = astx.pattern_parameters(prefixes.patterns[0])
+        previous = self.in_annotation_scope
+        self.in_annotation_scope = True
+        try:
+            parse = self.parse_method_decl if method else self.parse_function
+            function = parse(params)
+        finally:
+            self.in_annotation_scope = previous
+        function.prototype.template_contract = astx.AnnotationContractDecl(
+            function.name, prefixes.patterns, loc=prefixes.loc or function.loc
+        )
+        return function
+
     def parse_method_decl(
         self,
         template_params: tuple[astx.TemplateParam, ...] = (),
@@ -634,6 +665,7 @@ class DeclarationParserMixin(ParserMixinBase):
             if template_params:
                 astx.set_template_params(prototype, template_params)
             receiver_name = cast(str, receiver.value) if receiver else None
+            prototype.receiver_name = receiver_name
             declared_names = tuple(arg.name for arg in prototype.args.nodes)
             if receiver_name is not None:
                 declared_names = (receiver_name, *declared_names)
@@ -1249,11 +1281,7 @@ class DeclarationParserMixin(ParserMixinBase):
                 if self._is_operator("*"):
                     self._consume_operator("*")
                     pack = "**"
-                if (
-                    not is_method
-                    or not self.in_annotation_class
-                    or seen_pack in ("**", pack)
-                ):
+                if not self.in_annotation_scope or seen_pack in ("**", pack):
                     raise ParserException(
                         "invalid parameter pack", self.tokens.cur_tok.location
                     )
@@ -1325,7 +1353,10 @@ class DeclarationParserMixin(ParserMixinBase):
                 if pack is not None:
                     arg = args.nodes[-1]
                     if (
-                        not isinstance(arg.type_, astx.AnnotationName)
+                        not isinstance(
+                            arg.type_,
+                            (astx.AnnotationName, astx.TemplateTypeVar),
+                        )
                         or arg.borrow_access is not None
                         or not isinstance(arg.default, astx.Undefined)
                     ):

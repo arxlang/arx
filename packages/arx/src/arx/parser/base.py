@@ -36,13 +36,13 @@ class ParserMixinBase:
       value_scopes: Value scopes.
       tokens: Tokens in source order.
       headers: '...'
-      in_annotation_class: Whether unresolved names may refer to contract
+      in_annotation_scope: Whether unresolved names may refer to contract
         slots.
       forward_aliases: Alias names visible before their definitions.
     """
 
     forward_aliases: set[str]
-    in_annotation_class: bool = False
+    in_annotation_scope: bool = False
     bin_op_precedence: dict[str, int]
     indent_level: int
     known_class_names: set[str]
@@ -391,6 +391,19 @@ class ParserMixinBase:
         """
         title: Parse one top-level type alias declaration.
         """
+        raise NotImplementedError
+
+    def parse_pack_callable(
+        self, prefixes: ParsedDeclarationPrefixes, *, method: bool = False
+    ) -> astx.FunctionDef:
+        """
+        title: Parse a callable with a grouped template declaration.
+        parameters:
+          prefixes: Header containing the local parameter pattern.
+          method: Whether the declaration is inside a class.
+        returns: Function definition with its local pattern.
+        """
+        del prefixes, method
         raise NotImplementedError
 
     def parse_function(

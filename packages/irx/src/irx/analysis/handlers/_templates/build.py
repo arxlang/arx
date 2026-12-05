@@ -9,6 +9,7 @@ from __future__ import annotations
 import copy
 
 from dataclasses import replace
+from typing import cast
 
 import astx
 
@@ -17,6 +18,7 @@ from irx.analysis.handlers._templates.state import (
     _OWNER_MODULE_ATTR,
     TemplateStateVisitorMixin,
 )
+from irx.analysis.handlers.base import SemanticAnalyzerCore
 from irx.analysis.module_symbols import specialized_function_basename
 from irx.analysis.resolved_nodes import (
     SemanticFunction,
@@ -115,6 +117,16 @@ class TemplateBuildVisitorMixin(TemplateStateVisitorMixin):
                 memo[id(sidecar)] = None
         clone_def = copy.deepcopy(function.definition, memo)
         self._clear_semantic_sidecars(clone_def)
+        expanded = function
+        if function.prototype.template_contract is not None:
+            checkpoint = self.context.diagnostics.checkpoint()
+            clone_def = self._pack_tree(function, bindings).expand_method(
+                clone_def
+            )
+            if self.context.diagnostics.has_errors_since(checkpoint):
+                return None
+            cast(SemanticAnalyzerCore, self).publish_annotation_classes()
+            expanded = self._expanded_function(function, clone_def.prototype)
         specialization_name = specialized_function_basename(
             function.name, key.arg_type_names
         )
@@ -134,17 +146,17 @@ class TemplateBuildVisitorMixin(TemplateStateVisitorMixin):
         self._substitute_declared_types(clone_def, bindings)
 
         signature = replace(
-            function.signature,
+            expanded.signature,
             name=specialization_name,
             parameters=tuple(
                 replace(
                     parameter,
                     type_=self._substitute_type(parameter.type_, bindings),
                 )
-                for parameter in function.signature.parameters
+                for parameter in expanded.signature.parameters
             ),
             return_type=self._substitute_type(
-                function.signature.return_type,
+                expanded.signature.return_type,
                 bindings,
             ),
             symbol_name=specialization_symbol_name,
@@ -155,7 +167,7 @@ class TemplateBuildVisitorMixin(TemplateStateVisitorMixin):
             signature=signature,
             definition=clone_def,
             args=self._specialized_function_args(
-                function,
+                expanded,
                 clone_def,
                 bindings,
             ),

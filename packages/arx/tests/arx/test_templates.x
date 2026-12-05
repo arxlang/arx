@@ -166,3 +166,34 @@ fn test_independent_and_singleton_bounds() -> none:
   assert add_mixed<i8, i8>(2, 3) == 5
   values: list[i32] = [7, 9]
   assert first<list[i32]>(&values) == 7
+
+fn offset(base: i64, delta: i64 = 1) -> i64:
+  return base + delta
+
+@<[*ARGS, **KWARGS], R>
+fn shift(*args: ARGS, **kwargs: KWARGS) -> R:
+  return offset(*args, **kwargs)
+
+@<**FIELDS>
+class Shifter:
+  marker: i32
+
+  @<*INPUTS>
+  fn apply(self, *args: INPUTS, **row: FIELDS) -> i64:
+    return self.forward<[*INPUTS, **FIELDS]>(*args, **row)
+
+  @<[*ARGS: Type, **KWARGS: Type]>
+  fn forward(self, *args: ARGS, **kwargs: KWARGS) -> i64:
+    return shift<[*ARGS, **KWARGS], i64>(*args, **kwargs)
+
+fn test_explicit_mixed_packs() -> none:
+  ```
+  title: Combine class and method packs in one explicit parameter group.
+  ```
+  shifter: auto = Shifter<delta: i64>()
+  assert shifter.apply<i64>(3000000000, delta=2) == 3000000002
+  named: auto = Shifter<base: i64, delta: i64>()
+  assert named.apply<>(delta=3, base=4) == 7
+  empty: auto = Shifter<>()
+  assert empty.apply<i64, i64>(3, 6) == 9
+  assert shift<[i64], i64>(2) == 3

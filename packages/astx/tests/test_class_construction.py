@@ -128,11 +128,10 @@ def test_specialized_base_and_constructor_keep_application() -> None:
         call, astx.AnnotationGroup(args, (None, None), loc=loc, end_loc=end)
     )
     assert astx.get_template_args(call) == args
-    assert getattr(call, "template_args_end_loc") == end
+    group = astx.get_template_group(call)
+    assert group is not None and group.end_loc == end
     with pytest.raises(TypeCheckError):
         astx.SpecializedBase(astx.Int32())  # type: ignore[arg-type]
-    with pytest.raises(ValueError, match="positional"):
-        astx.set_template_args(
-            call,
-            astx.AnnotationGroup(args, (None, "label"), loc=loc, end_loc=end),
-        )
+    named = astx.AnnotationGroup(args, (None, "label"), loc=loc, end_loc=end)
+    astx.set_template_args(call, named)
+    assert astx.get_template_group(call) is named

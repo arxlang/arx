@@ -4202,16 +4202,26 @@ def test_imported_name_does_not_supply_class_parameters() -> None:
     ).verify()
 
 
-def test_universal_spelling_generates_identical_ir() -> None:
+@pytest.mark.parametrize(
+    "source",
+    [
+        "@<T{bound}>\nfn identity(x: T) -> T:\n  return x\n"
+        "fn main() -> i32:\n  return identity<i32>(identity(1))\n",
+        "fn add(x: i32, y: i32) -> i32:\n  return x + y\n"
+        "@<[*A{bound}, **K{bound}], R{bound}>\n"
+        "fn forward(*args: A, **row: K) -> R:\n  return add(*args, **row)\n"
+        "fn main() -> i32:\n  return forward<[i32, y: i32], i32>(2, y=3)\n",
+    ],
+)
+def test_universal_spelling_generates_identical_ir(source: str) -> None:
     """
     title: Omitted and explicit constraints generate identical verified IR.
+    parameters:
+      source: Example with optional constraints in its template header.
     """
     modules = []
-    for header in ("T", "T: Type"):
-        ArxIO.string_to_buffer(
-            f"@<{header}>\nfn identity(x: T) -> T:\n  return x\n"
-            "fn main() -> i32:\n  return identity<i32>(identity(1))\n"
-        )
+    for bound in ("", ": Type"):
+        ArxIO.string_to_buffer(source.format(bound=bound))
         text = ArxBuilder().translate(Parser().parse(Lexer().lex()))
         llvm.parse_assembly(text).verify()
         modules.append(text)
@@ -4298,6 +4308,7 @@ def test_reject_class_declaration(
             "Box: i32 = 1\nx: auto = Box<i32>()",
             "does not resolve to a function",
         ),
+        ("ordinary<>()", "is not a template"),
         ("ordinary<1>()", "template arguments but expects 0"),
     ],
 )
@@ -4432,4 +4443,64 @@ def test_local_class_parameter_errors(
     """
     ArxIO.string_to_buffer(declaration + "\n")
     with pytest.raises(SemanticError, match=diagnostic):
+        ArxBuilder().translate(Parser().parse(Lexer().lex()))
+
+
+@pytest.mark.parametrize(
+    ("header", "application", "message"),
+    [
+        ("*A, *B", "", "repeated slot"),
+        ("**K, T", "", "repeated slot"),
+        ("[*A, **K], A", "", "duplicate annotation slot"),
+        ("*A, **K", "n: i32, i32", "expected Field"),
+        ("*D: Value[i8]", "1, 128", "range of"),
+        ("**K: i32 | bool", "n: i32, bad: str", "does not satisfy bound"),
+        ("[*A, **K], R", "..., i32", "expected Group"),
+        ("[*A, **K], R", "[]", "expects 2"),
+        ("*A", "**missing", "incompatible static spread"),
+    ],
+)
+def test_pack_shape_failures(
+    header: str, application: str, message: str
+) -> None:
+    """
+    title: Report malformed declarations and applications before lowering.
+    parameters:
+      header: Local parameter pattern.
+      application: Explicit operands of a free function call.
+      message: Expected semantic diagnostic.
+    """
+    ArxIO.string_to_buffer(
+        f"@<{header}>\nfn run() -> i32:\n  return 1\n"
+        f"fn main() -> i32:\n  return run<{application}>()\n"
+    )
+    with pytest.raises(SemanticError, match=message):
+        ArxBuilder().translate(Parser().parse(Lexer().lex()))
+
+
+@pytest.mark.parametrize(
+    ("body", "message"),
+    [
+        ("return target<id: i32, **S>(**row)", "duplicate keyword"),
+        ("return target<*S>(**row)", "incompatible static spread"),
+        ("return target<**S>(*row)", "incompatible forwarded pack"),
+        ("return target<**S>(id=0, **row)", "duplicate argument"),
+        ("return id", "id"),
+        ("row: i32 = 3\n  return target<**S>(**row)", "cannot shadow pack"),
+    ],
+)
+def test_pack_forwarding_failures(body: str, message: str) -> None:
+    """
+    title: Check spreads after substitution and keep labels out of lexical
+      scope.
+    parameters:
+      body: Statement in the forwarding function.
+      message: Expected semantic diagnostic.
+    """
+    ArxIO.string_to_buffer(
+        "@<**K>\nfn target(**args: K) -> i32:\n  return 1\n"
+        f"@<**S>\nfn forward(**row: S) -> i32:\n  {body}\n"
+        "fn main() -> i32:\n  return forward<id: i32>(id=2)\n"
+    )
+    with pytest.raises(SemanticError, match=message):
         ArxBuilder().translate(Parser().parse(Lexer().lex()))

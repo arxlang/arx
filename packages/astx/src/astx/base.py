@@ -228,6 +228,7 @@ class ASTKind(Enum):
     AnnotationNameKind = -907
     AnnotationApplyKind = -908
     AnnotationGroupKind = -909
+    AnnotationSpreadKind = -912
     PackExpansionKind = -910
     ClassInterfaceDeclKind = -911
 

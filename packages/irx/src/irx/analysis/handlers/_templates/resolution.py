@@ -11,6 +11,7 @@ from typing import cast
 
 import astx
 
+from irx.analysis.annotations import AnnotationTree, match_slots
 from irx.analysis.call_arguments import (
     argument_slots,
     call_evaluations,
@@ -268,6 +269,57 @@ class TemplateResolutionVisitorMixin(TemplateBuildVisitorMixin):
           diagnose: Whether to use diagnose.
         returns: Resolved explicit or inferred template arguments for one call.
         """
+        group = astx.get_template_group(node)
+        contract = function.prototype.template_contract
+        if contract is not None:
+            if group is None:
+                if diagnose:
+                    self.context.diagnostics.add(
+                        f"'{function.name}' requires explicit "
+                        "template pack arguments",
+                        node=node,
+                    )
+                return None
+            resolver = self.context.annotations
+            assert resolver is not None
+            tree = AnnotationTree(
+                resolver,
+                self.context.current_module_key or function.module_key,
+            )
+            use = tree.expand_static(group)
+            bindings: list[tuple[str | None, astx.DataType]] = []
+            bag = self.context.diagnostics
+            checkpoint = bag.checkpoint()
+            matched = match_slots(
+                contract,
+                contract.alternatives[0].slots,
+                use,
+                bindings,
+                self.context,
+            )
+            if not diagnose:
+                del bag.diagnostics[checkpoint:]
+            if not matched:
+                return None
+            return tuple(value for _, value in bindings)
+        if group is not None and any(
+            label is not None for label in group.labels
+        ):
+            if diagnose:
+                self.context.diagnostics.add(
+                    "unexpected named template argument", node=group
+                )
+            return None
+        if (
+            group is not None
+            and not group.arguments
+            and not function.template_params
+        ):
+            if diagnose:
+                self.context.diagnostics.add(
+                    f"'{function.name}' is not a template", node=group
+                )
+            return None
         explicit_args = astx.get_template_args(node)
         params = function.template_params
         if explicit_args is not None:
