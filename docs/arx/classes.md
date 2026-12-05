@@ -178,7 +178,7 @@ Both constructor forms check the same specialized initializer. Supply an integer
 literal or forward a bound integer parameter in a value position. The declared
 width determines the accepted range.
 
-### Forwarding typed parameters
+### Statically typed method packs
 
 A template can bind positional types with `*ARGS` and named types with
 `**KWARGS`. Group them in brackets when a fixed parameter follows. Here the

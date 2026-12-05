@@ -337,7 +337,8 @@ keyword forwarding. [Class constructors](classes.md) bind keywords through
 
 ## Typed method packs
 
-A specialized class method may receive `*args: Args` and `**kwargs: Kwargs` when
-its class annotation declares the corresponding positional and named groups.
-Every keyword in a specialization is required. See
-[the Mapper example](classes.md#statically-typed-method-packs).
+A function or method can declare `@<[*ARGS, **KWARGS], R>` and accept
+`*args: ARGS` and `**kwargs: KWARGS`. A method can also use packs declared by
+its class. Each named entry becomes a required keyword parameter. See
+[the Shifter example](classes.md#statically-typed-method-packs) for a method
+that forwards both kinds of pack to a free function.
