@@ -102,24 +102,20 @@ through a diamond must agree on the specialization of their shared ancestor.
 Ordinary override, visibility and initialization rules apply to the resulting
 members.
 
-## Reusable annotation contracts
+## Declaring parameters locally
 
-A class can specify how callers write its type arguments. Declare a contract at
-module scope in an `.x` or `.xi` file, or import one from another module. Each
-position requires a constraint. `type List[Any]` accepts one complete type
-expression. `type List[element: Any]` also names that position. A nested type or
-union occupies one position. `type Pair[key: Any, value: Any]` requires two. The
-argument is still required where the class is used as an annotation.
+Each class lists its own parameters, including parameters used only to
+distinguish specializations. Importing a name leaves the header unchanged. For
+example, `@<RESULT>` declares a parameter named `RESULT` even when a declaration
+with that name is already visible. A subclass supplies its base's arguments
+explicitly.
 
 ````arx
 ```
 title: Retry policies for typed results
 ```
 
-import List from stdlib.typing
-
-
-@[List]
+@<RESULT>
 class RetryPolicy:
   max_attempts: i32
 
@@ -130,12 +126,13 @@ class RetryPolicy:
     return attempts < self.max_attempts
 
 
-@[RetryPolicy]
+@<RESULT>
 class RetryStats:
   attempts: i32
 
 
-class DetailedStats(RetryStats):
+@<ITEM>
+class DetailedStats(RetryStats<ITEM>):
   failures: i32
 
 
@@ -154,13 +151,10 @@ fn main() -> i32:
 
 In `RetryPolicy[str]`, `str` identifies the operation’s result type. The class
 declares its retry limit and attempt count as `i32` for every result type. The
-annotated destination supplies the type argument to the constructor. The
-`@[RetryPolicy]` prefix on `RetryStats` selects the definition provided by
-`RetryPolicy`. `DetailedStats(RetryStats)` inherits the definition and members
-of its base. A class can use both forms, by placing `@[RetryPolicy]` on the line
-before `class Derived(OtherBase):`. If several bases supply a definition, their
-ordered constraints must agree. The explicit selection, or otherwise the first
-such base, supplies the position names.
+annotated destination supplies the type argument to the constructor. Both
+`RetryPolicy` and `RetryStats` declare a local `RESULT`. `DetailedStats`
+forwards its own `ITEM` into the base. For `DetailedStats[str]`, the base is
+`RetryStats[str]`.
 
 ### Type and value parameters
 
@@ -194,20 +188,35 @@ width determines the accepted range.
 ### Statically typed method packs
 
 ```arx
-@[[Args: Any*], [Kwargs: Field*], R: Any]
+@<[*ARGS], [**KWARGS], R>
 class Mapper :: public abstract:
-  fn map(self, *args: Args, **kwargs: Kwargs) -> public abstract :: R
+  fn map(self, *args: ARGS, **kwargs: KWARGS) -> public abstract :: R
 
 
 fn apply(op: Mapper[[i32], [strict: bool], i64]) -> i64:
   return op.map(3, strict=true)
 ```
 
-Each bracket group has its own arity. A trailing `*` accepts zero or more
-entries and `+` requires one or more. Use `[]` for an empty pack. `[i32]`
-supplies one positional parameter. `[strict: bool]` supplies one required
-keyword-only parameter. A method can forward those parameters with
-`callee(*args, **kwargs)`. Named arguments may be supplied in any order.
+The header declares two groups. `*ARGS` binds positional types and `**KWARGS`
+binds named types. Both accept zero or more entries and must end their
+respective groups. Supply `[]` for an empty group. `[i32]` supplies one
+positional parameter. `[strict: bool]` supplies one required keyword-only
+parameter. A method can forward those parameters with `callee(*args, **kwargs)`.
+Named arguments may be supplied in any order.
+
+### Alternative class signatures
+
+A class can list distinct signatures separated by `| <...>` after the first
+angle group. Each alternative declares its own parameters. A trailing `+` on a
+pack requires at least one entry. The bundled tensor interface declares
+`@<DTYPE, *DIMS: Value[i64]+> | <DTYPE, ...>`. The first alternative matches
+`tensor[i32, 2, 3]`. The second matches `tensor[i32, ...]` in a function
+parameter. The dataframe interface declares `@<**COLUMNS+> | <...>` for
+`dataframe[id: i64]` and `dataframe[...]`. An empty application matches neither
+signature. The compiler rejects overlapping alternatives and members that depend
+on a name missing from an alternative. Declaring these parameters on an ordinary
+class gives it its own nominal identity. Native operations require a registered
+implementation.
 
 ## Modifier Rules
 
@@ -561,16 +570,16 @@ Multiple eligible overloads of the same rank are ambiguous.
 
 ## Native list and set bases
 
-A subclass of `list` or `set` inherits its annotation signature. Importing the
-subclass brings that signature into scope. The `element` slot is available in
-its methods and fields. For example, `History[i32]` binds `element` to `i32` in
-this declaration.
+A subclass of `list` or `set` declares its own parameters and passes the element
+type to its base. For example, `History[i32]` binds `ITEM` to `i32` in this
+declaration.
 
 ```arx
-class History(list):
+@<ITEM>
+class History(list<ITEM>):
   count: i32 = 0
 
-  fn record(self, item: element) -> none:
+  fn record(self, item: ITEM) -> none:
     self.append(item)
     self.count += 1
 ```

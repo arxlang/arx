@@ -12,6 +12,7 @@ from arx.io import ArxIO
 from arx.lexer import Lexer
 from arx.lexer.syntax import load_syntax_manifest
 from arx.parser import Parser
+from arx.parser.state import SourceKind
 from irx.analysis.class_lifecycle import LIFECYCLE_HOOKS
 
 
@@ -436,7 +437,7 @@ def test_parse_visible_local_names_shadow_class_expressions() -> None:
                   value: int32 = 0
                 """
             ).lstrip(),
-            "empty annotation is not allowed",
+            "Expected '<' or a decorator name",
         ),
         (
             dedent(
@@ -515,7 +516,7 @@ def test_parse_visible_local_names_shadow_class_expressions() -> None:
                   @[public]
                 """
             ).lstrip(),
-            "annotation must be followed by a declaration",
+            "Expected '<' or a decorator name",
         ),
         (
             dedent(
@@ -528,7 +529,7 @@ def test_parse_visible_local_names_shadow_class_expressions() -> None:
                   @[public] value: int32 = 0
                 """
             ).lstrip(),
-            "annotation must appear on its own line",
+            "Expected '<' or a decorator name",
         ),
         (
             dedent(
@@ -636,7 +637,7 @@ def test_annotation_arguments_preserve_shape_and_location() -> None:
     """
     tree = _parse_module(
         "type Pair[Any, second: Any]\n"
-        "@[shapes.Pair,]\nclass Sample(Parent):\n  value: second\n"
+        "@<FIRST, SECOND,>\nclass Sample(Parent):\n  value: SECOND\n"
         "fn read(x: Sample[\n  list[i32],\n  i64 | none,\n]) -> i32:\n"
         "  return 0\n"
     )
@@ -647,8 +648,11 @@ def test_annotation_arguments_preserve_shape_and_location() -> None:
         ("second", "Any"),
     ]
     assert isinstance(cls, astx.ClassDefStmt)
-    assert isinstance(cls.annotation_contract, astx.AnnotationName)
-    assert cls.annotation_contract.parts == ("shapes", "Pair")
+    assert isinstance(cls.annotation_contract, astx.AnnotationContractDecl)
+    assert cls.annotation_contract.name == "Sample"
+    assert [
+        slot.name for slot in cls.annotation_contract.alternatives[0].slots
+    ] == ["FIRST", "SECOND"]
     assert cls.bases[0].name == "Parent"
     assert isinstance(fn, astx.FunctionDef)
     use = fn.prototype.args.nodes[0].type_
@@ -683,7 +687,6 @@ fn main() -> i32:
     assert isinstance(child, astx.ClassDefStmt)
     contract = child.annotation_contract
     assert isinstance(contract, astx.AnnotationContractDecl)
-    assert contract.explicit_parameters
     t, s, n = contract.alternatives[0].slots
     assert isinstance(t.bound, astx.UniversalTypeBound)
     assert isinstance(s.bound, astx.UnionType)
@@ -700,3 +703,72 @@ fn main() -> i32:
     assert isinstance(call.specialization, astx.AnnotationApply)
     assert len(call.specialization.arguments) == 3
     assert len(call.args) == 1
+
+
+@pytest.mark.parametrize(
+    "kind", [SourceKind.IMPLEMENTATION, SourceKind.INTERFACE]
+)
+@pytest.mark.parametrize(
+    "header",
+    [
+        "@[T: Any]",
+        "@[family.Pair]",
+        "@[[Args: Any*]]",
+        "@ [T]",
+        "@<type Contract>",
+        "@<pkg.Contract>",
+        "@<T> | <>",
+        "@<**>",
+        "@<*>",
+        "@<T+>",
+        "@<T> | <...>\n@<U>",
+        "@<T>\n@<*ARGS>",
+    ],
+)
+def test_reject_obsolete_or_malformed_class_header(
+    header: str, kind: SourceKind
+) -> None:
+    """
+    title: Reject retired selectors and malformed local parameter declarations.
+    parameters:
+      header: Invalid declaration prefix.
+      kind: Grammar of the module containing the class.
+    """
+    body = "..." if kind is SourceKind.INTERFACE else "value: i32"
+    ArxIO.string_to_buffer(
+        f"```\ntitle: Header\n```\n{header}\nclass Example:\n  {body}\n"
+    )
+    with pytest.raises(ParserException):
+        Parser().parse(Lexer().lex(), source_kind=kind)
+
+
+def test_located_interface_alternatives() -> None:
+    """
+    title: Preserve the entire local header and its constrained value pack.
+    """
+    ArxIO.string_to_buffer("""```
+title: Header
+```
+@<
+  ELEMENT,
+  *SIZES: Value[i64]+,
+> | <ELEMENT, ...>
+class Tensor:
+  ...
+""")
+    module = Parser().parse(Lexer().lex(), source_kind=SourceKind.INTERFACE)
+    (cls,) = module.nodes
+    assert isinstance(cls, astx.ClassInterfaceDecl)
+    local = cls.annotation_contract
+    assert isinstance(local, astx.AnnotationContractDecl)
+    assert local.name == "Tensor"
+    assert (local.loc.line, local.loc.end_line) == (4, 7)
+    static, dynamic = local.alternatives
+    elem, dims = static.slots
+    assert elem.name == "ELEMENT" and isinstance(
+        elem.bound, astx.UniversalTypeBound
+    )
+    assert (dims.name, dims.kind, dims.cardinality) == ("SIZES", "Value", "+")
+    assert isinstance(dims.value_type, astx.Int64)
+    assert dims.loc.line == 6
+    assert dynamic.slots[1].kind == "..."

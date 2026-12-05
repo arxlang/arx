@@ -505,10 +505,9 @@ def with_native_list(
     declaration = astx.ClassInterfaceDecl(
         "list",
         methods=(append,),
-        annotation_contract=astx.AnnotationName(("List",), loc=loc),
+        annotation_contract=contract,
     )
     provider = astx.Module()
-    provider.block.append(contract)
     provider.block.append(declaration)
     key = "builtins.collections"
     dependency = ParsedModule(

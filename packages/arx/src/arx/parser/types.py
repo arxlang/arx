@@ -268,8 +268,6 @@ class TypeParserMixin(ParserMixinBase):
         returns: Argument at this position.
         """
         loc = self.tokens.cur_tok.location
-        if angle and self.tokens.cur_tok.value in (".", "["):
-            raise ParserException("expected a type or integer", loc)
         if self._is_operator("."):
             self.consume_ellipsis()
             return astx.AnnotationEllipsis(loc=loc)
@@ -374,34 +372,6 @@ class TypeParserMixin(ParserMixinBase):
             token.location,
             value_type=value_type,
         )
-
-    def parse_class_annotation_prefix(
-        self,
-    ) -> astx.AnnotationName | astx.AnnotationPattern:
-        """
-        title: Distinguish a named selector from an inline pattern.
-        returns: Named selector or inline pattern.
-        """
-        previous = self.tokens.ignore_indentation
-        self.tokens.ignore_indentation = True
-        try:
-            if (
-                self._peek_token().kind == TokenKind.identifier
-                and self._peek_token().value not in ("Any", "Field", "Value")
-                and self._peek_token(1).value in (".", "]", ",")
-            ):
-                self._consume_operator("[")
-                selector = self.parse_annotation_name()
-                if self._is_operator(","):
-                    self._consume_operator(",")
-                self._consume_operator("]")
-                return selector
-            pattern = self.parse_shape_slots()
-            if not pattern.slots:
-                raise ParserException("empty annotation is not allowed")
-            return pattern
-        finally:
-            self.tokens.ignore_indentation = previous
 
     def parse_annotation_contract(self) -> astx.AnnotationContractDecl:
         """

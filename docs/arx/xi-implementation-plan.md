@@ -10,7 +10,13 @@ implements M6, the final implementation milestone. Each milestone below
 identifies the owning files, the interfaces carried forward, and the required
 proof.
 
-## Agreed class annotation syntax and milestone acceptance
+The milestone descriptions below record the earlier interface rollout.
+[Issue #297](https://github.com/arxlang/arx/issues/297) supersedes the design
+for class headers. Classes and interfaces now declare local parameters and
+supply explicit arguments to generic bases. The examples below use that syntax.
+See [the class guide](classes.md#declaring-parameters-locally).
+
+## Class annotation syntax and milestone acceptance
 
 The following declarations and calls are milestone 2 acceptance cases.
 
@@ -19,7 +25,7 @@ The following declarations and calls are milestone 2 acceptance cases.
 title: Typed boxes and mapper signatures
 ```
 
-@[T: Any]
+@<T>
 class Box:
   value: T
 
@@ -31,7 +37,7 @@ class Base:
   version: i32 = 1
 
 
-@[[Args: Any*], [Kwargs: Field*], R: Any]
+@<[*Args], [**Kwargs], R>
 class Mapper(Base) :: public abstract:
   fn description(self, *args: Args, **kwargs: Kwargs) -> public abstract :: str
   fn map(self, *args: Args, **kwargs: Kwargs) -> public abstract :: R
@@ -39,18 +45,16 @@ class Mapper(Base) :: public abstract:
 
 fn example(mapper: Mapper[[i32], [strict: bool], bool]) -> bool:
   box1: Box[i32] = Box(1)
-  box2: Box[i32] = Box[i32](1)
+  box2: Box[i32] = Box<i32>(1)
   assert box1.value == box2.value
   return mapper.map(box2.value, strict=true)
 ````
 
-- Use one `@[...]` immediately before a class. `@[T: Any]` declares a local type
-  parameter. `@[List]` selects an imported definition. `@[Provider]` reuses
-  another class’s definition. Parentheses specify bases. With no prefix, the
-  first contributing base supplies the definition. All contributing bases must
-  accept compatible patterns. Modifiers follow the optional base list, as in
-  `class Mapper(Base) :: public abstract:`. A bodyless abstract method ends with
-  its return type. Function and method template declarations retain `@<...>`.
+- Use one `@<...>` immediately before a parameterized class. `@<T>` declares a
+  local type parameter. Supply every generic base argument explicitly. Modifiers
+  follow the optional base list, as in `class Mapper(Base) :: public abstract:`.
+  A bodyless abstract method ends with its return type. Function and method
+  template declarations retain `@<...>`.
 - `type List[Any]` and `type List[element: Any]` each require one complete type
   at use sites. The optional lowercase label names a position.
   `type List[element]` and bare `counts: list` are invalid. Named type
@@ -60,8 +64,8 @@ fn example(mapper: Mapper[[i32], [strict: bool], bool]) -> bool:
 - An unsuffixed position takes exactly one entry, `*` zero or more, and `+` one
   or more. A repeat ends its own bracket group. Nested groups and empty `[]` are
   explicit. M5 adds multiple alternatives and rejects overlapping patterns,
-  including matches on empty input. A class can declare just
-  `@[[Args: Any*], R: Any]` if it only needs positional parameters.
+  including matches on empty input. A class can declare just `@<[*Args], R>` if
+  it only needs positional parameters.
 - `*args: Args` expands an ordered heterogeneous pack. `**kwargs: Kwargs`
   expands a pack of named, typed keyword-only parameters. The keyword group uses
   `Field*`: `[strict: bool, limit: i32]` gives two required keywords for that
@@ -72,11 +76,11 @@ fn example(mapper: Mapper[[i32], [strict: bool], bool]) -> bool:
   Static forwarding via `callee(*args, **kwargs)` should preserve names, types
   and source evaluation order. Constructing or unpacking an arbitrary runtime
   mapping is a separate design decision.
-- For `Box(1)` the annotated destination supplies `T`. `Box[i32](1)` selects its
+- For `Box(1)` the annotated destination supplies `T`. `Box<i32>(1)` selects its
   specialization explicitly, including without an expected destination. Check
   both against the same `__init__`, and reject incompatible assignments. A class
   without a declared initializer keeps its zero-argument constructor. Resolve
-  bracketed class construction and calls through indexed values by the identity
+  explicit class construction and calls through indexed values by the identity
   of the callee. A class’s annotation pattern and an object’s eligibility for
   `Callable` are independent. Instance call conformance needs a separately
   specified call operation and receiver lifetime.
@@ -118,10 +122,8 @@ stay with their owner.
 
 1. Ship an interface with a normal package. A consumer imports a C-compatible
    function from that package and runs the same binary via the CLI or ArxPy.
-2. Describe the structure of a type annotation in Arx source, import that
-   description, and attach it to an Arx class or a native-backed class. `Any`
-   accepts one complete type expression, including a nested type or a union. The
-   owning class decides which resolved arguments it can implement.
+2. Declare the structure of a class annotation in its local header. The owning
+   class checks which concrete arguments its implementation can support.
 3. Publish a stateful native class with an explicit construction, call and
    release contract. Its users write ordinary Arx constructors and method calls.
 4. Use the same declaration mechanism for `list`, `set`, `tensor` and
@@ -133,32 +135,31 @@ stay with their owner.
 
 ### Four names that play different roles
 
-| Example                                    | Meaning                                                        | Who resolves it                                      |
-| ------------------------------------------ | -------------------------------------------------------------- | ---------------------------------------------------- |
-| `Any` in `type List[Any]`                  | One complete type argument                                     | The annotation-contract grammar                      |
-| `List` in `@[List]` before `class list:`   | The importable declaration describing the bracket structure    | IRx in the class's declaration scope                 |
-| `list` in `list[i32]` and `list(range(4))` | The same public class in annotation and constructor positions  | Ordinary name lookup, then the appropriate operation |
-| `irx_list_append`                          | A C ABI entry point used by the registered list implementation | The implementation binding and native linker         |
+| Example                                        | Meaning                                                        | Who resolves it                                      |
+| ---------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------- |
+| `Any` in `type List[Any]`                      | One complete type argument                                     | The annotation-contract grammar                      |
+| `ELEMENT` in `@<ELEMENT>` before `class list:` | The local parameter naming the element type                    | IRx in the declaration scope                         |
+| `list` in `list[i32]` and `list(range(4))`     | The same public class in annotation and constructor positions  | Ordinary name lookup, then the appropriate operation |
+| `irx_list_append`                              | A C ABI entry point used by the registered list implementation | The implementation binding and native linker         |
 
 `type Alias = ...`, the expression `type(value)`, template declarations
 `@<...>`, and class bases `(Base)` keep their own meanings. A class prefix
-declares a pattern or selects a definition by contract or class name. Brackets
-in an annotation supply that contract's arguments. Parentheses retain their
-existing use for grouping and constructor calls. Multiline brackets admit layout
-and a trailing comma.
+declares parameters local to that class. Brackets in an annotation supply that
+contract's arguments. Parentheses retain their existing use for grouping and
+constructor calls. Multiline brackets admit layout and a trailing comma.
 
 These are excerpts from the proposed language. Each physical `.x` and `.xi`
 source in executable fixtures starts with its own Douki module docstring.
 
 ```arx
-# stdlib/typing.xi
-type List[element: Any]
-type Set[element: Any]
+# builtins/collections.xi
+@<ELEMENT>
+class list:
+  fn append(self, value: ELEMENT) -> i32
 ```
 
-The bundled `builtins/collections.xi` attaches `List` to `list` and `Set` to
-`set`. An ordinary class can reuse either contract. See the
-[tested retry policy example](classes.md#reusable-annotation-contracts). The
+Ordinary classes also declare their own parameters. See the
+[tested retry policy example](classes.md#declaring-parameters-locally). The
 documentation test compiles and executes that exact program for
 `RetryPolicy[str]` and `RetryPolicy[i64]`.
 
@@ -205,7 +206,7 @@ Existing names identify implementation seams to change or reuse.
 - **Lookup and diagnostics.** A contract occupies a compile-time declaration
   slot. Its name is importable, supports aliases, and cannot be used as a
   constructor or ordinary value. Duplicate local names are rejected. Use an
-  import alias to disambiguate. In expressions, resolve `Box[i32](1)` as
+  import alias to disambiguate. In expressions, resolve `Box<i32>(1)` as
   explicit class construction and `handlers[i](x)` as a call through an indexed
   value according to the resolved callee. Diagnose malformed syntax in Arx,
   invalid contract applications or operations in IRx, and missing linked symbols
@@ -218,7 +219,7 @@ Existing names identify implementation seams to change or reuse.
 | Milestone                           | Prerequisite                       | First producer and consumer                                                                    | Handoff that later PRs retain                                                            |
 | ----------------------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | M1. Package functions               | Current native packages            | Third-party `sensors.xi` → ordinary `.x` import → C ABI                                        | Physical sources, module pairing, origins, bodyless prototypes and feature binding       |
-| M2. Reusable annotation contracts   | M1 resolution                      | Imported source contract → ordinary `.x` class with two concrete specializations               | Structured type application, declaration identity and normalized arguments               |
+| M2. Reusable annotation contracts   | M1 resolution                      | Imported generic class → ordinary `.x` class with two concrete specializations                 | Structured type application, declaration identity and normalized arguments               |
 | M3. Built-in list and set           | M2                                 | Trusted `.xi` classes → existing collection analysis and native runtimes                       | Same class lookup and annotation binding for built-in and user classes                   |
 | M4. Third-party native class        | M1–M3                              | Package class declaration and manifest → checked handle ABI                                    | Common registration by declaration plus explicit native representation                   |
 | M5. Structured annotation arguments | M2 and M3                          | `Tensor` and `DataFrame` contracts → current Arrow types and a user class using the same shape | Source-defined argument shapes with use-site semantic checks                             |
@@ -352,13 +353,12 @@ LLVM, link and execute C and C++ adapters and a compatible archive. Preserve one
 legacy fixture until M6. The package ABI and resolver are usable at the end of
 M1 even if later milestones are postponed.
 
-## M2. Attach a reusable contract to an ordinary Arx class
+## M2. Declare a parameterized Arx class
 
-**Deliver together.** A package declares `type List[Any]`, another file imports
-it, places `@[List]` before `class RetryPolicy:`, and an application uses
-policies for two concrete result types. Use the same mechanism for a
-user-authored two-slot declaration, e.g. `type Pair[key: Any, value: Any]`. This
-tests ordered binding independently of built-in names. The slots describe the
+A package declares `@<RESULT>` before `class RetryPolicy:` and an importing
+application uses policies for two result types. The same mechanism supports
+multiple slots, for example `@<KEY, VALUE>` before `class Pair:`. This tests
+ordered binding independently of built-in names. The slots describe the
 annotation structure. Using a slot in a field or method additionally requires
 the ordinary class implementation to support that concrete type.
 
@@ -375,37 +375,36 @@ entry points here also serve M3–M5.
    `AnnotationGroup(arguments, labels, *, loc)` preserves nesting, field order
    and the kind of an empty bound pack. `AnnotationName(parts, *, loc)` and
    `AnnotationApply(target, arguments, *, loc)` preserve names and applications.
-   In `classes_ext.py`, `ClassDefStmt.annotation_contract` holds an inline
-   declaration or selector; `ClassConstruct.specialization` carries explicit
-   construction. In `callables.py`, `Argument.pack`, `Argument.keyword_only`,
-   `PackExpansion` and `FunctionCall.callee` retain call syntax through
-   analysis. Register `AnnotationGroupKind` and `PackExpansionKind` in
-   `base.py:ASTKind`. Export the nodes from `astx/__init__.py`. Preserve
-   locations and structural serialization.
+   In `classes_ext.py`, `ClassDefStmt.annotation_contract` holds a local
+   declaration; `ClassConstruct.specialization` carries explicit construction.
+   In `callables.py`, `Argument.pack`, `Argument.keyword_only`, `PackExpansion`
+   and `FunctionCall.callee` retain call syntax through analysis. Register
+   `AnnotationGroupKind` and `PackExpansionKind` in `base.py:ASTKind`. Export
+   the nodes from `astx/__init__.py`. Preserve locations and structural
+   serialization.
 2. **Arx grammar.** `lexer/syntax.json` describes prefixes, modifier tails,
    value and type slots, repetition and explicit construction. `parser/types.py`
-   owns `parse_annotation_contract`, `parse_class_annotation_prefix`,
-   `parse_shape_slots`, `parse_shape_slot`, `parse_annotation_arguments`,
-   `parse_argument_group` and `parse_shape_argument`. In
-   `parser/declarations.py`, `parse_declaration_prefixes`, `parse_class_decl`,
-   `parse_class_modifiers` and `parse_callable_signature` retain the selected
-   shape independently of bases. Keep mixin signatures in `parser/base.py`,
-   declaration state in `parser/state.py` and predeclaration in `parser/core.py`
-   in sync. In `parser/expressions.py`, `constructor_path`,
-   `parse_postfix_arguments`, postfix call parsing and `parse_call_arguments`
-   preserve the callee, pack uses, source order and lexical shadowing. M1's
-   standalone/paired loader supplies interface declarations. Ship
-   `stdlib/typing.xi`; migrate the class headers in `stdlib/toml.x` and
-   `stdlib/yaml.x` together with their consumers.
+   owns `parse_annotation_contract`, `parse_shape_slots`, `parse_shape_slot`,
+   `parse_annotation_arguments`, `parse_static_arguments` and
+   `parse_shape_argument`. In `parser/declarations.py`,
+   `parse_declaration_prefixes`, `parse_class_decl`, `parse_class_modifiers` and
+   `parse_callable_signature` retain the selected shape independently of bases.
+   Keep mixin signatures in `parser/base.py`, declaration state in
+   `parser/state.py` and predeclaration in `parser/core.py` in sync. In
+   `parser/expressions.py`, `constructor_path`, `parse_postfix_arguments`,
+   postfix call parsing and `parse_call_arguments` preserve the callee, pack
+   uses, source order and lexical shadowing. M1's standalone/paired loader
+   supplies interface declarations. Ship `stdlib/typing.xi`; migrate the class
+   headers in `stdlib/toml.x` and `stdlib/yaml.x` together with their consumers.
 3. **Registration and specialization.** IRx `analysis/api.py:analyze_modules`,
    `analysis/bindings.py`, `analysis/module_interfaces.py`,
    `analysis/session.py`, `analysis/registry.py` and `analysis/symbols.py`
    connect imports and nominal identities to `SemanticBinding.type_def` and
    concrete class metadata. In `analysis/annotations.py`,
    `prepare_annotations(modules, affected, context, bindings, session)`,
-   `AnnotationResolver.register_type_defs`, `register_class_type_def` and
-   `compatible_type_defs` resolve explicit and inherited definitions, diagnosing
-   cycles and incompatible bases. `bind_annotation(contract, use, context)` uses
+   `AnnotationResolver.register_type_defs` and `register_class_type_def` resolve
+   local parameters and explicit base applications, diagnosing cycles and
+   incompatible bases. `bind_annotation(contract, use, context)` uses
    `match_slots` and `match_slot`; `resolve_annotation(use, context, *, site)`,
    `identity` and `AnnotationResolver.specialize` select/cache the concrete
    class. `BoundAnnotation(contract_key, alternative_index, arguments)` records
@@ -435,14 +434,14 @@ entry points here also serve M3–M5.
    `packages/arx/tests/python/{test_keyword_calls,test_codegen_ast_output,test_documentation}.py`
    and `packages/arx/tests/arx/{test_classes,test_functions}.x`. Exercise
    standalone/paired interfaces, import identity, two specializations in one
-   binary, an inherited or selected definition, a wrong kind/arity/width, empty
-   and nonempty packs, keyword order, forwarding, override mismatch, and calls
+   binary, an explicit base mapping, a wrong kind/arity/width, empty and
+   nonempty packs, keyword order, forwarding, override mismatch, and calls
    through indexed locals. Reconcile
    `docs/arx/{classes,datatypes,functions,syntax,xi-implementation-plan}.md`.
    The external editor repository owns its generated grammar; record its
    synchronization independently.
 
-**Value parameter example.** `@[T: Any, N: Value[i64]]` before `class Window:`
+**Value parameter example.** `@<T, N: Value[i64]>` before `class Window:`
 permits `Window[i32, 4]`. A field can use `T` and a method returning `i64` can
 return `N`. Users may supply a signed integer literal or forward an
 already-bound value. Check representability before specialization and retain its
@@ -460,7 +459,7 @@ and the [C++ draft](https://eel.is/c++draft/temp.param).
 
 ## M3. Move list and set annotation and constructor identity onto declarations
 
-**Deliver together.** `@[List]` before `class list:` and `@[Set]` before
+**Deliver together.** `@<ELEMENT>` before `class list:` and `@<ELEMENT>` before
 `class set:` are declared in bundled `builtins/collections.xi`. An annotation
 and a constructor resolve the same class. Operations on each still use their
 existing runtime semantics.
@@ -522,10 +521,9 @@ existing runtime semantics.
    method because it parses. Keep native list/set storage, C exports and
    copy/move rules intact.
 
-6. **Inherit native classes and their annotation signatures.** A source subclass
-   inherits its base's annotation contract through module aliases and further
-   subclasses. The instance owns one native descriptor for its entire lifetime.
-   Subclass methods can use the contract's named element slot. Ordinary
+6. **Specialize native bases.** Each subclass declares its own parameters and
+   supplies explicit arguments to its base. The instance owns one native
+   descriptor for its entire lifetime. Methods use local binders. Ordinary
    assignment shares the class handle. A class-defined `__copy__` controls
    copying the subclass and its fields. A call-scoped base borrow pins the
    instance and checks exclusivity across aliases. Destruction releases the
@@ -546,14 +544,11 @@ still use the same ABI.
 
 ## M4. Bind a third-party stateful class through a documented C ABI
 
-**Author-facing example.** `acme/samples.xi` imports the same `List` contract.
+**Author-facing example.** `acme/samples.xi` declares its own element type.
 Applications construct a specialization and use its declared method.
 
 ```arx
-import List from stdlib.typing
-
-
-@[List]
+@<ELEMENT>
 class Samples:
   fn __init__(self, initial: i32) -> none
   fn read(self) -> i32
@@ -674,16 +669,15 @@ type DataFrame[columns: Field+] | [...]
 
 Examples to preserve are `tensor[i32, 2, 3]`, `tensor[i32, ...]`,
 `dataframe[id: i64, label: str | none]` and `dataframe[...]`. An application
-class such as `@[DataFrame]` before `class ReportSchema:` can consume the
-named-field form without acquiring Arrow operations. Built-in lowercase `tensor`
-and `dataframe` attach the two capitalized contracts through the same class
-header as `list`.
+class with the local header `@<**COLUMNS+> | <...>` can consume either form.
+Native operations require a registered provider. The builtin tensor declares
+`@<DTYPE, *DIMS: Value[i64]+> | <DTYPE, ...>`.
 
 1. Reuse M2’s named entries and repeated groups in ASTx `annotations.py`; reuse
    M2’s integer literals and introduce the literal ellipsis and distinguishable
    alternatives in M5. Argument order is significant, including column order.
    Keep the M2 constructors and binder entry points. Extend
-   `parser/types.py:parse_argument_group`, `parse_shape_argument` and
+   `parser/types.py:parse_static_arguments`, `parse_shape_argument` and
    `parse_annotation_contract` for top-level named fields and a located
    ellipsis. Reuse the existing integer and nested-type paths. No arbitrary
    expression executes in a contract. Put the new forms in `lexer/syntax.json`

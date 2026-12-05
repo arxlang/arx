@@ -101,17 +101,22 @@ def test_imported_value_contract_specializes_inherited_method() -> None:
     """
     title: Share aliased class identities and bind a base's own value name.
     """
-    shape = contract("Width", value_slot("N"))
-    schemas = make_parsed_module("schemas", shape)
     base = astx.ClassDefStmt(
         "Window",
-        annotation_contract=name("s", "Width"),
+        annotation_contract=contract("Window", value_slot("N")),
         methods=[returning("width", astx.Arguments(), astx.Identifier("N"))],
     )
-    library = make_parsed_module(
-        "windows", astx.ImportStmt([astx.AliasExpr("schemas", "s")]), base
+    library = make_parsed_module("windows", base)
+    shape = contract("View", value_slot("SIZE"))
+    derived = astx.ClassDefStmt(
+        "View",
+        annotation_contract=shape,
+        bases=[
+            astx.SpecializedBase(
+                astx.AnnotationApply(name("Base"), (name("SIZE"),), loc=USE)
+            )
+        ],
     )
-    derived = astx.ClassDefStmt("View", bases=[astx.ClassType("Base")])
     root = make_parsed_module(
         "app",
         astx.ImportFromStmt(
@@ -124,9 +129,7 @@ def test_imported_value_contract_specializes_inherited_method() -> None:
         alias("High", name("View"), astx.LiteralInteger(127)),
         alias("Again", name("Base"), astx.LiteralInteger(127)),
     )
-    session = analyze_modules(
-        root, StaticImportResolver({"schemas": schemas, "windows": library})
-    )
+    session = analyze_modules(root, StaticImportResolver({"windows": library}))
     assert session.visible_bindings["app"]["View"].type_def is shape
     layouts: dict[str, int] = {}
     for cls in session.modules["windows"].ast.nodes:
@@ -135,7 +138,7 @@ def test_imported_value_contract_specializes_inherited_method() -> None:
         binding = cast(SemanticInfo, cls.semantic).facts.require(
             BOUND_ANNOTATION
         )
-        assert binding.contract_key == ("schemas", "Width")
+        assert binding.contract_key == ("windows", "Window")
         label, value = binding.arguments[0]
         assert label == "N" and isinstance(value, astx.LiteralInt8)
         statement = cls.methods[0].body.nodes[0]
@@ -302,45 +305,17 @@ def test_validate_unused_annotation_contract(
     assert "shapes.xi:3:1" in str(raised.value)
 
 
-@pytest.mark.parametrize(
-    ("provider", "message"),
-    [
-        (name("Plain"), "class with a type definition"),
-        (name("Derived"), "cyclic class type definition"),
-        (name("TwoBytes"), "incompatible type definitions"),
-    ],
-)
-def test_invalid_definition_provider(
-    provider: astx.AnnotationName, message: str
-) -> None:
+def test_invalid_definition_provider() -> None:
     """
-    title: Check a class selector against its base before any instantiation.
-    parameters:
-      provider: Requested definition provider.
-      message: Expected registration error.
+    title: Reject a selector injected by a host after construction.
     """
-    base = astx.ClassDefStmt(
-        "Base", annotation_contract=contract("Base", value_slot("N"))
-    )
-    word = astx.AnnotationSlot(
-        "count", "Value", "required", DECL, value_type=astx.Int16()
-    )
-    plain = astx.ClassDefStmt("Plain", loc=DECL)
-    derived = astx.ClassDefStmt(
-        "Derived",
-        bases=[astx.ClassType("Base")],
-        annotation_contract=provider,
-        loc=USE,
-    )
-    with pytest.raises(SemanticError, match=message):
-        analyze(
-            make_module(
-                "app", base, plain, contract("TwoBytes", word), derived
-            )
-        )
+    derived = astx.ClassDefStmt("Derived")
+    setattr(derived, "annotation_contract", name("Other"))
+    with pytest.raises(SemanticError, match="declared locally"):
+        analyze(make_module("app", derived))
 
 
-def test_compatible_provider_keeps_base_value_bindings() -> None:
+def test_explicit_mapping_keeps_base_value_bindings() -> None:
     """
     title: Bind compatible declarations by position in each class scope.
     """
@@ -351,19 +326,19 @@ def test_compatible_provider_keeps_base_value_bindings() -> None:
             returning("length", astx.Arguments(), astx.Identifier("size"))
         ],
     )
-    provider = astx.ClassDefStmt(
-        "Provider",
-        annotation_contract=contract("Provider", value_slot("count")),
-    )
     derived = astx.ClassDefStmt(
         "Derived",
-        bases=[astx.ClassType("Base")],
-        annotation_contract=name("Provider"),
+        bases=[
+            astx.SpecializedBase(
+                astx.AnnotationApply(name("Base"), (name("count"),), loc=USE)
+            )
+        ],
+        annotation_contract=contract("Derived", value_slot("count")),
         methods=[
             returning("capacity", astx.Arguments(), astx.Identifier("count"))
         ],
     )
-    module = make_module("app", base, derived, provider)
+    module = make_module("app", base, derived)
     module.type_aliases = (
         alias("Small", name("Derived"), astx.LiteralInteger(3)),
     )
@@ -384,7 +359,7 @@ def test_compatible_provider_keeps_base_value_bindings() -> None:
             )
     assert bindings == {
         "length": ("size", 3, ("app", "Base")),
-        "capacity": ("count", 3, ("app", "Provider")),
+        "capacity": ("count", 3, ("app", "Derived")),
     }
 
 
@@ -528,12 +503,12 @@ def test_host_tensor_contract_checks_declared_layout_before_lowering() -> None:
         loc=DECL,
     )
     interface = astx.ClassInterfaceDecl(
-        "tensor", methods=(), annotation_contract=name("Tensor"), loc=DECL
+        "tensor", methods=(), annotation_contract=shape, loc=DECL
     )
     key = "builtins.collections"
     builtin = ParsedModule(
         key,
-        make_module(key, shape, interface),
+        make_module(key, interface),
         origin="arx:builtins/collections.xi",
         class_bindings=(BuiltinClassBinding(interface, "tensor"),),
     )
@@ -620,7 +595,6 @@ def test_explicit_base_interns_canonical_layout_in_owner() -> None:
     title: A fixed base and an alias share one layout across repeated sessions.
     """
     shape = contract("Window", value_slot("N"))
-    shape.explicit_parameters = True
     base = astx.ClassDefStmt("Window", annotation_contract=shape)
     library = make_parsed_module("lib", base)
     mapping = astx.SpecializedBase(

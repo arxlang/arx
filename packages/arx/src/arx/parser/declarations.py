@@ -6,7 +6,7 @@ summary: Parse functions, classes, templates, modifiers, and related
 
 from __future__ import annotations
 
-from typing import cast
+from typing import Literal, cast
 
 import astx
 
@@ -297,16 +297,14 @@ class DeclarationParserMixin(ParserMixinBase):
 
     def parse_class_decl(
         self,
-        prefix: astx.AnnotationName | astx.AnnotationPattern | None = None,
+        prefixes: ParsedDeclarationPrefixes | None = None,
         *,
-        template_params: tuple[astx.TemplateParam, ...] = (),
         interface: bool = False,
     ) -> astx.ClassDefStmt | astx.ClassInterfaceDecl:
         """
         title: Parse one class declaration.
         parameters:
-          prefix: Selected contract or inline annotation pattern.
-          template_params: Parameters declared in the angle header.
+          prefixes: Local parameter declarations, if present.
           interface: Whether to parse bodyless interface methods.
         returns: Parsed one class declaration.
         """
@@ -320,50 +318,13 @@ class DeclarationParserMixin(ParserMixinBase):
         class_name = cast(str, self.tokens.cur_tok.value)
         self.tokens.get_next_token()  # eat class name
 
-        contract = (
-            astx.AnnotationContractDecl(class_name, (prefix,), loc=class_loc)
-            if isinstance(prefix, astx.AnnotationPattern)
-            else prefix
-        )
-        if template_params:
-            if contract is not None or interface:
-                raise ParserException(
-                    "class template requires one header on a source class",
-                    class_loc,
-                )
-            slots = []
-            for param in template_params:
-                bound = param.bound
-                if isinstance(
-                    bound, astx.AnnotationApply
-                ) and bound.target.parts == ("Value",):
-                    if len(bound.arguments) != 1 or bound.labels != (None,):
-                        raise ParserException(
-                            "Value requires one type", param.loc
-                        )
-                    slot = astx.AnnotationSlot(
-                        param.name,
-                        "Value",
-                        "required",
-                        param.loc,
-                        value_type=bound.arguments[0],
-                        bound_loc=param.bound_loc,
-                    )
-                else:
-                    slot = astx.AnnotationSlot(
-                        param.name,
-                        "Any",
-                        "required",
-                        param.loc,
-                        bound=bound,
-                        bound_loc=param.bound_loc,
-                    )
-                slots.append(slot)
+        contract = None
+        if prefixes is not None:
+            patterns = prefixes.patterns or (
+                self.class_pattern(prefixes.template_params),
+            )
             contract = astx.AnnotationContractDecl(
-                class_name,
-                (astx.AnnotationPattern(tuple(slots)),),
-                explicit_parameters=True,
-                loc=template_params[0].header_loc or class_loc,
+                class_name, patterns, loc=prefixes.loc or class_loc
             )
         bases: list[astx.ClassType] = []
         if self._is_operator("("):
@@ -439,14 +400,14 @@ class DeclarationParserMixin(ParserMixinBase):
     def parse_interface_class(
         self,
         name: str,
-        contract: astx.AnnotationName | astx.AnnotationContractDecl | None,
+        contract: astx.AnnotationContractDecl | None,
         loc: SourceLocation,
     ) -> astx.ClassInterfaceDecl:
         """
         title: Read bodyless method declarations at one class indentation.
         parameters:
           name: Class name.
-          contract: Selected annotation definition.
+          contract: Local parameter declarations.
           loc: Class declaration location.
         returns: Located class interface.
         """
@@ -555,23 +516,15 @@ class DeclarationParserMixin(ParserMixinBase):
                 raise ParserException(
                     "decorators require a top-level function", prefixes.loc
                 )
+            if prefixes.patterns:
+                raise ParserException(
+                    "parameter patterns require a class", prefixes.loc
+                )
             if self.tokens.cur_tok.kind == TokenKind.kw_function:
-                if prefixes.contract is not None:
-                    raise ParserException(
-                        "Method modifier annotations were replaced; use "
-                        "'fn name(...) -> modifiers :: type'.",
-                        prefixes.loc,
-                    )
                 methods.append(
                     self.parse_method_decl(prefixes.template_params)
                 )
             elif self.is_declaration_start():
-                if prefixes.contract is not None:
-                    raise ParserException(
-                        "Field modifier annotations were replaced; "
-                        "use 'name: modifiers :: type'.",
-                        prefixes.loc,
-                    )
                 if prefixes.template_params:
                     raise ParserException(
                         "template parameter blocks are only allowed "
@@ -736,13 +689,12 @@ class DeclarationParserMixin(ParserMixinBase):
 
         while self._is_operator("@"):
             prefix = self.parse_declaration_prefix()
-            if prefix.contract is not None:
-                if prefixes.contract is not None:
-                    raise ParserException("duplicate annotation block")
-                prefixes.contract = prefix.contract
-            if prefix.template_params:
-                if prefixes.template_params:
-                    raise ParserException("duplicate template parameter block")
+            if prefix.patterns or prefix.template_params:
+                if prefixes.patterns or prefixes.template_params:
+                    raise ParserException(
+                        "duplicate template parameter block", prefix.loc
+                    )
+                prefixes.patterns = prefix.patterns
                 prefixes.template_params = prefix.template_params
 
             if prefix.decorators:
@@ -756,7 +708,8 @@ class DeclarationParserMixin(ParserMixinBase):
                     f"{prefix.description} must be followed by a declaration"
                 )
             if prefix.loc is not None and (
-                self.tokens.cur_tok.location.line == prefix.loc.line
+                self.tokens.cur_tok.location.line
+                == (prefix.loc.end_line or prefix.loc.line)
             ):
                 raise ParserException(
                     f"{prefix.description} must appear on its own line "
@@ -785,21 +738,8 @@ class DeclarationParserMixin(ParserMixinBase):
         returns: Parsed one declaration prefix.
         """
         next_token = self._peek_token()
-        if next_token == Token(TokenKind.operator, "["):
-            loc = self.tokens.cur_tok.location
-            self._consume_operator("@")
-            contract = self.parse_class_annotation_prefix()
-            return ParsedDeclarationPrefixes(
-                contract=contract, loc=loc, description="class annotation"
-            )
-
         if next_token == Token(TokenKind.operator, "<"):
-            template_loc = self.tokens.cur_tok.location
-            return ParsedDeclarationPrefixes(
-                template_params=self.parse_template_param_block(),
-                loc=template_loc,
-                description="template parameter block",
-            )
+            return self.parse_template_header()
 
         if next_token.kind == TokenKind.identifier:
             location = self.tokens.cur_tok.location
@@ -814,83 +754,215 @@ class DeclarationParserMixin(ParserMixinBase):
                 description="function decorator",
             )
 
-        raise ParserException("Expected '[', '<', or a name after '@'.")
+        raise ParserException(
+            "Expected '<' or a decorator name after '@'.",
+            next_token.location,
+        )
 
-    def parse_template_param_block(
-        self,
-    ) -> tuple[astx.TemplateParam, ...]:
+    @typechecked
+    def parse_template_header(self) -> ParsedDeclarationPrefixes:
         """
-        title: Parse one template-parameter block.
-        returns: Parsed one template-parameter block.
+        title: Parse a declaration's local parameters and alternatives.
+        returns: Declaration prefix with the full header location.
         """
         prefix = self.tokens.cur_tok.location
         header = astx.SourceLocation(
             prefix.line, prefix.col, source_name=prefix.source_name
         )
         self._consume_operator("@")
-        self._consume_operator("<")
-        self._skip_template_layout()
-
-        if self._is_operator(">"):
-            raise ParserException(
-                "empty template parameter block is not allowed"
-            )
-
-        template_params: list[astx.TemplateParam] = []
-        seen_names: set[str] = set()
+        alternatives = []
         while True:
-            if self.tokens.cur_tok.kind != TokenKind.identifier:
-                raise ParserException(
-                    "Parser: Expected template parameter name."
-                )
+            previous = self.tokens.ignore_indentation
+            self.tokens.ignore_indentation = True
+            try:
+                self._consume_operator("<")
+                entries = self.parse_template_entries(header, ">")
+                end = self.tokens.cur_tok.location
+            finally:
+                self.tokens.ignore_indentation = previous
+            self._consume_operator(">")
+            alternatives.append(entries)
+            if not self._is_operator("|"):
+                break
+            self._consume_operator("|")
+        header.end_line = end.line
+        header.end_col = end.col + 1
+        result = ParsedDeclarationPrefixes(
+            loc=header, description="template parameter block"
+        )
+        if len(alternatives) == 1 and all(
+            isinstance(p, astx.TemplateParam) for p in entries
+        ):
+            result.template_params = cast(
+                tuple[astx.TemplateParam, ...], entries
+            )
+        else:
+            result.patterns = tuple(
+                self.class_pattern(a) for a in alternatives
+            )
+        return result
 
-            self.validate_type_declaration_name("template parameter")
-            param_name = cast(str, self.tokens.cur_tok.value)
-            param_loc = self.tokens.cur_tok.location
-            if param_name in seen_names:
-                raise ParserException(
-                    f"duplicate template parameter '{param_name}'"
-                )
-            seen_names.add(param_name)
-            self.tokens.get_next_token()
+    @private
+    @typechecked
+    def class_pattern(
+        self, entries: tuple[astx.TemplateParam | astx.AnnotationSlot, ...]
+    ) -> astx.AnnotationPattern:
+        """
+        title: Convert class parameters into a locally owned pattern.
+        parameters:
+          entries: Parameters and groups in declaration order.
+        returns: Class annotation slots.
+        """
+        return astx.AnnotationPattern(
+            tuple(
+                self.class_slot(p) if isinstance(p, astx.TemplateParam) else p
+                for p in entries
+            )
+        )
 
-            bound_loc = None
-            bound: astx.DataType
-            if self._is_operator(":"):
-                self._consume_operator(":")
-                self._skip_template_layout()
-                bound_loc = self.tokens.cur_tok.location
-                bound = self.parse_type(
-                    allow_template_vars=False,
-                    allow_union=True,
-                    type_context=TypeUseContext.TEMPLATE_BOUND,
+    @private
+    @typechecked
+    def class_slot(
+        self,
+        param: astx.TemplateParam,
+        *,
+        named: bool = False,
+        cardinality: Literal["required", "*", "+"] = "required",
+    ) -> astx.AnnotationSlot:
+        """
+        title: Classify a local parameter by kind and cardinality.
+        parameters:
+          param: Named parameter and its declared bound.
+          named: Whether each entry requires a label.
+          cardinality: Allowed number of arguments.
+        returns: Located parameter slot.
+        """
+        bound = param.bound
+        if isinstance(bound, astx.AnnotationApply) and bound.target.parts == (
+            "Value",
+        ):
+            if named or len(bound.arguments) != 1 or bound.labels != (None,):
+                raise ParserException(
+                    "Value requires one type in a positional slot", param.loc
+                )
+            return astx.AnnotationSlot(
+                param.name,
+                "Value",
+                cardinality,
+                param.loc,
+                value_type=bound.arguments[0],
+                bound_loc=param.bound_loc,
+            )
+        return astx.AnnotationSlot(
+            param.name,
+            "Field" if named else "Any",
+            cardinality,
+            param.loc,
+            bound=bound,
+            bound_loc=param.bound_loc,
+        )
+
+    @private
+    @typechecked
+    def parse_template_entries(
+        self, header: SourceLocation, close: Literal[">", "]"]
+    ) -> tuple[astx.TemplateParam | astx.AnnotationSlot, ...]:
+        """
+        title: Parse local parameters in an angle header or nested group.
+        parameters:
+          header: Location shared by the parameter declarations.
+          close: Closing delimiter of this group.
+        returns: Ordered parameters, groups and ellipsis markers.
+        """
+        if self._is_operator(close):
+            raise ParserException(
+                "empty template parameter block is not allowed",
+                self.tokens.cur_tok.location,
+            )
+        entries: list[astx.TemplateParam | astx.AnnotationSlot] = []
+        seen: set[str] = set()
+        while not self._is_operator(close):
+            token = self.tokens.cur_tok
+            if self._is_operator("["):
+                self._consume_operator("[")
+                pattern = self.class_pattern(
+                    self.parse_template_entries(header, "]")
+                )
+                self._consume_operator("]")
+                entries.append(
+                    astx.AnnotationSlot(
+                        None,
+                        "Group",
+                        "required",
+                        token.location,
+                        pattern.slots,
+                    )
+                )
+            elif self._is_operator("."):
+                self.consume_ellipsis()
+                entries.append(
+                    astx.AnnotationSlot(
+                        None, "...", "required", token.location
+                    )
                 )
             else:
-                bound = astx.UniversalTypeBound()
-            template_params.append(
-                astx.TemplateParam(
+                named = False
+                pack = self._is_operator("*")
+                if pack:
+                    self._consume_operator("*")
+                    named = self._is_operator("*")
+                    if named:
+                        self._consume_operator("*")
+                if self.tokens.cur_tok.kind != TokenKind.identifier:
+                    raise ParserException(
+                        "Parser: Expected template parameter name.",
+                        self.tokens.cur_tok.location,
+                    )
+                self.validate_type_declaration_name("template parameter")
+                param_name = cast(str, self.tokens.cur_tok.value)
+                param_loc = self.tokens.cur_tok.location
+                if param_name in seen:
+                    raise ParserException(
+                        f"duplicate template parameter '{param_name}'",
+                        param_loc,
+                    )
+                seen.add(param_name)
+                self.tokens.get_next_token()
+                bound_loc = None
+                bound: astx.DataType
+                if self._is_operator(":"):
+                    self._consume_operator(":")
+                    bound_loc = self.tokens.cur_tok.location
+                    bound = self.parse_type(
+                        allow_template_vars=False,
+                        allow_union=True,
+                        type_context=TypeUseContext.TEMPLATE_BOUND,
+                    )
+                else:
+                    bound = astx.UniversalTypeBound()
+                param = astx.TemplateParam(
                     param_name,
                     bound,
                     loc=param_loc,
                     header_loc=header,
                     bound_loc=bound_loc,
                 )
-            )
-
-            self._skip_template_layout()
-            if self._is_operator(">"):
-                break
-
-            self._consume_operator(",")
-            self._skip_template_layout()
-            if self._is_operator(">"):
-                break
-
-        end = self.tokens.cur_tok.location
-        header.end_line = end.line
-        header.end_col = end.col + 1
-        self._consume_operator(">")
-        return tuple(template_params)
+                if pack:
+                    minimum = self._is_operator("+")
+                    if minimum:
+                        self._consume_operator("+")
+                    entries.append(
+                        self.class_slot(
+                            param,
+                            named=named,
+                            cardinality="+" if minimum else "*",
+                        )
+                    )
+                else:
+                    entries.append(param)
+            if not self._is_operator(close):
+                self._consume_operator(",")
+        return tuple(entries)
 
     def parse_class_modifiers(self) -> ParsedAnnotation:
         """

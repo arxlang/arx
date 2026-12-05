@@ -293,11 +293,11 @@ fn combine(number: i32, strict: bool, extra: i32) -> i32:
   return number + extra
 
 
-@[[Args: Any*], [Kwargs: Field*], R: Any]
+@<[*ARGS], [**KWARGS], R>
 class Mapper:
   calls: i32
 
-  fn map(self, *args: Args, **kwargs: Kwargs) -> R:
+  fn map(self, *args: ARGS, **kwargs: KWARGS) -> R:
     return combine(*args, **kwargs)
 
 
@@ -316,11 +316,11 @@ fn test_shape_values() -> none:
   assert empty.zero() == 0
 
 
-@[[Args: Any*], [Kwargs: Field*]]
+@<[*ARGS], [**KWARGS]>
 class PackCounter:
   count: i32
 
-  fn zero(self, *args: Args, **kwargs: Kwargs) -> i32:
+  fn zero(self, *args: ARGS, **kwargs: KWARGS) -> i32:
     return self.count
 
 fn test_imported_specializations() -> none:

@@ -570,7 +570,7 @@ def test_native_package_module_sources(tmp_path: Path, mode: str) -> None:
         )
         implementation.write_text(
             DOC + "type Status = i32\n"
-            "@[Result]\nclass Counter:\n  value: T\n"
+            "@<T>\nclass Counter:\n  value: T\n"
             "fn live_count() -> Status:\n"
             "  result: Counter[Status] = Counter()\n"
             "  result.value = fixture_alive()\n  return result.value\n"
@@ -784,7 +784,7 @@ def test_native_class_lifetime(tmp_path: Path) -> None:
         ),
         (
             "samples.xi",
-            "value: element",
+            "value: ELEMENT",
             "value: str",
             "unsupported native class signature",
         ),

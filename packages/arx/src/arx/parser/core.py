@@ -191,8 +191,7 @@ class ParserCore(ParserMixinBase):
                     TokenKind.kw_class,
                 )
                 and not (
-                    self._is_operator("@")
-                    and self._peek_token().value in ("[", "<")
+                    self._is_operator("@") and self._peek_token().value == "<"
                 )
                 and not self.is_type_alias_decl_start()
             ):
@@ -214,7 +213,7 @@ class ParserCore(ParserMixinBase):
                 if prefixes.decorators:
                     if (
                         self.tokens.cur_tok.kind != TokenKind.kw_function
-                        or prefixes.contract is not None
+                        or prefixes.patterns
                         or prefixes.template_params
                     ):
                         raise ParserException(
@@ -230,17 +229,16 @@ class ParserCore(ParserMixinBase):
                 if self.tokens.cur_tok.kind == TokenKind.kw_class:
                     tree.nodes.append(
                         self.parse_class_decl(
-                            prefixes.contract,
-                            template_params=prefixes.template_params,
+                            prefixes,
                             interface=interface,
                         )
                     )
                     allow_module_docstring = False
                     continue
 
-                if prefixes.contract is not None:
+                if prefixes.patterns:
                     raise ParserException(
-                        "annotation must be followed by a declaration"
+                        "parameter patterns require a class", prefixes.loc
                     )
                 if prefixes.template_params:
                     if (
@@ -566,13 +564,6 @@ class ParserCore(ParserMixinBase):
     def _skip_import_layout(self) -> None:
         """
         title: Consume indentation tokens used only for grouped imports.
-        """
-        while self.tokens.cur_tok.kind == TokenKind.indent:
-            self.tokens.get_next_token()
-
-    def _skip_template_layout(self) -> None:
-        """
-        title: Consume indentation tokens used only inside template blocks.
         """
         while self.tokens.cur_tok.kind == TokenKind.indent:
             self.tokens.get_next_token()

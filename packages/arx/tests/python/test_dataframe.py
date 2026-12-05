@@ -385,9 +385,8 @@ def test_native_and_nominal_schema_specializations() -> None:
       shadowing.
     """
     source = """
-    import DataFrame from stdlib.typing
     import dataframe as Frame from builtins.collections
-    @[DataFrame]
+    @<**COLUMNS+> | <...>
     class dataframe:
       count: i32 = 1
     type Label = str | none
@@ -421,7 +420,7 @@ def test_native_and_nominal_schema_specializations() -> None:
         ("type Shape[x: Any, x: Any]", "duplicate annotation slot"),
         ("type Shape[x: Any] | [x: Value[i64]]", "disagree"),
         (
-            "type Shape[x: Any] | [...]\n@[Shape]\nclass Row:\n  value: x",
+            "@<X> | <...>\nclass Row:\n  value: X",
             "every alternative",
         ),
         (

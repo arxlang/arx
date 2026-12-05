@@ -4,6 +4,8 @@ title: Tests for classes statements.
 
 import pytest
 
+from typeguard import TypeCheckError
+
 import astx
 
 from astx.base import DataType
@@ -167,12 +169,20 @@ def test_annotation_contract_structure() -> None:
     title: Distinguish a class contract from its ordinary base classes.
     """
     loc = astx.SourceLocation(4, 2)
-    ref = astx.AnnotationName(("schema", "Pair"), loc=loc)
+    ref = astx.AnnotationContractDecl(
+        "Entry",
+        (
+            astx.AnnotationPattern(
+                (astx.AnnotationSlot("LOCAL", "Any", "required", loc),)
+            ),
+        ),
+        loc=loc,
+    )
     cls = astx.ClassDefStmt(
         "Entry", annotation_contract=ref, bases=[astx.ClassType("Parent")]
     )
     structure = str(cls.get_struct(simplified=True))
-    assert "schema.Pair" in structure
+    assert "LOCAL" in structure
     assert "Parent" in structure
     assert ref.loc is loc
     with pytest.raises(ValueError, match="nonempty path"):
@@ -215,3 +225,17 @@ def test_application_preserves_field_names_and_ellipsis() -> None:
     assert application.end_loc is end and marker.loc is loc
     with pytest.raises(ValueError, match="aligned labels"):
         astx.AnnotationApply(target, (marker,), loc=loc, labels=())
+
+
+def test_class_parameters_require_declarations() -> None:
+    """
+    title: Reject contract selectors at both public class constructors.
+    """
+    loc = astx.SourceLocation(1, 1)
+    selector = astx.AnnotationName(("Contract",), loc=loc)
+    with pytest.raises(TypeCheckError):
+        astx.ClassDefStmt("Body", annotation_contract=selector)  # type: ignore[arg-type]
+    with pytest.raises(TypeCheckError):
+        astx.ClassInterfaceDecl(
+            "Interface", methods=(), annotation_contract=selector, loc=loc
+        )  # type: ignore[arg-type]

@@ -1199,7 +1199,7 @@ def test_annotation_specialization_isolated_across_analyses() -> None:
     )
     cls = astx.ClassDefStmt(
         "Cell",
-        annotation_contract=astx.AnnotationName(("Shape",), loc=loc),
+        annotation_contract=shape,
         attributes=[
             astx.VariableDeclaration(
                 "item", name, mutability=astx.MutabilityKind.mutable
@@ -1207,7 +1207,7 @@ def test_annotation_specialization_isolated_across_analyses() -> None:
         ],
     )
     target = astx.AnnotationName(("Cell",), loc=loc)
-    module = make_module("model", cls, shape)
+    module = make_module("model", cls)
     module.type_aliases = tuple(
         astx.TypeAliasDecl(
             alias, astx.AnnotationApply(target, (arg,), loc=loc), loc=loc
@@ -1230,7 +1230,7 @@ def test_annotation_specialization_isolated_across_analyses() -> None:
             resolved = _semantic(concrete).resolved_class
             assert resolved is not None and resolved.type_def is shape
             binding = _semantic(concrete).facts.require(BOUND_ANNOTATION)
-            assert binding.contract_key == ("model", "Shape")
+            assert binding.contract_key == ("model", "Cell")
             assert binding.arguments[0][0] == "item"
         assert cls.attributes[0].type_ is name
     bad = astx.AnnotationApply(target, (astx.LiteralInt32(1),), loc=loc)

@@ -128,7 +128,6 @@ class AnnotationContractDecl(StatementType):
       kind: Node or slot kind.
       name: Source declaration name.
       alternatives: Ordered argument patterns.
-      explicit_parameters: Whether generic bases require explicit mappings.
     """
 
     def __init__(
@@ -136,7 +135,6 @@ class AnnotationContractDecl(StatementType):
         name: str,
         alternatives: tuple[AnnotationPattern, ...],
         *,
-        explicit_parameters: bool = False,
         loc: SourceLocation,
     ) -> None:
         """
@@ -144,13 +142,11 @@ class AnnotationContractDecl(StatementType):
         parameters:
           name: Source declaration name.
           alternatives: Ordered argument patterns.
-          explicit_parameters: Whether the header declares its own parameters.
           loc: Physical source coordinates.
         """
         super().__init__(loc=loc)
         self.kind: ASTKind = ASTKind.AnnotationContractDeclKind
         self.name: str = name
-        self.explicit_parameters: bool = explicit_parameters
         self.alternatives: tuple[AnnotationPattern, ...] = alternatives
 
     def get_struct(self, simplified: bool = False) -> ReprStruct:

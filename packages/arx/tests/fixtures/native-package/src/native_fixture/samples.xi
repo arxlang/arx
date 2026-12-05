@@ -2,13 +2,11 @@
 title: Package-owned scalar adapter interfaces
 ```
 
-import List from stdlib.typing
-
-@[List]
+@<ELEMENT>
 class Samples:
-  fn __init__(self, initial: element) -> none
-  fn read(self) -> element
-  fn set_value(self, value: element) -> none
+  fn __init__(self, initial: ELEMENT) -> none
+  fn read(self) -> ELEMENT
+  fn set_value(self, value: ELEMENT) -> none
   fn adjust(self, delta: i8, offset: u16) -> i32
 
 class Meter:
