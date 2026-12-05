@@ -6,6 +6,7 @@ summary: Handle class construction, method calls, and field access using
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING, cast
 
 import astx
@@ -65,6 +66,7 @@ from irx.analysis.resolved_nodes import (
     SemanticBinding,
     SemanticClass,
     SemanticClassMember,
+    SemanticFunction,
 )
 from irx.analysis.sequences import resolve_materialization
 from irx.analysis.sets import resolve_set_constructor
@@ -210,6 +212,65 @@ class ExpressionClassAccessVisitorMixin(ExpressionClassSupportVisitorMixin):
             return
         self.resolve_class_construction(node, class_)
 
+    def _method_arguments(
+        self,
+        node: astx.AST,
+        function: SemanticFunction,
+        visible_function: SemanticFunction,
+    ) -> (
+        tuple[SemanticFunction, SemanticFunction, list[astx.DataType | None]]
+        | None
+    ):
+        """
+        title: Contextualize value arguments against the visible expanded
+          signature.
+        parameters:
+          node: Call whose arguments are being resolved.
+          function: Declared callable before expansion.
+          visible_function: Method signature without its receiver.
+        returns: Lowered function, visible signature and source operand types.
+        """
+        if function.prototype.template_contract is not None:
+            specialized = self._resolve_template_method_call_target(
+                function, visible_function, [], node
+            )
+            if specialized is None:
+                return None
+            hidden = len(function.signature.parameters) - len(
+                visible_function.signature.parameters
+            )
+            visible_function = replace(
+                specialized,
+                name=visible_function.name,
+                signature=replace(
+                    specialized.signature,
+                    parameters=specialized.signature.parameters[hidden:],
+                ),
+            )
+            function = specialized
+        arg_types = analyze_numeric_arguments(
+            node,
+            visible_function,
+            self.visit,
+            self._expr_type,
+            typed_visited=True,
+        )
+        if function.template_params:
+            specialized_function = self._resolve_template_method_call_target(
+                function,
+                visible_function,
+                arg_types,
+                node,
+            )
+            if specialized_function is None:
+                return None
+            visible_function = self._specialize_signature(
+                visible_function,
+                self._specialization_bindings_map(specialized_function),
+            )
+            function = specialized_function
+        return function, visible_function, arg_types
+
     def resolve_annotation_call(
         self,
         binding: SemanticBinding | None,
@@ -236,7 +297,7 @@ class ExpressionClassAccessVisitorMixin(ExpressionClassSupportVisitorMixin):
         }:
             return False
         expected = self.context.annotation_constructors.get(id(node))
-        args = astx.get_template_args(node)
+        args = astx.get_template_group(node)
         resolver = self.context.annotations
         if (
             binding.kind == "annotation_class"
@@ -250,9 +311,11 @@ class ExpressionClassAccessVisitorMixin(ExpressionClassSupportVisitorMixin):
             name = key[1]
             source = astx.AnnotationApply(
                 astx.AnnotationName((name,), loc=node.loc),
-                args,
+                args.arguments,
+                labels=args.labels,
+                label_locs=args.label_locs,
                 loc=node.loc,
-                end_loc=getattr(node, "template_args_end_loc", node.loc),
+                end_loc=args.end_loc,
             )
             use = AnnotationTree(resolver, module).application(source)
             selected = (
@@ -517,28 +580,11 @@ class ExpressionClassAccessVisitorMixin(ExpressionClassSupportVisitorMixin):
         if function is None:
             raise TypeError("instance method must have a lowered function")
         visible_function = self._visible_method_function(class_, member)
-        arg_types = analyze_numeric_arguments(
-            node,
-            visible_function,
-            self.visit,
-            self._expr_type,
-            typed_visited=True,
-        )
-        if function.template_params:
-            specialized_function = self._resolve_template_method_call_target(
-                function,
-                visible_function,
-                arg_types,
-                node,
-            )
-            if specialized_function is None:
-                self._set_type(node, None)
-                return
-            visible_function = self._specialize_signature(
-                visible_function,
-                self._specialization_bindings_map(specialized_function),
-            )
-            function = specialized_function
+        prepared = self._method_arguments(node, function, visible_function)
+        if prepared is None:
+            self._set_type(node, None)
+            return
+        function, visible_function, arg_types = prepared
         call_resolution = validate_call(
             self.context.diagnostics,
             function=visible_function,
@@ -645,28 +691,11 @@ class ExpressionClassAccessVisitorMixin(ExpressionClassSupportVisitorMixin):
         if function is None:
             raise TypeError("base method must have a lowered function")
         visible_function = self._visible_method_function(base_class, member)
-        arg_types = analyze_numeric_arguments(
-            node,
-            visible_function,
-            self.visit,
-            self._expr_type,
-            typed_visited=True,
-        )
-        if function.template_params:
-            specialized_function = self._resolve_template_method_call_target(
-                function,
-                visible_function,
-                arg_types,
-                node,
-            )
-            if specialized_function is None:
-                self._set_type(node, None)
-                return
-            visible_function = self._specialize_signature(
-                visible_function,
-                self._specialization_bindings_map(specialized_function),
-            )
-            function = specialized_function
+        prepared = self._method_arguments(node, function, visible_function)
+        if prepared is None:
+            self._set_type(node, None)
+            return
+        function, visible_function, arg_types = prepared
         call_resolution = validate_call(
             self.context.diagnostics,
             function=visible_function,
@@ -734,28 +763,11 @@ class ExpressionClassAccessVisitorMixin(ExpressionClassSupportVisitorMixin):
         if function is None:
             raise TypeError("static method must have a lowered function")
         visible_function = self._visible_method_function(class_, member)
-        arg_types = analyze_numeric_arguments(
-            node,
-            visible_function,
-            self.visit,
-            self._expr_type,
-            typed_visited=True,
-        )
-        if function.template_params:
-            specialized_function = self._resolve_template_method_call_target(
-                function,
-                visible_function,
-                arg_types,
-                node,
-            )
-            if specialized_function is None:
-                self._set_type(node, None)
-                return
-            visible_function = self._specialize_signature(
-                visible_function,
-                self._specialization_bindings_map(specialized_function),
-            )
-            function = specialized_function
+        prepared = self._method_arguments(node, function, visible_function)
+        if prepared is None:
+            self._set_type(node, None)
+            return
+        function, visible_function, arg_types = prepared
         call_resolution = validate_call(
             self.context.diagnostics,
             function=visible_function,

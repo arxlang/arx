@@ -210,6 +210,8 @@ def argument_kind(item: astx.DataType, label: str | None) -> str:
       label: Optional source field name.
     returns: Structural argument kind.
     """
+    if isinstance(item, SymbolicEntry):
+        return item.slot.kind
     if isinstance(item, astx.AnnotationEllipsis):
         kind = "..."
     elif isinstance(item, astx.AnnotationGroup):
@@ -236,18 +238,48 @@ def pattern_prefix(
       group: Source argument group.
     returns: Ordered mismatch position or complete match length.
     """
-    for index, (item, label) in enumerate(
-        zip(group.arguments, group.labels, strict=True)
-    ):
-        slot = slot_at(pattern.slots, index)
-        if slot is None or argument_kind(item, label) != slot.kind:
-            return (index,)
-        if isinstance(item, astx.AnnotationGroup):
-            inner = pattern_prefix(astx.AnnotationPattern(slot.children), item)
-            if inner != (len(item.arguments) + 1,):
-                return (index, *inner)
-    minimum = len(pattern.slots) - int(pattern.slots[-1].cardinality == "*")
-    return (len(group.arguments) + int(len(group.arguments) >= minimum),)
+    size = len(group.arguments)
+    end = 0
+    for slot, start, end in slot_ranges(pattern.slots, group.labels):
+        if start == end and slot.cardinality != "*":
+            return (start,)
+        for index in range(start, end):
+            item = group.arguments[index]
+            if argument_kind(item, group.labels[index]) != slot.kind:
+                return (index,)
+            if isinstance(item, astx.AnnotationGroup):
+                inner = pattern_prefix(
+                    astx.AnnotationPattern(slot.children), item
+                )
+                if inner != (len(item.arguments) + 1,):
+                    return (index, *inner)
+    return (end + int(end == size),)
+
+
+@private
+@typechecked
+def slot_ranges(
+    slots: tuple[astx.AnnotationSlot, ...],
+    labels: tuple[str | None, ...],
+) -> Iterator[tuple[astx.AnnotationSlot, int, int]]:
+    """
+    title: Partition entries at the first label when two packs share a group.
+    parameters:
+      slots: Validated pattern for this group.
+      labels: Aligned source names, with None for positional entries.
+    returns: Each declared slot and its half-open argument range.
+    """
+    end = 0
+    for i, slot in enumerate(slots):
+        start = end
+        if slot.cardinality == "required":
+            end = min(start + 1, len(labels))
+        elif i == len(slots) - 1:
+            end = len(labels)
+        else:
+            while end < len(labels) and labels[end] is None:
+                end += 1
+        yield slot, start, end
 
 
 @private
@@ -257,22 +289,28 @@ def patterns_overlap(
     right: tuple[astx.AnnotationSlot, ...],
 ) -> bool:
     """
-    title: Decide whether the two positional languages share a shortest word.
+    title: Check the shortest shared positional and named sequences.
     parameters:
       left: First slot sequence.
       right: Second slot sequence.
     returns: Whether any argument list can match both patterns.
     """
-    size = max(
-        len(slots) - int(slots[-1].cardinality == "*")
-        for slots in (left, right)
-    )
-    for index in range(size):
-        a, b = slot_at(left, index), slot_at(right, index)
-        if a is None or b is None or a.kind != b.kind:
-            return False
-        if a.kind == "Group" and not patterns_overlap(a.children, b.children):
-            return False
+    for named in (False, True):
+        first, second = (
+            tuple(s for s in seq if (s.kind == "Field") == named)
+            for seq in (left, right)
+        )
+        size = max(
+            sum(s.cardinality != "*" for s in seq) for seq in (first, second)
+        )
+        for index in range(size):
+            a, b = slot_at(first, index), slot_at(second, index)
+            if a is None or b is None or a.kind != b.kind:
+                return False
+            if a.kind == "Group" and not patterns_overlap(
+                a.children, b.children
+            ):
+                return False
     return True
 
 
@@ -296,8 +334,17 @@ def match_slots(
     returns: Whether every slot matched.
     """
     repeated = bool(slots and slots[-1].cardinality != "required")
-    minimum = len(slots) - int(bool(slots and slots[-1].cardinality == "*"))
+    minimum = sum(s.cardinality != "*" for s in slots)
     size = len(group.arguments)
+
+    if (
+        isinstance(group, astx.AnnotationGroup)
+        and group.entry_kind is not None
+        and not size
+        and not any(s.kind == group.entry_kind for s in slots)
+    ):
+        context.diagnostics.add("incompatible empty pack kind", node=group)
+        return False
 
     def arity_error() -> bool:
         """
@@ -319,8 +366,15 @@ def match_slots(
         )
         return False
 
-    for index, slot in enumerate(slots):
-        if index >= size and slot.cardinality != "*":
+    for slot, index, end in slot_ranges(slots, group.labels):
+        if index == end and slot.cardinality != "*":
+            if size >= minimum:
+                context.diagnostics.add(
+                    f"missing annotation argument for '{slot.name}'",
+                    node=group,
+                    source=source_location_from_loc(group.end_loc),
+                )
+                return False
             return arity_error()
         if slot.cardinality == "required":
             item = group.arguments[index]
@@ -341,17 +395,32 @@ def match_slots(
                 )
                 arg.entry_kind = slot.kind
         else:
-            labels = group.labels[index:]
+            labels = group.labels[index:end]
+            items = group.arguments[index:end]
+            if slot.cardinality == "+" and all(
+                isinstance(item, SymbolicEntry)
+                and item.slot.cardinality == "*"
+                for item in items
+            ):
+                context.diagnostics.add(
+                    f"forwarded pack may be empty for '{slot.name}'",
+                    node=items[0],
+                )
+                return False
             entries = []
             seen: set[str] = set()
-            for item, label in zip(
-                group.arguments[index:], labels, strict=True
+            locations = group.label_locs[index:end]
+            for item, label, location in zip(
+                items, labels, locations, strict=True
             ):
                 if slot.kind == "Field" and label is not None:
                     if label in seen:
                         context.diagnostics.add(
                             f"duplicate keyword in annotation pack: '{label}'",
                             node=item if item.loc.line > 0 else group,
+                            source=source_location_from_loc(location)
+                            if location
+                            else None,
                         )
                         return False
                     seen.add(label)
@@ -359,7 +428,9 @@ def match_slots(
                 if entry is None:
                     return False
                 entries.append(entry)
-            arg = astx.AnnotationGroup(tuple(entries), labels, loc=group.loc)
+            arg = astx.AnnotationGroup(
+                tuple(entries), labels, loc=group.loc, label_locs=locations
+            )
             arg.entry_kind = slot.kind
         if arg is None:
             return False
@@ -371,10 +442,23 @@ def match_slots(
 
 @private
 @typechecked
-class UnexpandedPack(astx.TemplateTypeVar):
+class SymbolicEntry(astx.TemplateTypeVar):
     """
-    title: Mark a pack with unknown entries while checking a base mapping.
+    title: Represent a repeated domain during base validation.
+    attributes:
+      slot: Declared width, bound and cardinality of the source pack.
     """
+
+    def __init__(self, slot: astx.AnnotationSlot) -> None:
+        """
+        title: Preserve the domain and minimum length of a forwarded pack.
+        parameters:
+          slot: Source binder in the derived declaration.
+        """
+        super().__init__(
+            slot.name or "", bound=slot.bound or astx.UniversalTypeBound()
+        )
+        self.slot: astx.AnnotationSlot = slot
 
 
 @private
@@ -402,6 +486,18 @@ def match_slot(
       context: Current semantic analysis.
     returns: Normalized argument on success.
     """
+    if isinstance(arg, SymbolicEntry):
+        if slot.cardinality == "required" or slot.kind != arg.slot.kind:
+            context.diagnostics.add(
+                "incompatible pack forwarding in base arguments "
+                f"for '{slot.name}'",
+                node=arg,
+            )
+            return None
+        if arg.slot.value_type is not None:
+            forwarded = ForwardedInteger(arg.name, bound=arg.slot.value_type)
+            forwarded.loc = arg.loc
+            return match_slot(slot, forwarded, label, context)
     if (
         slot.kind == "..."
         and isinstance(arg, astx.AnnotationEllipsis)
@@ -486,6 +582,8 @@ def match_slot(
                 return None
         return actual
     detail = ""
+    if isinstance(arg, astx.AnnotationGroup) and arg.entry_kind is not None:
+        detail = ", bare pack forwarding requires a group"
     if slot.kind == "Any" and isinstance(arg, astx.Literal):
         detail = ", argument must be a type"
     if slot.value_type is not None:
@@ -640,6 +738,7 @@ def identity(value: object) -> object:
     if isinstance(value, astx.AnnotationGroup):
         return [
             "group",
+            value.entry_kind,
             value.labels,
             [identity(arg) for arg in value.arguments],
         ]
@@ -671,6 +770,8 @@ def identity(value: object) -> object:
                     "type_",
                     "kind",
                     "alias_name",
+                    "label_locs",
+                    "end_loc",
                     "constructor",
                 }
             },
@@ -731,6 +832,8 @@ class AnnotationResolver:
       native_operations: Adapter plans keyed by generated call identity.
       selectors: Distinct argument kinds indexed at a shared position.
       conditional_slots: Names absent from at least one alternative.
+      callable_scopes: Class bindings by prepared method contract
+        identity.
     """
 
     context: SemanticContext
@@ -762,6 +865,10 @@ class AnnotationResolver:
     completed: list[Key] = field(default_factory=list)
     origins: dict[Key, Key] = field(default_factory=dict)
     active: dict[Key, Key] = field(default_factory=dict)
+
+    callable_scopes: dict[int, dict[str, astx.DataType]] = field(
+        default_factory=dict
+    )
 
     def related(self, key: Key) -> tuple[DiagnosticRelatedInformation, ...]:
         """
@@ -897,7 +1004,17 @@ class AnnotationResolver:
                         module_key=key[0],
                         code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
                     )
+            kinds = {
+                s.name: str(s.kind)
+                for pattern in local.alternatives
+                for s in parameter_leaves(pattern.slots)
+                if s.name and s.cardinality != "required"
+            }
             for method in cls.methods:
+                with self.context.in_module(key[0]):
+                    validate_pack_parameters(
+                        method.prototype, kinds, self.context
+                    )
                 for param in astx.get_template_params(method.prototype):
                     if param.name in names:
                         self.context.diagnostics.add(
@@ -934,21 +1051,27 @@ class AnnotationResolver:
           cls: Class whose member annotations use the contract.
           conditional: Slot names unavailable in some alternatives.
         """
-        pending: list[object] = [cls.attributes, cls.methods]
+        pending: list[object] = [cls.attributes, cls.methods, cls.bases]
         seen: set[int] = set()
         while pending:
             value = pending.pop()
             if id(value) in seen:
                 continue
             seen.add(id(value))
+            name = None
             if (
                 isinstance(value, astx.AnnotationName)
                 and len(value.parts) == 1
-                and value.parts[0] in conditional
             ):
+                name = value.parts[0]
+            elif isinstance(
+                value,
+                (astx.AnnotationSpread, astx.PackExpansion, astx.Identifier),
+            ):
+                name = value.name
+            if isinstance(value, astx.AST) and name in conditional:
                 self.context.diagnostics.add(
-                    f"slot '{value.parts[0]}' is not bound "
-                    "on every alternative",
+                    f"slot '{name}' is not bound on every alternative",
                     node=value,
                 )
             elif isinstance(value, astx.AST):
@@ -1084,9 +1207,17 @@ class AnnotationResolver:
                     if slot.name is None:
                         continue
                     if slot.cardinality != "required":
-                        symbolic[slot.name] = UnexpandedPack(
-                            slot.name, bound=astx.UniversalTypeBound()
+                        group = astx.AnnotationGroup(
+                            (SymbolicEntry(slot),),
+                            (
+                                f"${slot.name}"
+                                if slot.kind == "Field"
+                                else None,
+                            ),
+                            loc=slot.loc,
                         )
+                        group.entry_kind = slot.kind
+                        symbolic[slot.name] = group
                     elif slot.value_type is not None:
                         symbolic[slot.name] = ForwardedInteger(
                             slot.name, bound=slot.value_type
@@ -1344,6 +1475,44 @@ class AnnotationTree:
             )
         return replace(slot, bound=bound)
 
+    def prepare_callable(self, method: astx.FunctionDef) -> astx.FunctionDef:
+        """
+        title: Retain class bindings until invocation.
+        parameters:
+          method: Callable with a local pattern.
+        returns: Declaration with constraints resolved in lexical scope.
+        """
+        contract = method.prototype.template_contract
+        assert contract is not None
+        if not self.slots:
+            validate_pack_parameters(
+                method.prototype, {}, self.resolver.context
+            )
+        if len(contract.alternatives) != 1 or any(
+            slot.name is None
+            for slot in parameter_leaves(contract.alternatives[0].slots)
+        ):
+            self.resolver.context.diagnostics.add(
+                "callable requires one named template pattern", node=contract
+            )
+            return method
+        prepared = copy.copy(contract)
+        prepared.alternatives = tuple(
+            astx.AnnotationPattern(
+                tuple(self.resolve_bound(s) for s in pattern.slots)
+            )
+            for pattern in contract.alternatives
+        )
+        result = copy.copy(method)
+        result.prototype = copy.copy(method.prototype)
+        result.prototype.template_contract = prepared
+        params = astx.pattern_parameters(prepared.alternatives[0])
+        astx.set_template_params(result, params)
+        astx.set_template_params(result.prototype, params)
+        if self.slots:
+            self.resolver.callable_scopes[id(prepared)] = self.slots
+        return result
+
     def expand_method(self, method: astx.FunctionDef) -> astx.FunctionDef:
         """
         title: Expand the method signature and bind forwarding names within
@@ -1352,19 +1521,36 @@ class AnnotationTree:
           method: Source method before specialization.
         returns: Method with a concrete signature and forwarding sites.
         """
+        result = copy.copy(method)
+        result.prototype = self.expand_prototype(method.prototype)
+        result.body = cast(astx.Block, self.rewrite(method.body))
+        return result
+
+    def expand_prototype(
+        self, source: astx.FunctionPrototype
+    ) -> astx.FunctionPrototype:
+        """
+        title: Expand visible parameters and record their operands.
+        parameters:
+          source: Signature containing starred parameters.
+        returns: Concrete signature for checking and lowering.
+        """
         args = astx.Arguments()
         packs: dict[str, tuple[str, tuple[astx.Argument, ...]]] = {}
-        names = {p.name for p in method.prototype.args}
-        for param in method.prototype.args:
+        names = {p.name for p in source.args if p.pack is None}
+        if source.receiver_name:
+            names.add(source.receiver_name)
+        declared: set[str] = set()
+        for param in source.args:
+            if param.name in declared:
+                self.resolver.context.diagnostics.add(
+                    f"duplicate parameter '{param.name}'", node=param
+                )
+            declared.add(param.name)
             if param.pack is None:
                 args.append(cast(astx.Argument, self.rewrite(param)))
                 continue
-            ref = param.type_
-            bound = (
-                self.slots.get(ref.parts[0])
-                if isinstance(ref, astx.AnnotationName)
-                else None
-            )
+            bound = self.slots.get(pack_reference(param.type_) or "")
             if not isinstance(bound, astx.AnnotationGroup) or (
                 bound.entry_kind != ("Field" if param.pack == "**" else "Any")
             ):
@@ -1377,31 +1563,31 @@ class AnnotationTree:
             for index, (label, entry) in enumerate(
                 zip(bound.labels, bound.arguments, strict=True)
             ):
-                name = label or f"{param.name}${index}"
+                name = f"{param.name}${index}"
                 if label in names:
                     self.resolver.context.diagnostics.add(
                         f"keyword pack collides with '{label}'", node=param
                     )
-                arg = astx.Argument(name, entry, loc=param.loc)
+                arg = astx.Argument(
+                    name, entry, loc=param.loc, mutability=param.mutability
+                )
+                arg.positional_only = label is None
+                arg = cast(astx.Argument, self.rewrite(arg))
                 arg.keyword_only = label is not None
+                arg.keyword_label = label
                 expanded.append(arg)
                 args.append(arg)
-                names.add(name)
+                names.add(label or name)
             packs[param.name] = param.pack, tuple(expanded)
-        result = copy.copy(method)
-        prototype = copy.copy(method.prototype)
+        self.packs = packs
+        prototype = copy.copy(source)
+        prototype.template_contract = None
         prototype.args = args
         prototype.return_type = cast(
-            astx.types.AnyType, self.rewrite(prototype.return_type)
+            astx.types.AnyType,
+            self.rewrite(prototype.return_type, site=AnnotationSite.RETURN),
         )
-        result.prototype = prototype
-        result.body = cast(
-            astx.Block,
-            AnnotationTree(
-                self.resolver, self.module, self.slots, packs
-            ).rewrite(method.body),
-        )
-        return result
+        return prototype
 
     def expand_operands(
         self, operands: Sequence[astx.AST]
@@ -1424,6 +1610,18 @@ class AnnotationTree:
                 result.append(cast(astx.DataType, self.rewrite(operand)))
                 continue
             pack = self.packs.get(value.name)
+            static = self.slots.get(value.name)
+            if (
+                pack is None
+                and not keyword
+                and isinstance(static, astx.AnnotationGroup)
+                and static.entry_kind == "Value"
+            ):
+                for item in static.arguments:
+                    literal = copy.copy(item)
+                    literal.loc = value.loc
+                    result.append(literal)
+                continue
             if pack is None or (pack[0] == "**") != keyword:
                 self.resolver.context.diagnostics.add(
                     "unknown or incompatible forwarded pack", node=value
@@ -1432,7 +1630,11 @@ class AnnotationTree:
             for param in pack[1]:
                 identifier = astx.Identifier(param.name, loc=value.loc)
                 result.append(
-                    astx.KeywordArgument(param.name, identifier, loc=value.loc)
+                    astx.KeywordArgument(
+                        param.keyword_label or param.name,
+                        identifier,
+                        loc=value.loc,
+                    )
                     if keyword
                     else identifier
                 )
@@ -1486,18 +1688,64 @@ class AnnotationTree:
         """
         context = self.resolver.context
         checkpoint = context.diagnostics.checkpoint()
-        arguments = []
-        for item in value.arguments:
-            arguments.append(self.argument(item))
-            if context.diagnostics.has_errors_since(checkpoint):
-                return None
-        use = value
-        if any(
-            a is not b for a, b in zip(arguments, value.arguments, strict=True)
+        use = self.expand_static(value)
+        if context.diagnostics.has_errors_since(checkpoint):
+            return None
+        return cast(astx.AnnotationApply, use)
+
+    def expand_static(
+        self, value: astx.AnnotationApply | astx.AnnotationGroup
+    ) -> astx.AnnotationApply | astx.AnnotationGroup:
+        """
+        title: Expand spreads and keep bare packs grouped.
+        parameters:
+          value: Static operands in written order.
+        returns: Application or group with resolved entries and labels.
+        """
+        arguments: list[astx.DataType] = []
+        labels: list[str | None] = []
+        locations: list[astx.SourceLocation | None] = []
+        for item, label, location in zip(
+            value.arguments, value.labels, value.label_locs, strict=True
         ):
-            use = copy.copy(value)
-            use.arguments = tuple(arguments)
-        return use
+            if isinstance(item, astx.AnnotationSpread):
+                pack = self.slots.get(item.name)
+                if (
+                    label is not None
+                    or not isinstance(pack, astx.AnnotationGroup)
+                    or item.named != (pack.entry_kind == "Field")
+                ):
+                    self.resolver.context.diagnostics.add(
+                        f"unknown or incompatible static spread '{item.name}'",
+                        node=item,
+                    )
+                    continue
+                for arg in pack.arguments:
+                    entry = copy.copy(arg)
+                    entry.loc = item.loc
+                    arguments.append(entry)
+                labels.extend(pack.labels)
+                locations.extend(
+                    item.loc if field is not None else None
+                    for field in pack.labels
+                )
+            else:
+                resolved = self.argument(item)
+                if label is not None and resolved is not item:
+                    resolved = copy.copy(resolved)
+                    resolved.loc = item.loc
+                arguments.append(resolved)
+                labels.append(label)
+                locations.append(location)
+        if len(arguments) == len(value.arguments) and all(
+            a is b for a, b in zip(arguments, value.arguments)
+        ):
+            return value
+        result = copy.copy(value)
+        result.arguments = tuple(arguments)
+        result.labels = tuple(labels)
+        result.label_locs = tuple(locations)
+        return result
 
     def rewrite(
         self,
@@ -1515,10 +1763,17 @@ class AnnotationTree:
         returns: Original value or a view with resolved annotation nodes.
         """
         context = self.resolver.context
+        if (
+            isinstance(value, astx.FunctionDef)
+            and value.prototype.template_contract is not None
+        ):
+            return self.prepare_callable(value)
         if isinstance(value, astx.FunctionDef) and any(
             p.pack for p in value.prototype.args
         ):
-            return self.expand_method(value)
+            return AnnotationTree(
+                self.resolver, self.module, self.slots
+            ).expand_method(value)
         if isinstance(value, (list, tuple)) and any(
             isinstance(entry, astx.PackExpansion)
             or (
@@ -1529,11 +1784,15 @@ class AnnotationTree:
         ):
             return self.expand_operands(value)
         if isinstance(value, astx.AnnotationGroup):
-            return astx.AnnotationGroup(
-                tuple(self.argument(entry) for entry in value.arguments),
-                value.labels,
-                loc=value.loc,
-                end_loc=value.end_loc,
+            return self.expand_static(value)
+        if (
+            isinstance(value, astx.TemplateTypeVar)
+            and value.name in self.slots
+        ):
+            return self.rewrite(
+                astx.AnnotationName((value.name,), loc=value.loc),
+                argument=argument,
+                site=site,
             )
         if isinstance(
             value,
@@ -1545,6 +1804,15 @@ class AnnotationTree:
         ) and isinstance(self.slots.get(value.name), astx.Literal):
             context.diagnostics.add(
                 f"cannot shadow annotation value '{value.name}'", node=value
+            )
+        if isinstance(
+            value, (astx.VariableDeclaration, astx.InlineVariableDeclaration)
+        ) and (
+            value.name in self.packs
+            or isinstance(self.slots.get(value.name), astx.AnnotationGroup)
+        ):
+            context.diagnostics.add(
+                f"cannot shadow pack '{value.name}'", node=value
             )
         if isinstance(value, astx.Identifier) and value.name in self.slots:
             constant = self.slots[value.name]
@@ -1563,18 +1831,13 @@ class AnnotationTree:
         if isinstance(value, astx.AnnotationName):
             if len(value.parts) == 1 and value.parts[0] in self.slots:
                 slot_value = self.slots[value.parts[0]]
-                if isinstance(slot_value, UnexpandedPack):
-                    context.diagnostics.add(
-                        "pack forwarding in base arguments is unsupported",
-                        node=value,
-                        code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
-                    )
-                    return FailedInferenceType()
                 if isinstance(
                     slot_value, (astx.AnnotationGroup, astx.Literal)
                 ):
                     if argument:
-                        return slot_value
+                        entry = copy.copy(slot_value)
+                        entry.loc = value.loc
+                        return entry
                     context.diagnostics.add(
                         "expected a type, got a value or pack", node=value
                     )
@@ -1761,6 +2024,54 @@ class AnnotationTree:
 
 @private
 @typechecked
+def pack_reference(type_: astx.DataType) -> str | None:
+    """
+    title: Extract a local binder name from a pack parameter.
+    parameters:
+      type_: Written annotation on a starred value parameter.
+    returns: Unqualified name when the reference can bind locally.
+    """
+    if isinstance(type_, astx.AnnotationName) and len(type_.parts) == 1:
+        return type_.parts[0]
+    if isinstance(type_, astx.TemplateTypeVar):
+        return type_.name
+    return None
+
+
+@private
+@typechecked
+def validate_pack_parameters(
+    prototype: astx.FunctionPrototype,
+    outer: dict[str, str],
+    context: SemanticContext,
+) -> None:
+    """
+    title: Validate parameter modes while the declared pack kinds are known.
+    parameters:
+      prototype: Signature before expansion.
+      outer: Pack kinds from the enclosing class.
+      context: Diagnostic context in declaration scope.
+    """
+    kinds = dict(outer)
+    local = prototype.template_contract
+    if local is not None:
+        validate_contract(local, context)
+        for pattern in local.alternatives:
+            for slot in parameter_leaves(pattern.slots):
+                if slot.name and slot.cardinality != "required":
+                    kinds[slot.name] = slot.kind
+    for arg in prototype.args:
+        if arg.pack is None:
+            continue
+        kind = kinds.get(pack_reference(arg.type_) or "")
+        if kind != ("Field" if arg.pack == "**" else "Any"):
+            context.diagnostics.add(
+                "parameter pack kind does not match its annotation", node=arg
+            )
+
+
+@private
+@typechecked
 def validate_contract(
     node: astx.AnnotationContractDecl, context: SemanticContext
 ) -> None:
@@ -1797,8 +2108,21 @@ def validate_contract(
                     and slot.kind not in {"Any", "Field"}
                 ):
                     message = "invalid parameter constraint"
-                elif slot.cardinality != "required" and i != len(slots) - 1:
+                elif (
+                    slot.cardinality != "required"
+                    and i != len(slots) - 1
+                    and not (
+                        i == len(slots) - 2
+                        and slot.kind != "Field"
+                        and slots[-1].kind == "Field"
+                        and slots[-1].cardinality != "required"
+                    )
+                ):
                     message = "a repeated slot must end its bracket group"
+                elif (
+                    i and slots[i - 1].kind == "Field" and slot.kind != "Field"
+                ):
+                    message = "positional slots must precede named slots"
                 elif slot.kind == "Group" and not slot.children:
                     message = (
                         "an empty declaration group requires a repeated slot"
@@ -1847,6 +2171,8 @@ def validate_contract(
     resolver.selectors[id(node)] = (0, {})
     for pivot, slots in enumerate(zip(*(p.slots for p in node.alternatives))):
         branches = {slot.kind: index for index, slot in enumerate(slots)}
+        if any(slot.cardinality == "*" for slot in slots):
+            break
         if len(branches) == len(slots):
             resolver.selectors[id(node)] = (pivot, branches)
             break

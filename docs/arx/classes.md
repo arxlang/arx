@@ -178,24 +178,52 @@ Both constructor forms check the same specialized initializer. Supply an integer
 literal or forward a bound integer parameter in a value position. The declared
 width determines the accepted range.
 
-### Statically typed method packs
+### Forwarding typed parameters
+
+A template can bind positional types with `*ARGS` and named types with
+`**KWARGS`. Group them in brackets when a fixed parameter follows. Here the
+group describes the inputs and `R` supplies the return type.
 
 ```arx
-@<[*ARGS], [**KWARGS], R>
-class Mapper :: public abstract:
-  fn map(self, *args: ARGS, **kwargs: KWARGS) -> public abstract :: R
+fn offset(base: i64, delta: i64 = 1) -> i64:
+  return base + delta
 
+@<[*ARGS, **KWARGS], R>
+fn shift(*args: ARGS, **kwargs: KWARGS) -> R:
+  return offset(*args, **kwargs)
 
-fn apply(op: Mapper[[i32], [strict: bool], i64]) -> i64:
-  return op.map(3, strict=true)
+@<**FIELDS>
+class Shifter:
+  marker: i32
+
+  @<*INPUTS>
+  fn apply(self, *args: INPUTS, **row: FIELDS) -> i64:
+    return shift<[*INPUTS, **FIELDS], i64>(*args, **row)
+
+fn example() -> i64:
+  shifter: auto = Shifter<delta: i64>()
+  return shifter.apply<i64>(40, delta=2)
 ```
 
-The header declares two groups. `*ARGS` binds positional types and `**KWARGS`
-binds named types. Both accept zero or more entries and must end their
-respective groups. Supply `[]` for an empty group. `[i32]` supplies one
-positional parameter. `[strict: bool]` supplies one required keyword-only
-parameter. A method can forward those parameters with `callee(*args, **kwargs)`.
-Named arguments may be supplied in any order.
+The constructor binds `FIELDS` to `delta: i64`. The method call binds `INPUTS`
+to one positional `i64`. Inside `apply`, the angle arguments specialize `shift`
+with `[i64, delta: i64]` and `i64`. The parentheses forward the values `40` and
+`delta=2`. The result is `42`. `shifter.apply<i64>(40, 2)` fails because `delta`
+is keyword-only. Every named entry requires a value, and keyword expressions run
+once in written order. A bound such as `**FIELDS: i32 | i64` checks each field.
+
+Each bracket group permits fixed positions, then one optional positional pack
+and one optional named pack. Separate groups like `[**LEFT], [**RIGHT]` keep
+independent schemas. Passing a bare pack as a static argument preserves its
+group. Spreading it inserts the entries into the surrounding list. An integer
+pack such as `*DIMS: Value[i64]` can supply static extents in `Base<*DIMS>` or
+integer operands in `area(*DIMS)`.
+
+Supply the complete static arguments for functions and methods declaring packs.
+Write `<>` for an empty argument list or `[]` for one empty group. For example,
+`shift<[i64], i64>(40)` forwards one positional argument and an empty keyword
+pack, so `offset` supplies its default and returns `41`. Ordinary scalar
+templates retain type inference.
 
 ### Static and runtime collection layouts
 

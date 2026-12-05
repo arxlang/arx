@@ -353,3 +353,42 @@ fn test_imported_specializations() -> none:
   assert nested.marker == 6
   signed: auto = layouts.Narrow<-128>()
   assert signed.width() == -128
+
+class SequenceCounter:
+  count: var :: i32
+
+  fn take(self) -> i32:
+    self.count = self.count + 1
+    return self.count
+
+fn test_schema_keyword_order() -> none:
+  ```
+  title: Forward an imported schema and evaluate reordered keywords once.
+  ```
+  batch: auto = layouts.Batch<left: i32, right: i32>()
+  counter: auto = SequenceCounter()
+  assert batch.append(right=counter.take(), left=counter.take()) == 21
+  assert batch.calls == 1
+  assert counter.count == 2
+  assert layouts.score<right: i32, left: i32>(left=3, right=4) == 34
+
+fn area(width: i64, height: i64) -> i64:
+  return width * height
+
+@<*DIMS: Value[i64]>
+class Rectangle:
+  marker: i32
+
+  fn size(self) -> i64:
+    return area(*DIMS)
+
+@<*EXTENTS: Value[i64]>
+class WideRectangle(Rectangle<*EXTENTS>):
+  tag: i32
+
+fn test_forward_static_extents() -> none:
+  ```
+  title: Spread two integer dimensions into a base and a value call.
+  ```
+  wide: auto = WideRectangle<3000000000, 2>()
+  assert wide.size() == 6000000000

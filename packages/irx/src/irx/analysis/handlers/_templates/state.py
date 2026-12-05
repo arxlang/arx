@@ -115,15 +115,6 @@ class TemplateStateVisitorMixin(TemplateSupportVisitorMixin):
         if isinstance(node, astx.FunctionDef):
             self._substitute_declared_types(node.prototype, bindings)
             self._substitute_declared_types(node.body, bindings)
-            explicit_args = astx.get_template_args(node)
-            if explicit_args is not None:
-                astx.set_template_args(
-                    node,
-                    tuple(
-                        self._substitute_type(arg, bindings)
-                        for arg in explicit_args
-                    ),
-                )
             return
         if isinstance(node, astx.FunctionPrototype):
             for argument in node.args.nodes:
@@ -135,15 +126,6 @@ class TemplateStateVisitorMixin(TemplateSupportVisitorMixin):
                     bindings,
                 ),
             )
-            explicit_args = astx.get_template_args(node)
-            if explicit_args is not None:
-                astx.set_template_args(
-                    node,
-                    tuple(
-                        self._substitute_type(arg, bindings)
-                        for arg in explicit_args
-                    ),
-                )
             return
         if isinstance(node, astx.Argument):
             node.type_ = self._substitute_type(node.type_, bindings)
@@ -164,14 +146,10 @@ class TemplateStateVisitorMixin(TemplateSupportVisitorMixin):
             self._substitute_declared_types(node.value, bindings)
             return
 
-        explicit_args = astx.get_template_args(node)
-        if explicit_args is not None:
-            astx.set_template_args(
-                node,
-                tuple(
-                    self._substitute_type(arg, bindings)
-                    for arg in explicit_args
-                ),
+        group = astx.get_template_group(node)
+        if group is not None:
+            group.arguments = tuple(
+                self._substitute_type(arg, bindings) for arg in group.arguments
             )
 
         for name, value in vars(node).items():

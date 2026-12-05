@@ -135,6 +135,60 @@ class TemplateSupportVisitorMixin(SemanticVisitorMixinBase):
             for binding in function.template_bindings
         }
 
+    def _pack_tree(
+        self, function: SemanticFunction, bindings: dict[str, astx.DataType]
+    ) -> AnnotationTree:
+        """
+        title: Combine the enclosing class bindings with the callable's own
+          arguments.
+        parameters:
+          function: Declared callable before expansion.
+          bindings: Matched static arguments by binder name.
+        returns: Environment for rewriting the cloned callable.
+        """
+        resolver = self.context.annotations
+        assert resolver is not None
+        outer = resolver.callable_scopes.get(
+            id(function.prototype.template_contract), {}
+        )
+        return AnnotationTree(resolver, function.module_key, outer | bindings)
+
+    def _expanded_function(
+        self, function: SemanticFunction, prototype: astx.FunctionPrototype
+    ) -> SemanticFunction:
+        """
+        title: Keep the hidden receiver when rebuilding an expanded signature.
+        parameters:
+          function: Declared callable before expansion.
+          prototype: Signature with expanded parameters.
+        returns: Function with concrete visible parameters.
+        """
+        hidden = len(function.signature.parameters) - len(
+            function.prototype.args.nodes
+        )
+        args = prototype.args.nodes
+        signature = replace(
+            function.signature,
+            parameters=(
+                *function.signature.parameters[:hidden],
+                *(self.factory.make_parameter_spec(a) for a in args),
+            ),
+            return_type=prototype.return_type,
+        )
+        return replace(
+            function,
+            prototype=prototype,
+            signature=signature,
+            return_type=prototype.return_type,
+            args=(
+                *function.args[:hidden],
+                *(
+                    self.factory.make_parameter_symbol(function.module_key, a)
+                    for a in args
+                ),
+            ),
+        )
+
     def _specialize_signature(
         self,
         function: SemanticFunction,
@@ -148,6 +202,11 @@ class TemplateSupportVisitorMixin(SemanticVisitorMixinBase):
         returns: One visible callable wrapper with substituted types.
         """
         with self.context.in_module(function.module_key):
+            if function.prototype.template_contract is not None:
+                tree = self._pack_tree(function, bindings)
+                return self._expanded_function(
+                    function, tree.expand_prototype(function.prototype)
+                )
             signature = replace(
                 function.signature,
                 parameters=tuple(

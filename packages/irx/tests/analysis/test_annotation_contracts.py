@@ -4,13 +4,20 @@ title: Class annotation definitions in host-supplied ASTx modules.
 
 from __future__ import annotations
 
+from itertools import product
 from typing import Literal, cast
 
 import astx
 import pytest
 
 from irx.analysis import ParsedModule, SemanticError, analyze, analyze_modules
-from irx.analysis.annotations import BOUND_ANNOTATION
+from irx.analysis.annotations import (
+    BOUND_ANNOTATION,
+    match_slots,
+    pattern_prefix,
+    patterns_overlap,
+)
+from irx.analysis.context import SemanticContext
 from irx.analysis.resolved_nodes import SemanticInfo
 from irx.native import BuiltinClassBinding, NativeBinding
 
@@ -220,7 +227,9 @@ def test_forward_heterogeneous_method_packs() -> None:
     ] == [p.name for p in params[:2]]
     (kw,) = forwarded.keywords
     assert isinstance(kw.value, astx.Identifier)
-    assert kw.name == kw.value.name == params[2].name == "code"
+    assert kw.value.name == params[2].name
+    assert kw.name == params[2].keyword_label == "code"
+    assert [p.positional_only for p in params] == [True, True, False]
     assert isinstance(call.args[0], astx.PackExpansion)
 
 
@@ -826,3 +835,289 @@ def test_explicit_arguments_cannot_break_an_inheritance_cycle() -> None:
     )
     with pytest.raises(SemanticError, match="inheritance: Loop -> Loop"):
         analyze(make_module("app", cls))
+
+
+def test_small_pack_languages() -> None:
+    """
+    title: Compare matching and overlap to independent finite languages.
+    summary: Each shape below has at most two required entries. Three positions
+      include their shortest shared words and an excess entry.
+    """
+    fixed = astx.AnnotationSlot("T", "Any", "required", DECL)
+    many = astx.AnnotationSlot("A", "Any", "*", DECL)
+    plus = astx.AnnotationSlot("A", "Any", "+", DECL)
+    fields = astx.AnnotationSlot("K", "Field", "*", DECL)
+    required = astx.AnnotationSlot("K", "Field", "+", DECL)
+    nested = astx.AnnotationSlot(
+        None, "Group", "required", DECL, (many, fields)
+    )
+    patterns = [
+        (),
+        (fixed,),
+        (many,),
+        (plus,),
+        (fields,),
+        (required,),
+        (many, fields),
+        (plus, required),
+        (fixed, many, fields),
+        (nested, fixed),
+        (value_slot("N"), fields),
+    ]
+    pos = {"t" * i for i in range(4)}
+    named = {"k" * i for i in range(4)}
+    mixed = {a + b for a in pos for b in named}
+    languages = [
+        {""},
+        {"t"},
+        pos,
+        pos - {""},
+        named,
+        named - {""},
+        mixed,
+        {a + b for a in pos if a for b in named if b},
+        {"t" + s for s in mixed},
+        {"et", "gt"},
+        {"v" + s for s in named},
+    ]
+    entries: dict[str, astx.DataType] = {
+        "t": astx.Int8(),
+        "k": astx.Boolean(),
+        "v": astx.LiteralInteger(2),
+        "e": astx.AnnotationGroup((), (), loc=USE),
+        "g": astx.AnnotationGroup(
+            (astx.Int8(), astx.Boolean()), (None, "flag"), loc=USE
+        ),
+        "b": astx.AnnotationGroup(
+            (astx.Boolean(), astx.Int8()), ("flag", None), loc=USE
+        ),
+    }
+    context = SemanticContext()
+    for slots, language in zip(patterns, languages, strict=True):
+        shape = contract("Example", *slots)
+        for size in range(4):
+            for word in product(entries, repeat=size):
+                args = tuple(entries[s] for s in word)
+                labels = tuple(
+                    str(i) if s == "k" else None for i, s in enumerate(word)
+                )
+                group = astx.AnnotationGroup(args, labels, loc=USE)
+                expected = "".join(word) in language
+                assert (
+                    match_slots(shape, slots, group, [], context) == expected
+                )
+                score = pattern_prefix(shape.alternatives[0], group)
+                assert (score == (size + 1,)) == expected
+        for other, words in zip(patterns, languages, strict=True):
+            assert patterns_overlap(slots, other) == bool(language & words)
+
+
+def test_callable_pack_specialization() -> None:
+    """
+    title: Combine class and method bindings and forward to a free function.
+    """
+    pos = astx.AnnotationSlot("P", "Any", "*", DECL)
+    fields = astx.AnnotationSlot("K", "Field", "*", DECL)
+    first = astx.Argument("args", name("P"))
+    first.pack = "*"
+    second = astx.Argument("row", name("K"))
+    second.pack = "**"
+    target = returning(
+        "target", astx.Arguments(first, second), astx.LiteralInt8(1)
+    )
+    target.prototype.template_contract = contract("target", pos, fields)
+    forwarded = astx.FunctionCall(
+        "target",
+        [astx.PackExpansion("args", loc=USE)],
+        keywords=(
+            astx.KeywordArgument("**", astx.PackExpansion("row", loc=USE)),
+        ),
+    )
+    astx.set_template_args(
+        forwarded,
+        (
+            astx.AnnotationSpread("P", False, loc=USE),
+            astx.AnnotationSpread("K", True, loc=USE),
+        ),
+    )
+    method = returning("relay", astx.Arguments(first, second), forwarded)
+    method.prototype.template_contract = contract("relay", pos)
+    cls = astx.ClassDefStmt(
+        "Relay",
+        annotation_contract=contract("Relay", fields),
+        methods=[method],
+    )
+    call = astx.MethodCall(
+        astx.Identifier("r"),
+        "relay",
+        [astx.LiteralInt32(3)],
+        keywords=(astx.KeywordArgument("flag", astx.LiteralInt8(4)),),
+    )
+    astx.set_template_args(call, (astx.Int32(),))
+    receiver = astx.AnnotationApply(
+        name("Relay"), (astx.Int8(),), labels=("flag",), loc=USE
+    )
+    invoke = returning(
+        "invoke", astx.Arguments(astx.Argument("r", receiver)), call
+    )
+    module = make_module("app", cls, target, invoke)
+    for _ in range(2):
+        view = analyze(module)
+        assert isinstance(view, astx.Module)
+        generated = astx.generated_template_nodes(view)
+        assert len(generated) == len((target, method))
+        for function in generated:
+            assert isinstance(function, astx.FunctionDef)
+            arg, kw = function.prototype.args.nodes
+            assert arg.positional_only and isinstance(arg.type_, astx.Int32)
+            assert kw.keyword_only and kw.keyword_label == "flag"
+            assert isinstance(kw.type_, astx.Int8)
+    assert first.pack == "*" and second.pack == "**"
+
+
+def test_specialization_distinguishes_schema_order_and_group_boundaries() -> (
+    None
+):
+    """
+    title: Reuse identical named groups while distinguishing order
+      and partition.
+    """
+    left = astx.AnnotationSlot("L", "Field", "*", DECL)
+    right = astx.AnnotationSlot("R", "Field", "*", DECL)
+    shape = contract(
+        "read",
+        *(
+            astx.AnnotationSlot(None, "Group", "required", DECL, (s,))
+            for s in (left, right)
+        ),
+    )
+    function = returning("read", astx.Arguments(), astx.LiteralInt8(1))
+    function.prototype.template_contract = shape
+    module = make_module("app", function)
+    for i, (a, b) in enumerate(
+        [("xy", ""), ("yx", ""), ("", "xy"), ("x", "y"), ("xy", "")]
+    ):
+        call = astx.FunctionCall("read", [])
+        astx.set_template_args(
+            call,
+            tuple(
+                astx.AnnotationGroup(
+                    tuple(
+                        astx.UnionType([astx.String(), astx.Int8()])
+                        for _ in labels
+                    ),
+                    tuple(labels),
+                    loc=USE,
+                )
+                for labels in (a, b)
+            ),
+        )
+        module.append(returning(f"use{i}", astx.Arguments(), call))
+    view = analyze(module)
+    assert isinstance(view, astx.Module)
+    unique_schemas = 4
+    assert len(astx.generated_template_nodes(view)) == unique_schemas
+
+
+@pytest.mark.parametrize(
+    ("width", "minimum", "spread", "message"),
+    [
+        (8, "*", "*", ""),
+        (16, "*", "*", "range of Int8"),
+        (8, "+", "*", "may be empty"),
+        (8, "*", "**", "incompatible static spread"),
+    ],
+)
+def test_symbolic_pack_forwarding(
+    width: int, minimum: Literal["*", "+"], spread: str, message: str
+) -> None:
+    """
+    title: Validate width and cardinality before specializing a derived class.
+    parameters:
+      width: Source integer width in bits.
+      minimum: Cardinality required by the receiving pack.
+      spread: Spread operator used in the mapping.
+      message: Expected diagnostic.
+    """
+    slot = astx.AnnotationSlot(
+        "D", "Value", minimum, DECL, value_type=astx.Int8()
+    )
+    source = astx.AnnotationSlot(
+        "S",
+        "Value",
+        "*",
+        DECL,
+        value_type={8: astx.Int8(), 16: astx.Int16()}[width],
+    )
+    call = astx.FunctionCall("identity", [astx.PackExpansion("D", loc=USE)])
+    base = astx.ClassDefStmt(
+        "Base",
+        annotation_contract=contract("Base", slot),
+        methods=[returning("size", astx.Arguments(), call)],
+    )
+    use = astx.AnnotationApply(
+        name("Base"),
+        (astx.AnnotationSpread("S", spread == "**", loc=USE),),
+        loc=USE,
+    )
+    child = astx.ClassDefStmt(
+        "Child",
+        annotation_contract=contract("Child", source),
+        bases=[astx.SpecializedBase(use)],
+    )
+    target = returning(
+        "identity",
+        astx.Arguments(astx.Argument("x", astx.Int8())),
+        astx.Identifier("x"),
+    )
+    module = make_module("app", child, base, target)
+    if message:
+        with pytest.raises(SemanticError, match=message) as raised:
+            analyze(module)
+        assert "app.x:7:9" in str(raised.value)
+    else:
+        module.type_aliases = (
+            alias("One", name("Child"), astx.LiteralInteger(7)),
+        )
+        analyze(module)
+
+
+@pytest.mark.parametrize(
+    ("labels", "message"),
+    [
+        (None, "requires explicit"),
+        (("x", "x"), "duplicate keyword"),
+        (("taken",), "collides"),
+        ((None,), "expected Field"),
+        (("other",), "missing required"),
+    ],
+)
+def test_named_callable_failures(
+    labels: tuple[str | None, ...] | None, message: str
+) -> None:
+    """
+    title: Diagnose invalid static labels and value operands at their own
+      boundary.
+    parameters:
+      labels: Written labels or None for an inferred call.
+      message: Expected diagnostic.
+    """
+    fields = astx.AnnotationSlot("K", "Field", "*", DECL)
+    row = astx.Argument("row", name("K"))
+    row.pack = "**"
+    fn = returning(
+        "accept",
+        astx.Arguments(astx.Argument("taken", astx.Int8()), row),
+        astx.LiteralInt8(1),
+    )
+    fn.prototype.template_contract = contract("accept", fields)
+    call = astx.FunctionCall("accept", [astx.LiteralInt8(1)])
+    if labels is not None:
+        group = astx.AnnotationGroup(
+            tuple(astx.Int8() for _ in labels), labels, loc=USE
+        )
+        astx.set_template_args(call, group)
+    with pytest.raises(SemanticError, match=message):
+        analyze(
+            make_module("app", fn, returning("invoke", astx.Arguments(), call))
+        )

@@ -233,6 +233,44 @@ class AnnotationEllipsis(AnyType):
 
 @public
 @typechecked
+class AnnotationSpread(AnyType):
+    """
+    title: Spread a local pack into its enclosing static argument list.
+    attributes:
+      name: Name of the local pack.
+      named: Whether the entries carry labels.
+      kind: Static spread node kind.
+    """
+
+    def __init__(self, name: str, named: bool, *, loc: SourceLocation) -> None:
+        """
+        title: Retain the binder name and the written spread kind.
+        parameters:
+          name: Name following the stars.
+          named: Whether the source used two stars.
+          loc: Start of the spread.
+        """
+        super().__init__(loc=loc)
+        self.name: str = name
+        self.named: bool = named
+        self.kind: ASTKind = ASTKind.AnnotationSpreadKind
+
+    def get_struct(self, simplified: bool = False) -> ReprStruct:
+        """
+        title: Render the static spread with its stars.
+        parameters:
+          simplified: Whether to omit node metadata.
+        returns: Structured representation of the spread.
+        """
+        return self._prepare_struct(
+            "AnnotationSpread",
+            ("**" if self.named else "*") + self.name,
+            simplified,
+        )
+
+
+@public
+@typechecked
 class AnnotationGroup(AnyType):
     """
     title: A bracketed group of positional or named annotation arguments.
@@ -242,6 +280,7 @@ class AnnotationGroup(AnyType):
       labels: Field names aligned with the entries.
       entry_kind: Constraint of a specialized pack, including an empty pack.
       end_loc: Location of the closing bracket.
+      label_locs: Aligned locations of written labels.
     """
 
     def __init__(
@@ -251,6 +290,7 @@ class AnnotationGroup(AnyType):
         *,
         loc: SourceLocation,
         end_loc: SourceLocation | None = None,
+        label_locs: tuple[SourceLocation | None, ...] | None = None,
     ) -> None:
         """
         title: Preserve the group boundary and any keyword labels.
@@ -259,8 +299,16 @@ class AnnotationGroup(AnyType):
           labels: Optional field name for each argument.
           loc: Opening bracket location.
           end_loc: Location of the closing bracket.
+          label_locs: Aligned locations of written labels.
         """
         super().__init__(loc=loc)
+        self.label_locs: tuple[SourceLocation | None, ...] = (
+            (None,) * len(arguments) if label_locs is None else label_locs
+        )
+        if len(self.label_locs) != len(arguments):
+            raise ValueError(
+                "static label locations must align with arguments"
+            )
         self.end_loc: SourceLocation = end_loc or loc
         self.kind: ASTKind = ASTKind.AnnotationGroupKind
         if len(arguments) != len(labels):
@@ -296,6 +344,7 @@ class AnnotationApply(AnyType):
       target: Qualified annotation target.
       arguments: Ordered type arguments.
       end_loc: Location of the closing bracket.
+      label_locs: Aligned locations of written labels.
       labels: Optional field names aligned with the arguments.
     """
 
@@ -307,6 +356,7 @@ class AnnotationApply(AnyType):
         loc: SourceLocation,
         labels: tuple[str | None, ...] | None = None,
         end_loc: SourceLocation | None = None,
+        label_locs: tuple[SourceLocation | None, ...] | None = None,
     ) -> None:
         """
         title: Retain the target and each argument until semantic analysis.
@@ -316,8 +366,16 @@ class AnnotationApply(AnyType):
           loc: Physical source coordinates.
           labels: Optional field names aligned with the arguments.
           end_loc: Location of the closing bracket.
+          label_locs: Aligned locations of written labels.
         """
         super().__init__(loc=loc)
+        self.label_locs: tuple[SourceLocation | None, ...] = (
+            (None,) * len(arguments) if label_locs is None else label_locs
+        )
+        if len(self.label_locs) != len(arguments):
+            raise ValueError(
+                "static label locations must align with arguments"
+            )
         self.end_loc: SourceLocation = end_loc or loc
         self.kind: ASTKind = ASTKind.AnnotationApplyKind
         self.labels: tuple[str | None, ...] = (

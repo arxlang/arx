@@ -270,7 +270,7 @@ def contains_template_variables(type_: astx.DataType | None) -> bool:
     returns: 'Result of this operation: discover unresolved variables
       recursively in supported annotations.'
     """
-    if isinstance(type_, astx.AnnotationApply):
+    if isinstance(type_, (astx.AnnotationApply, astx.AnnotationGroup)):
         return any(contains_template_variables(t) for t in type_.arguments)
     if isinstance(type_, astx.TemplateTypeVar):
         return True
@@ -473,6 +473,8 @@ def clone_type(type_: astx.DataType) -> astx.DataType:
         type_,
         (
             astx.AnnotationApply,
+            astx.AnnotationName,
+            astx.AnnotationSpread,
             astx.Literal,
             astx.AnnotationGroup,
             astx.AnnotationEllipsis,
@@ -1568,7 +1570,7 @@ def substitute_type(
     returns: 'Result of this operation: recursively substitute concrete
       template arguments in supported types.'
     """
-    if isinstance(type_, astx.AnnotationApply):
+    if isinstance(type_, (astx.AnnotationApply, astx.AnnotationGroup)):
         application = copy(type_)
         application.arguments = tuple(
             substitute_type(t, bindings) for t in type_.arguments

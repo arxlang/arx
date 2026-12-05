@@ -455,3 +455,43 @@ def test_invalid_concrete_parameter_borrow() -> None:
     )
     with pytest.raises(SemanticError, match="borrowed parameters require"):
         analyze(module)
+
+
+def test_static_and_value_spreads_are_distinct() -> None:
+    """
+    title: Retain static labels, nested types, and both kinds of spread.
+    """
+    function = _parse(
+        "@<[*A, **K: i32 | i64], R>\n"
+        "fn forward(*args: A, **row: K) -> R:\n"
+        "  return send<[*A, **K], extra: i32 | i64>(*args, **row)\n"
+    ).nodes[0]
+    assert isinstance(function, astx.FunctionDef)
+    contract = function.prototype.template_contract
+    assert contract is not None
+    (shape,) = contract.alternatives
+    group, result = shape.slots
+    assert result.name == "R"
+    a, k = group.children
+    assert (a.name, a.kind, a.cardinality) == ("A", "Any", "*")
+    assert (k.name, k.kind, k.cardinality) == ("K", "Field", "*")
+    assert isinstance(k.bound, astx.UnionType)
+    statement = function.body.nodes[0]
+    assert isinstance(statement, astx.FunctionReturn)
+    call = statement.value
+    assert isinstance(call, astx.FunctionCall)
+    static = astx.get_template_group(call)
+    assert static is not None
+    assert static.labels == (None, "extra")
+    inner, field = static.arguments
+    assert isinstance(inner, astx.AnnotationGroup)
+    assert isinstance(field, astx.UnionType)
+    first, second = inner.arguments
+    assert isinstance(first, astx.AnnotationSpread) and not first.named
+    assert isinstance(second, astx.AnnotationSpread) and second.named
+    assert (first.loc.line, first.loc.col, second.loc.col) == (3, 16, 20)
+    location = static.label_locs[1]
+    assert location is not None
+    assert (location.col, field.loc.col) == (26, 33)
+    assert isinstance(call.args[0], astx.PackExpansion)
+    assert isinstance(call.keywords[0].value, astx.PackExpansion)

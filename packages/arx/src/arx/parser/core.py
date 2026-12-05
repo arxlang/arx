@@ -237,9 +237,17 @@ class ParserCore(ParserMixinBase):
                     continue
 
                 if prefixes.patterns:
-                    raise ParserException(
-                        "parameter patterns require a class", prefixes.loc
-                    )
+                    if (
+                        interface
+                        or self.tokens.cur_tok.kind != TokenKind.kw_function
+                    ):
+                        raise ParserException(
+                            "expected a function body after template header",
+                            prefixes.loc,
+                        )
+                    tree.nodes.append(self.parse_pack_callable(prefixes))
+                    allow_module_docstring = False
+                    continue
                 if prefixes.template_params:
                     if (
                         not interface

@@ -53,6 +53,30 @@ class TemplateParam:
 
 
 @typechecked
+def pattern_parameters(
+    pattern: astx.AnnotationPattern,
+) -> tuple[TemplateParam, ...]:
+    """
+    title: Enumerate local names in binding order for callable specialization.
+    parameters:
+      pattern: Declared shape whose matcher checks the entry constraints.
+    returns: Names for substitution after matching the complete shape.
+    """
+    params = []
+    pending = list(reversed(pattern.slots))
+    while pending:
+        slot = pending.pop()
+        if slot.name is not None:
+            params.append(
+                TemplateParam(
+                    slot.name, astx.UniversalTypeBound(), loc=slot.loc
+                )
+            )
+        pending.extend(reversed(slot.children))
+    return tuple(params)
+
+
+@typechecked
 def set_template_params(
     node: astx.AST,
     params: Iterable[TemplateParam],
@@ -100,19 +124,23 @@ def set_template_args(
       node: Syntax node to process.
       args: Arguments supplied to the operation.
     """
-    if args is None:
-        if hasattr(node, "template_args_end_loc"):
-            delattr(node, "template_args_end_loc")
-        setattr(node, _TEMPLATE_ARGS_ATTR, None)
-        return
-    if isinstance(args, astx.AnnotationGroup):
-        if any(label is not None for label in args.labels):
-            raise ValueError(
-                "explicit calls require positional static arguments"
-            )
-        setattr(node, "template_args_end_loc", args.end_loc)
-        args = args.arguments
-    setattr(node, _TEMPLATE_ARGS_ATTR, tuple(args))
+    if args is not None and not isinstance(args, astx.AnnotationGroup):
+        entries = tuple(args)
+        args = astx.AnnotationGroup(
+            entries, (None,) * len(entries), loc=node.loc
+        )
+    setattr(node, _TEMPLATE_ARGS_ATTR, args)
+
+
+@typechecked
+def get_template_group(node: astx.AST) -> astx.AnnotationGroup | None:
+    """
+    title: Read explicit static arguments with their labels and locations.
+    parameters:
+      node: Call whose arguments are being resolved.
+    returns: The written arguments or None for an inferred call.
+    """
+    return getattr(node, _TEMPLATE_ARGS_ATTR, None)
 
 
 @typechecked
@@ -123,10 +151,8 @@ def get_template_args(node: astx.AST) -> tuple[astx.DataType, ...] | None:
       node: Syntax node to process.
     returns: The explicit template arguments attached to one AST node.
     """
-    value = getattr(node, _TEMPLATE_ARGS_ATTR, None)
-    if value is None:
-        return None
-    return tuple(value)
+    group = get_template_group(node)
+    return None if group is None else group.arguments
 
 
 @typechecked
@@ -214,10 +240,12 @@ __all__ = [
     "clear_generated_template_nodes",
     "generated_template_nodes",
     "get_template_args",
+    "get_template_group",
     "get_template_params",
     "is_template_node",
     "is_template_specialization",
     "mark_template_specialization",
+    "pattern_parameters",
     "set_template_args",
     "set_template_params",
     "template_specialization_name",

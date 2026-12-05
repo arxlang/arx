@@ -36,6 +36,7 @@ def invalidate_facts(root: astx.AST) -> bool:
                     astx.AnnotationContractDecl,
                     astx.AnnotationApply,
                     astx.AnnotationName,
+                    astx.AnnotationSpread,
                 ),
             ):
                 annotations = True

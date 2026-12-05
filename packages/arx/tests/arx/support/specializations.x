@@ -64,3 +64,22 @@ fn contextual(item: T) -> T:
 @<N: Value[i8]>
 class Narrow(Storage<i32, i32, i32, N>):
   marker: i32
+
+fn weighted(left: i32, right: i32) -> i32:
+  return left * 10 + right
+
+@<**FIELDS: i32>
+fn score(**row: FIELDS) -> i32:
+  return weighted(**row)
+
+@<**SCHEMA>
+class Scores:
+  calls: var :: i32
+
+  fn append(self, **row: SCHEMA) -> i32:
+    self.calls = self.calls + 1
+    return score<**SCHEMA>(**row)
+
+@<**COLUMNS: Type>
+class Batch(Scores<**COLUMNS>):
+  marker: i32

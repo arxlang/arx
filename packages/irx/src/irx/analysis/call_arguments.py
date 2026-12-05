@@ -90,7 +90,11 @@ def argument_slots(
     if any(param.keyword_only for param in params[:count]):
         error("keyword-only parameter supplied positionally", node)
         valid = False
-    names = {param.name: index for index, param in enumerate(params)}
+    names = {
+        (param.keyword_label or param.name): index
+        for index, param in enumerate(params)
+        if not param.positional_only
+    }
     for keyword in keywords:
         index = names.get(keyword.name)
         if index is None:
@@ -108,7 +112,7 @@ def argument_slots(
             valid = False
         indices.append(index)
     missing = [
-        param.name
+        param.keyword_label or param.name
         for index, param in enumerate(params)
         if index not in indices and isinstance(param.default, astx.Undefined)
     ]

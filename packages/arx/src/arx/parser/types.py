@@ -216,6 +216,7 @@ class TypeParserMixin(ParserMixinBase):
             target,
             group.arguments,
             labels=group.labels,
+            label_locs=group.label_locs,
             loc=target.loc,
             end_loc=group.end_loc,
         )
@@ -233,22 +234,23 @@ class TypeParserMixin(ParserMixinBase):
         self.tokens.ignore_indentation = True
         arguments: list[astx.DataType] = []
         labels: list[str | None] = []
+        locations = []
         try:
             self._consume_operator("<" if close == ">" else "[")
-            if close == ">" and self._is_operator(close):
-                raise ParserException("empty template argument list", loc)
             while not self._is_operator(close):
                 label = None
+                start = self.tokens.cur_tok.location
                 if (
-                    close == "]"
-                    and self.tokens.cur_tok.kind == TokenKind.identifier
+                    self.tokens.cur_tok.kind == TokenKind.identifier
                     and self._peek_token().value == ":"
                 ):
                     label = str(self.tokens.cur_tok.value)
                     self.tokens.get_next_token()
                     self._consume_operator(":")
                 labels.append(label)
-                arguments.append(self.parse_shape_argument(angle=close == ">"))
+                item = self.parse_shape_argument(angle=close == ">")
+                locations.append(start if label is not None else None)
+                arguments.append(item)
                 if self._is_operator(close):
                     break
                 self._consume_operator(",")
@@ -257,7 +259,11 @@ class TypeParserMixin(ParserMixinBase):
         end = self.tokens.cur_tok.location
         self._consume_operator(close)
         return astx.AnnotationGroup(
-            tuple(arguments), tuple(labels), loc=loc, end_loc=end
+            tuple(arguments),
+            tuple(labels),
+            loc=loc,
+            end_loc=end,
+            label_locs=tuple(locations),
         )
 
     def parse_shape_argument(self, *, angle: bool = False) -> astx.DataType:
@@ -271,6 +277,18 @@ class TypeParserMixin(ParserMixinBase):
         if self._is_operator("."):
             self.consume_ellipsis()
             return astx.AnnotationEllipsis(loc=loc)
+        if self._is_operator("*"):
+            self._consume_operator("*")
+            named = self._is_operator("*")
+            if named:
+                self._consume_operator("*")
+            token = self.tokens.cur_tok
+            if token.kind != TokenKind.identifier:
+                raise ParserException(
+                    "expected a static pack name", token.location
+                )
+            self.tokens.get_next_token()
+            return astx.AnnotationSpread(str(token.value), named, loc=loc)
         if self._is_operator("["):
             return self.parse_static_arguments("]")
         if (
@@ -804,8 +822,9 @@ class TypeParserMixin(ParserMixinBase):
                         type_name,
                         bound=template_bound,
                     )
+                    type_.loc = type_location
                 elif (
-                    self.in_annotation_class
+                    self.in_annotation_scope
                     and type_name != builtins.BUILTIN_FILE
                     and type_name not in builtins.EXCEPTION_BUILTIN_NAMES
                 ):

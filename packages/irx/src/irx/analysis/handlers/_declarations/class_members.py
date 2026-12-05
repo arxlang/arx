@@ -313,17 +313,18 @@ class DeclarationClassMemberVisitorMixin(DeclarationClassMethodVisitorMixin):
                 self._resolve_declared_type(
                     parameter.bound, node=method, storage_required=False
                 )
-            for argument in method.prototype.args.nodes:
-                if argument.pack is not None:
-                    self.context.diagnostics.add(
-                        "method pack requires a matching class annotation",
-                        node=argument,
-                    )
-                self._resolve_declared_type(argument.type_, node=argument)
-            self._resolve_declared_type(
-                method.prototype.return_type,
-                node=method,
-            )
+            if method.prototype.template_contract is None:
+                for argument in method.prototype.args.nodes:
+                    if argument.pack is not None:
+                        self.context.diagnostics.add(
+                            "method pack requires a matching class annotation",
+                            node=argument,
+                        )
+                    self._resolve_declared_type(argument.type_, node=argument)
+                self._resolve_declared_type(
+                    method.prototype.return_type,
+                    node=method,
+                )
             signature = self._normalize_class_method_signature(class_, method)
             is_static = self._method_is_static(method)
             is_abstract = self._method_is_abstract(method)
@@ -346,10 +347,17 @@ class DeclarationClassMemberVisitorMixin(DeclarationClassMethodVisitorMixin):
                 method.name, signature, call_key=call_key
             )
             keyword_only = [
-                f"{index}:{arg.name}"
+                f"{index}:{arg.keyword_label or arg.name}"
                 for index, arg in enumerate(method.prototype.args)
                 if arg.keyword_only
             ]
+            positional_only = [
+                str(i)
+                for i, arg in enumerate(method.prototype.args)
+                if arg.positional_only
+            ]
+            if positional_only:
+                signature_key += "/" + ",".join(positional_only)
             if keyword_only:
                 signature_key += "[" + ",".join(keyword_only) + "]"
             if not is_static and any(
