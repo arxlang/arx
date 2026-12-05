@@ -4008,8 +4008,8 @@ def test_invalid_annotation_application(use: str, message: str) -> None:
       message: Expected diagnostic text.
     """
     ArxIO.string_to_buffer(
-        "@[Shape]\nclass Cell:\n  value: stored_type\n"
-        "@[Shape]\nclass Different:\n  value: stored_type\n"
+        "@<STORED_TYPE>\nclass Cell:\n  value: STORED_TYPE\n"
+        "@<STORED_TYPE>\nclass Different:\n  value: STORED_TYPE\n"
         "type Shape[stored_type: Any]\n"
         f"fn main() -> i32:\n  {use}\n  return 0\n"
     )
@@ -4060,7 +4060,7 @@ def test_integer_value_slot_errors(argument: str, diagnostic: str) -> None:
       diagnostic: Expected analysis diagnostic.
     """
     ArxIO.string_to_buffer(
-        "@[N: Value[i8]]\nclass Width:\n  count: i32\n"
+        "@<N: Value[i8]>\nclass Width:\n  count: i32\n"
         f"fn main() -> i32:\n  w: Width[{argument}] = Width()\n  return 0\n"
     )
     with pytest.raises(SemanticError, match=diagnostic):
@@ -4117,8 +4117,8 @@ def test_explicit_constructor_type_mismatch() -> None:
     title: Include the constant value in class assignment identity.
     """
     ArxIO.string_to_buffer(
-        "@[N: Value[i8]]\nclass Width:\n  count: i32\n"
-        "fn main() -> i32:\n  w: Width[-1] = Width[1]()\n  return 0\n"
+        "@<N: Value[i8]>\nclass Width:\n  count: i32\n"
+        "fn main() -> i32:\n  w: Width[-1] = Width<1>()\n  return 0\n"
     )
     with pytest.raises(SemanticError, match="cannot assign"):
         ArxBuilder().translate(Parser().parse(Lexer().lex()))

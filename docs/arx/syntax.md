@@ -189,8 +189,8 @@ A variable/parameter modifier group is whitespace-separated and ends with `::`.
 Duplicate, conflicting, unsupported, and target-inappropriate modifiers are
 errors. Fields also support their existing visibility/storage policies through
 inline groups. Class modifiers follow the optional base list after `::`. A
-preceding `@[...]` selects or declares the class annotation pattern. See
-[classes](classes.md).
+preceding `@<...>` declares class parameters. Existing named contracts and
+grouped packs still use bracket prefixes. See [classes](classes.md).
 
 Functions remain keyword-first: `fn name(...) -> [modifiers ::] T:`. The
 optional group controls the callable declaration, not the return type. Module

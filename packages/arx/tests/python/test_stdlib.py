@@ -4,6 +4,7 @@ title: Bundled stdlib resolution and packaging tests.
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import tomllib
@@ -502,3 +503,41 @@ def test_math_templates_require_consistent_inference(call: str) -> None:
         ArxBuilder().translate_modules(
             root, main_module.FileImportResolver(())
         )
+
+
+def test_no_additional_bracket_class_headers() -> None:
+    """
+    title: Restrict bracket headers to remaining interfaces and pack fixtures.
+    """
+    root = Path(__file__).resolve().parents[4]
+    collections = "packages/arx/src/arx/builtins/collections.xi"
+    fixture = (
+        "packages/arx/tests/fixtures/native-package/src/"
+        "native_fixture/samples.xi"
+    )
+    tests = "packages/arx/tests/arx/test_classes.x"
+    permitted = {
+        (collections, f"@[{family}]", f"class {family.lower()}:")
+        for family in ("List", "Set", "Tensor", "DataFrame")
+    } | {
+        (fixture, "@[List]", "class Samples:"),
+        (tests, "@[[Args: Any*], [Kwargs: Field*], R: Any]", "class Mapper:"),
+        (tests, "@[[Args: Any*], [Kwargs: Field*]]", "class PackCounter:"),
+    }
+    files = subprocess.check_output(
+        ["git", "ls-files", "-z", "--", "*.x", "*.xi"], cwd=root, text=True
+    )
+    for path in files.rstrip("\0").split("\0"):
+        lines = (root / path).read_text(encoding="utf-8").splitlines()
+        for index, line in enumerate(lines):
+            if not re.match(r"^\s*@\s*\[", line):
+                continue
+            header = (
+                path,
+                line,
+                lines[index + 1] if index + 1 < len(lines) else "",
+            )
+            assert header in permitted, (
+                f"{path}:{index + 1} must use an angle header for a new class"
+            )
+            permitted.remove(header)

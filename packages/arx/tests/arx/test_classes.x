@@ -306,7 +306,7 @@ fn test_shape_values() -> none:
   title: Bind a type, constant, and two ordered static packs.
   ```
   wide: Window[i32, 4] = Window(7)
-  small: auto = Window[i32, 2](8)
+  small: auto = Window<i32, 2>(8)
   assert wide.width() == 4
   assert small.width() == 2
   assert small.forward() == 2

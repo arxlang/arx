@@ -235,7 +235,7 @@
       "slot": "[name:] (Any | Value[integer_type] | Field) [* | +]",
       "class_header": "class name[(bases)] [:: modifiers]:",
       "class_modifiers": ["public", "private", "protected", "abstract"],
-      "constructor": "Class[arguments](operands)",
+      "constructor": "Class<arguments>(operands)",
       "method_packs": ["*args: Args", "**kwargs: Kwargs"]
     },
     "function_decorator": {
@@ -247,7 +247,7 @@
       "start": "@<",
       "separator": ",",
       "end": ">",
-      "targets": ["function", "method", "extern", "function_prototype"]
+      "targets": ["class", "function", "method", "extern", "function_prototype"]
     },
     "explicit_template_call": {
       "uses_angle_brackets": true
