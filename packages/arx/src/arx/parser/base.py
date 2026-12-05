@@ -458,6 +458,16 @@ class ParserMixinBase:
         del body_indent
         raise NotImplementedError
 
+    def parse_shape_argument(self, *, angle: bool = False) -> astx.DataType:
+        """
+        title: Parse one static argument or located pack expansion.
+        parameters:
+          angle: Whether the argument belongs to an explicit call.
+        returns: Parsed type, value or pack expansion.
+        """
+        del angle
+        raise NotImplementedError
+
     def parse_static_arguments(self, close: str) -> astx.AnnotationGroup:
         """
         title: Parse one explicit template-argument list.

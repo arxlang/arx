@@ -115,6 +115,9 @@ CLASS_HOOKS: Final[Mapping[str, ClassHookSpec]] = MappingProxyType(
             COPY_HOOK,
             ITER_HOOK,
             NEXT_HOOK,
+            ClassHookSpec("__columns__", False, is_lifecycle=False),
+            ClassHookSpec("__project__", False, is_lifecycle=False),
+            ClassHookSpec("__slice__", True, is_lifecycle=False),
         )
     }
 )
@@ -455,10 +458,21 @@ def constructor_arguments(
     supplied: dict[str, int] = {}
     if len(positional) > len(params):
         lifecycle_error(analyzer, node, "too many constructor arguments")
-    for param, index in zip(params, range(len(positional))):
-        supplied[param.name] = index
+    keyword_names = {
+        param.keyword_label or param.name
+        for param in params
+        if not param.positional_only
+    }
+    for index, param in enumerate(params[: len(positional)]):
+        if param.keyword_only:
+            lifecycle_error(
+                analyzer,
+                positional[index],
+                "keyword-only constructor argument supplied positionally",
+            )
+        supplied[param.keyword_label or param.name] = index
     for item in node.keywords:
-        if item.name == "self" or item.name not in {p.name for p in params}:
+        if item.name == "self" or item.name not in keyword_names:
             lifecycle_error(
                 analyzer, item, f"unknown constructor argument '{item.name}'"
             )
@@ -469,10 +483,9 @@ def constructor_arguments(
         supplied[item.name] = len(evaluations)
         evaluations.append(item.value)
     for param in params:
-        if param.name in supplied:
-            contextualize_literal(
-                evaluations[supplied[param.name]], param.type_
-            )
+        label = param.keyword_label or param.name
+        if label in supplied:
+            contextualize_literal(evaluations[supplied[label]], param.type_)
     for value in evaluations:
         if isinstance(value, astx.BorrowArgument):
             analyze_call_borrow_operand(analyzer, value)
@@ -480,19 +493,20 @@ def constructor_arguments(
             analyzer.visit(value)
     indices: list[int] = []
     for param in params:
-        if param.name not in supplied:
+        label = param.keyword_label or param.name
+        if label not in supplied:
             if isinstance(param.default, astx.Undefined):
                 lifecycle_error(
                     analyzer,
                     node,
-                    f"missing constructor argument '{param.name}'",
+                    f"missing constructor argument '{label}'",
                 )
                 continue
-            supplied[param.name] = len(evaluations)
+            supplied[label] = len(evaluations)
             evaluations.append(cast(astx.DataType, param.default))
             contextualize_literal(param.default, param.type_)
             analyzer.visit(param.default)
-        index = supplied[param.name]
+        index = supplied[label]
         indices.append(index)
         operand = evaluations[index]
         passing = ParameterPassingKind.from_access(param.borrow_access)
@@ -500,7 +514,7 @@ def constructor_arguments(
             analyzer.context.diagnostics,
             operand,
             passing,
-            label=f"constructor argument '{param.name}'",
+            label=f"constructor argument '{label}'",
         )
         actual = analyzer._expr_type(operand)
         compatible = (
@@ -512,7 +526,7 @@ def constructor_arguments(
             lifecycle_error(
                 analyzer,
                 operand,
-                f"constructor argument '{param.name}' has incompatible type",
+                f"constructor argument '{label}' has incompatible type",
             )
     check_call_borrows(analyzer.context.diagnostics, tuple(evaluations))
     for phase in phases[:-1]:
@@ -557,13 +571,16 @@ def lifecycle_children(node: astx.AST) -> Iterator[astx.AST]:
 @private
 @typechecked
 def validate_hook(
-    analyzer: SemanticAnalyzerCore, declaration: astx.FunctionDef
+    analyzer: SemanticAnalyzerCore,
+    declaration: astx.FunctionDef,
+    owner: SemanticClass,
 ) -> None:
     """
     title: Check reserved method names and lifecycle restrictions.
     parameters:
       analyzer: Semantic analyzer resolving the operation.
       declaration: Declaration being processed.
+      owner: Class declaring the method.
     """
     hook = CLASS_HOOKS.get(declaration.name)
     if hook is None:
@@ -605,6 +622,13 @@ def validate_hook(
                 analyzer, arg, "constructor defaults must be literals"
             )
 
+    resolver = analyzer.context.annotations
+    fields = (
+        resolver.record_fields.get((owner.module_key, owner.name), frozenset())
+        if resolver
+        else frozenset()
+    )
+
     def inspect(node: astx.AST, parent: astx.AST | None = None) -> None:
         """
         title: Allow the receiver only as the base of a field access.
@@ -615,6 +639,12 @@ def validate_hook(
         if isinstance(node, astx.Identifier) and node.name == "self":
             if not (
                 (isinstance(parent, astx.FieldAccess) and parent.value is node)
+                or (
+                    isinstance(parent, astx.SubscriptExpr)
+                    and parent.value is node
+                    and isinstance(parent.index, astx.LiteralString)
+                    and parent.index.value in fields
+                )
                 # Method lookup later distinguishes native descriptor access
                 # from dispatch on a partially constructed or dying object.
                 or (

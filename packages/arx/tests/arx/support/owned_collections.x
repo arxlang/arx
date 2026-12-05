@@ -11,6 +11,7 @@ class MySeries:
   title: An instance-sized column of independently owned values
   ```
   values: private :: list[T]
+  limit: private :: i64 = -1
 
   fn __init__(self, values: &list[T]) -> none:
     ```
@@ -35,6 +36,70 @@ class MySeries:
     title: Publish an independent copy for all aliases of this series
     ```
     self.values = copy(values)
+
+  fn snapshot(self) -> MySeries[T]:
+    ```
+    title: Copy the values and preserve the capacity policy
+    ```
+    empty: list[T] = []
+    result: MySeries[T] = MySeries(&empty)
+    result.values = copy(self.values)
+    result.limit = self.limit
+    return result
+
+  fn set_limit(self, limit: i64) -> none:
+    ```
+    title: Set the maximum row count for future appends
+    ```
+    self.limit = limit
+
+  fn appended(self, value: T) -> MySeries[T]:
+    ```
+    title: Prepare an independent column including one more value
+    ```
+    if self.limit >= 0 and self.size() >= self.limit:
+      raise ValueError("column capacity exceeded")
+    values: list[T] = copy(self.values)
+    values.append(value)
+    empty: list[T] = []
+    result: MySeries[T] = MySeries(&empty)
+    result.values = values
+    result.limit = self.limit
+    return result
+
+  fn __slice__(
+    self, start: i64 = 0, stop: i64 = self.size(), step: i64 = 1
+  ) -> MySeries[T]:
+    ```
+    title: Copy a contiguous slice of the owned values
+    parameters:
+      start: Inclusive row offset, relative to the end when negative.
+      stop: Exclusive row offset, defaulting to the current length.
+      step: Distance between rows. This implementation accepts one.
+    returns: Independent snapshot with the original element types.
+    ```
+    if step != 1:
+      raise ValueError("column slice requires unit stride")
+    size: i64 = self.size()
+    begin: i64 = start
+    end: i64 = stop
+    if begin < 0:
+      begin = begin + size
+    if end < 0:
+      end = end + size
+    if begin < 0:
+      begin = 0
+    if end > size:
+      end = size
+    values: list[T] = []
+    while begin < end:
+      values.append(self.values[begin])
+      begin = begin + 1
+    empty: list[T] = []
+    result: MySeries[T] = MySeries(&empty)
+    result.values = values
+    result.limit = self.limit
+    return result
 
 
 @<T, ROWS: Value[i32], COLS: Value[i32]>
