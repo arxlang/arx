@@ -234,11 +234,11 @@ repos:
 
       - id: vulture-irx
         name: vulture-irx
-        entry: vulture --min-confidence 80
+        entry: vulture --min-confidence 80 packages/irx/src packages/irx/tests
         language: system
         files: ^packages/irx/.*\.py$
-        description: Find unused IRx Python code.
-        pass_filenames: true
+        description: Check IRx definitions and their cross-file uses together.
+        pass_filenames: false
         types:
           - python
 
