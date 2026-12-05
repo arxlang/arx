@@ -6,6 +6,9 @@ from __future__ import annotations
 
 import ctypes
 import re
+import shutil
+
+from pathlib import Path
 
 import astx
 import pytest
@@ -22,6 +25,8 @@ from .conftest import (
     assert_ir_parses,
     assert_jit_int_main_result,
     make_module,
+    make_parsed_module,
+    with_native_list,
 )
 
 GLOBAL_ADDRESS_MISSING = 0
@@ -512,3 +517,90 @@ def test_class_type_bodies_do_not_leak_across_translations(
     assert f'%"{llvm_name}" = type {{i8*, i8*, i8*, i32}}' in first_ir
     assert f'%"{llvm_name}" = type {{i8*, i8*, i8*, i32, i1}}' in second_ir
     assert_ir_parses(second_ir)
+
+
+@pytest.mark.skipif(shutil.which("clang") is None, reason="requires clang")
+def test_imported_specialized_base_view(tmp_path: Path) -> None:
+    """
+    title: Infer a template through an imported base and read its list storage.
+    parameters:
+      tmp_path: Directory for the linked program.
+    """
+    loc = astx.base.NO_SOURCE_LOCATION
+    numeric = astx.UnionType([astx.Int32(), astx.Int64()])
+
+    def subclass(
+        label: str, base: str, param: str, bound: astx.DataType
+    ) -> astx.ClassDefStmt:
+        """
+        title: Forward one local bounded type to the named base.
+        parameters:
+          label: Declared class name.
+          base: Base visible in this module.
+          param: Local parameter name.
+          bound: Admissible types.
+        returns: Generic derived class.
+        """
+        slot = astx.AnnotationSlot(param, "Any", "required", loc, bound=bound)
+        header = astx.AnnotationContractDecl(
+            label, (astx.AnnotationPattern((slot,)),), loc=loc
+        )
+        mapping = astx.AnnotationApply(
+            astx.AnnotationName((base,), loc=loc),
+            (astx.AnnotationName((param,), loc=loc),),
+            loc=loc,
+        )
+        return astx.ClassDefStmt(
+            label,
+            annotation_contract=header,
+            bases=[astx.SpecializedBase(mapping)],
+        )
+
+    history = subclass("History", "list", "T", numeric)
+    element = astx.TemplateTypeVar("ITEM", bound=numeric)
+    view = astx.AnnotationApply(
+        astx.AnnotationName(("History",), loc=loc), (element,), loc=loc
+    )
+    prototype = astx.FunctionPrototype(
+        "first", astx.Arguments(astx.Argument("values", view)), element
+    )
+    astx.set_template_params(prototype, (astx.TemplateParam("ITEM", numeric),))
+    body = astx.Block()
+    body.append(
+        astx.FunctionReturn(
+            astx.SubscriptExpr(astx.Identifier("values"), astx.LiteralInt32(0))
+        )
+    )
+    lib, imports = with_native_list(
+        make_module("lib", history, astx.FunctionDef(prototype, body))
+    )
+    imports.modules["lib"] = make_parsed_module("lib", *lib.ast.nodes)
+    child = subclass(
+        "Log", "Base", "NUMBER", astx.AnnotationName(("Numeric",), loc=loc)
+    )
+    expected = 37
+    init = astx.FunctionCall("Log", [])
+    astx.set_template_args(init, (astx.Int32(),))
+    main = _main_int32(
+        _mutable_var("log", astx.InferredType(), init),
+        astx.MethodCall(
+            astx.Identifier("log"), "append", [astx.LiteralInt32(expected)]
+        ),
+        astx.FunctionReturn(
+            astx.FunctionCall("first", [astx.Identifier("log")])
+        ),
+    )
+    root = make_parsed_module(
+        "main",
+        astx.ImportFromStmt(
+            module="lib",
+            names=[astx.AliasExpr("History", "Base"), astx.AliasExpr("first")],
+        ),
+        child,
+        main,
+    )
+    root.ast.type_aliases = (astx.TypeAliasDecl("Numeric", numeric, loc=loc),)
+    builder = LLVMBuilder()
+    builder.build_modules(root, imports, str(tmp_path / "history"))
+    result = builder.run(raise_on_error=False)
+    assert result.returncode == expected, result.stderr

@@ -227,6 +227,13 @@ def test_forward_heterogeneous_method_packs() -> None:
 @pytest.mark.parametrize(
     ("slot", "argument", "message"),
     [
+        (
+            astx.AnnotationSlot(
+                "T", "Any", "required", DECL, bound=astx.UniversalTypeBound()
+            ),
+            astx.UniversalTypeBound(loc=USE),
+            "requires a concrete type argument",
+        ),
         (value_slot("N"), astx.LiteralInteger(128, loc=USE), "expected Value"),
         (value_slot("N"), astx.Int8(loc=USE), "expected Value"),
         (
@@ -627,3 +634,117 @@ def test_explicit_base_interns_canonical_layout_in_owner() -> None:
         assert applied.name == layouts[0].name
         assert child.bases.nodes[0] is mapping
         assert base.name == "Window"
+
+
+@pytest.mark.parametrize(
+    ("slot", "message"),
+    [
+        (
+            astx.AnnotationSlot(
+                "T",
+                "Any",
+                "required",
+                DECL,
+                bound=astx.UnionType([astx.Int32(), astx.String()]),
+            ),
+            "does not satisfy bound",
+        ),
+        (astx.AnnotationSlot("T", "Any", "*", DECL), "pack forwarding"),
+        (value_slot("T"), "expected Any"),
+    ],
+)
+def test_unused_derived_class_checks_entire_forwarded_domain(
+    slot: astx.AnnotationSlot, message: str
+) -> None:
+    """
+    title: Check the kind and every possible type before any instantiation.
+    parameters:
+      slot: Local declaration forwarded as a single type.
+      message: Expected failure at the mapping.
+    """
+    required = astx.AnnotationSlot(
+        "ITEM", "Any", "required", DECL, bound=astx.Int32()
+    )
+    base = astx.ClassDefStmt(
+        "Base", annotation_contract=contract("Base", required)
+    )
+    use = astx.AnnotationApply(name("Base"), (name("T"),), loc=USE)
+    child = astx.ClassDefStmt(
+        "Child",
+        annotation_contract=contract("Child", slot),
+        bases=[astx.SpecializedBase(use)],
+    )
+    with pytest.raises(SemanticError, match=message) as raised:
+        analyze(make_module("app", child, base))
+    assert "app.x:7:9" in str(raised.value)
+
+
+def test_method_parameter_must_exist_in_every_alternative() -> None:
+    """
+    title: Check a nested method annotation before choosing an alternative.
+    """
+    item = astx.AnnotationSlot("ITEM", "Any", "required", DECL)
+    dynamic = astx.AnnotationSlot(None, "...", "required", DECL)
+    header = astx.AnnotationContractDecl(
+        "Box",
+        (astx.AnnotationPattern((item,)), astx.AnnotationPattern((dynamic,))),
+        loc=DECL,
+    )
+    method = returning(
+        "read",
+        astx.Arguments(astx.Argument("value", name("ITEM"))),
+        astx.LiteralInt8(1),
+    )
+    box = astx.ClassDefStmt(
+        "Box", annotation_contract=header, methods=[method]
+    )
+    with pytest.raises(
+        SemanticError, match="'ITEM' is not bound on every alternative"
+    ) as raised:
+        analyze(make_module("app", box))
+    assert "app.x:7:9" in str(raised.value)
+
+
+def test_constructor_specialization_must_belong_to_named_class() -> None:
+    """
+    title: Reject a host constructor carrying another class's application.
+    """
+    slot = astx.AnnotationSlot("T", "Any", "required", DECL)
+    left = astx.ClassDefStmt(
+        "Left", annotation_contract=contract("Left", slot)
+    )
+    right = astx.ClassDefStmt(
+        "Right", annotation_contract=contract("Right", slot)
+    )
+    other = astx.AnnotationApply(name("Right"), (astx.Int32(),), loc=USE)
+    call = astx.ClassConstruct("Left", specialization=other, loc=USE)
+    fn = returning("check", astx.Arguments(), astx.LiteralInt8(1))
+    fn.body.nodes.insert(0, call)
+    with pytest.raises(
+        SemanticError, match="specialization does not match constructor"
+    ) as raised:
+        analyze(make_module("app", left, right, fn))
+    assert "app.x:7:9" in str(raised.value)
+
+
+def test_diamond_rejects_distinct_values_for_one_ancestor() -> None:
+    """
+    title: Keep integer arguments in nominal identity through both branches.
+    """
+    shape = contract("Window", value_slot("N"))
+    base = astx.ClassDefStmt("Window", annotation_contract=shape)
+    module = make_module("app", base)
+    bases = []
+    for label, width in (("Left", 1), ("Right", 2)):
+        use = astx.AnnotationApply(
+            name("Window"), (astx.LiteralInteger(width),), loc=USE
+        )
+        branch = astx.ClassDefStmt(label, bases=[astx.SpecializedBase(use)])
+        module.block.append(branch)
+        bases.append(astx.ClassType(label))
+    module.block.append(astx.ClassDefStmt("Diamond", bases=bases, loc=USE))
+    with pytest.raises(
+        SemanticError, match="conflicting specializations of ancestor 'Window'"
+    ) as raised:
+        analyze(module)
+    assert "app.x:7:9" in str(raised.value)
