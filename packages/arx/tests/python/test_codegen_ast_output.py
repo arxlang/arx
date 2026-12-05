@@ -3994,7 +3994,10 @@ def test_annotation_class_import_identity(tmp_path: Path) -> None:
         ("x: Cell[i32, i64] = Cell()", "expects 1 type argument"),
         ("x: auto = Cell()", "annotated destination"),
         ("x: auto = Shape", "cannot be used as a value"),
-        ("x: Cell[list[i32]] = Cell()", "cannot own dynamic list storage"),
+        (
+            "x: Cell[list[list[i32]]] = Cell()",
+            "cannot own dynamic list storage",
+        ),
         ("x: Cell[i64] = Different()", "annotated destination"),
     ],
 )
@@ -4424,6 +4427,12 @@ fn main() -> i32:
         (
             "@<[*ARGS], ARGS>\nclass Bad:\n  n: i32",
             "duplicate annotation slot",
+        ),
+        (
+            "@<*DIMS: Value[i8]>\nclass Shape:\n"
+            "  fn axis(self, DIMS: i8) -> i64:\n    return len(DIMS)\n"
+            "type Pair = Shape[2, 3]",
+            "cannot shadow pack",
         ),
         (
             "type Contract[ELEMENT: Any]\n@<Contract>\n"

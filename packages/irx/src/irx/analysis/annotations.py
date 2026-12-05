@@ -44,6 +44,7 @@ from irx.analysis.resolved_nodes import (
     FailedInferenceType,
     SemanticBinding,
     SemanticInfo,
+    StaticValueSequence,
 )
 from irx.analysis.session import CompilationSession
 from irx.analysis.sets import supports_set_key
@@ -432,6 +433,7 @@ def match_slots(
                 tuple(entries), labels, loc=group.loc, label_locs=locations
             )
             arg.entry_kind = slot.kind
+            arg.entry_type = slot.value_type
         if arg is None:
             return False
         result.append((slot.name, arg))
@@ -1801,21 +1803,45 @@ class AnnotationTree:
                 astx.VariableDeclaration,
                 astx.InlineVariableDeclaration,
             ),
-        ) and isinstance(self.slots.get(value.name), astx.Literal):
-            context.diagnostics.add(
-                f"cannot shadow annotation value '{value.name}'", node=value
-            )
-        if isinstance(
-            value, (astx.VariableDeclaration, astx.InlineVariableDeclaration)
-        ) and (
-            value.name in self.packs
-            or isinstance(self.slots.get(value.name), astx.AnnotationGroup)
         ):
-            context.diagnostics.add(
-                f"cannot shadow pack '{value.name}'", node=value
-            )
+            binding = self.slots.get(value.name)
+            if isinstance(binding, astx.Literal):
+                context.diagnostics.add(
+                    f"cannot shadow annotation value '{value.name}'",
+                    node=value,
+                )
+            elif (
+                isinstance(binding, astx.AnnotationGroup)
+                and binding.entry_kind == "Value"
+            ) or (
+                not isinstance(value, astx.Argument)
+                and (
+                    value.name in self.packs
+                    or isinstance(binding, astx.AnnotationGroup)
+                )
+            ):
+                context.diagnostics.add(
+                    f"cannot shadow pack '{value.name}'", node=value
+                )
         if isinstance(value, astx.Identifier) and value.name in self.slots:
             constant = self.slots[value.name]
+            if (
+                isinstance(constant, astx.AnnotationGroup)
+                and constant.entry_kind == "Value"
+                and constant.entry_type is not None
+                and all(
+                    isinstance(item, astx.Literal)
+                    for item in constant.arguments
+                )
+            ):
+                return StaticValueSequence(
+                    constant.entry_type,
+                    tuple(
+                        cast(astx.Literal, item).value
+                        for item in constant.arguments
+                    ),
+                    value.loc,
+                )
             if isinstance(constant, astx.Literal):
                 literal = copy.copy(constant)
                 literal.loc = value.loc

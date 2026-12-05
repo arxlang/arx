@@ -873,7 +873,30 @@ class ExpressionClassAccessVisitorMixin(ExpressionClassSupportVisitorMixin):
             ),
         )
         self._set_type(node, member.type_)
-        kind = field_resource(member.type_)
+        self.resolve_field_ownership(node, member.type_)
+
+    def resolve_field_ownership(
+        self,
+        node: astx.FieldAccess | astx.BaseFieldAccess,
+        type_: astx.DataType | None,
+    ) -> None:
+        """
+        title: Select an owned scalar or a receiver-scoped field projection.
+        parameters:
+          node: Resolved field read.
+          type_: Declared field type.
+        """
+        kind = field_resource(type_)
+        if (
+            kind is ResourceKind.LIST
+            and self.context.list_field_operand is not node
+        ):
+            self.context.diagnostics.add(
+                "list field storage cannot escape its receiver; "
+                "use an index, len, or copy",
+                node=node,
+                code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,
+            )
         if kind is not None:
             self._set_resource_ownership(
                 node,
@@ -1083,21 +1106,4 @@ class ExpressionClassAccessVisitorMixin(ExpressionClassSupportVisitorMixin):
             ResolvedClassFieldAccess(class_, member, layout_field),
         )
         self._set_type(node, member.type_)
-        kind = field_resource(member.type_)
-        if kind is not None:
-            self._set_resource_ownership(
-                node,
-                ResourceOwnership(
-                    kind,
-                    (
-                        OwnershipKind.OWNED
-                        if kind is ResourceKind.STRING
-                        else OwnershipKind.BORROWED
-                    ),
-                    transfer_kind=(
-                        OwnershipTransferKind.NONE
-                        if kind is ResourceKind.STRING
-                        else OwnershipTransferKind.BORROW
-                    ),
-                ),
-            )
+        self.resolve_field_ownership(node, member.type_)

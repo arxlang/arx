@@ -279,6 +279,8 @@ class AnnotationGroup(AnyType):
       arguments: Entries in source order.
       labels: Field names aligned with the entries.
       entry_kind: Constraint of a specialized pack, including an empty pack.
+      entry_type: Integer domain of a matched value pack, including empty
+        packs.
       end_loc: Location of the closing bracket.
       label_locs: Aligned locations of written labels.
     """
@@ -316,6 +318,7 @@ class AnnotationGroup(AnyType):
         self.arguments: tuple[DataType, ...] = arguments
         self.labels: tuple[str | None, ...] = labels
         self.entry_kind: str | None = None
+        self.entry_type: DataType | None = None
 
     def get_struct(self, simplified: bool = False) -> ReprStruct:
         """

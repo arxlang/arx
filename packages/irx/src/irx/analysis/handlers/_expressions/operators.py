@@ -770,7 +770,13 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
         if explicit is not None and len(explicit) == 1:
             contextualize_literal(node.lhs, explicit[0])
             contextualize_literal(node.rhs, explicit[0])
-        self.visit(node.lhs)
+        if node.op_code == "=" and isinstance(
+            node.lhs, (astx.FieldAccess, astx.BaseFieldAccess)
+        ):
+            with self.context.list_field_use(node.lhs):
+                self.visit(node.lhs)
+        else:
+            self.visit(node.lhs)
         target = self._expr_type(node.lhs)
         if (
             not rhs_visited

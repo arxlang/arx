@@ -37,6 +37,38 @@ class FailedInferenceType(astx.DataType):
     """
 
 
+@private
+@typechecked
+class StaticValueSequence(astx.Literal):
+    """
+    title: A sequence whose elements and storage lifetime are compile-time
+      facts.
+    attributes:
+      type_: Exact element type, including for a rank-zero shape.
+      value: Ordered axis extents.
+    """
+
+    type_: astx.ExprType
+    value: tuple[int, ...]
+
+    def __init__(
+        self,
+        element: astx.DataType,
+        values: tuple[int, ...],
+        loc: astx.SourceLocation,
+    ) -> None:
+        """
+        title: Preserve the element width and location of a bare value pack.
+        parameters:
+          element: Integer type of the declared pack.
+          values: Specialized entries in source order.
+          loc: Location of the expression using the pack.
+        """
+        super().__init__(loc=loc)
+        self.type_ = astx.SequenceType(element)
+        self.value = values
+
+
 @public
 @typechecked
 @dataclass(frozen=True)

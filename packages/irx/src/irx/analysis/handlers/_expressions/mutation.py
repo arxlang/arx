@@ -288,7 +288,13 @@ class ExpressionMutationVisitorMixin(ClassMemberFormattingVisitorMixin):
             target_type, (astx.ListType, astx.Bytes, astx.RuntimeSetType)
         ):
             return
-        if not is_local:
+        field_store = symbol.kind == "class_field" and isinstance(
+            target_type, astx.ListType
+        )
+        self._semantic(node).lifecycle_field_store = field_store
+        if field_store:
+            self._set_type(node, astx.NoneType())
+        if not is_local and not field_store:
             self.context.diagnostics.add(
                 f"cannot assign list storage to field '{target_name}': "
                 "object-field ownership and destruction are not supported",
@@ -299,7 +305,7 @@ class ExpressionMutationVisitorMixin(ClassMemberFormattingVisitorMixin):
 
         target_ownership = symbol_resource_ownership(symbol)
         value_ownership = resource_ownership(value)
-        if (
+        if not field_store and (
             target_ownership is None
             or target_ownership.kind is not OwnershipKind.OWNED
         ):

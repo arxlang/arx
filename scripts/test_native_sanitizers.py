@@ -23,7 +23,7 @@ from llvmlite import binding as llvm
 from arx.codegen import ArxBuilder
 from arx.io import ArxIO
 from arx.lexer import Lexer
-from arx.main import inject_ambient_builtin_imports
+from arx.main import FileImportResolver, inject_ambient_builtin_imports
 from arx.parser import Parser
 from arxpy import Compiler
 from arxpy.compiler import program_context
@@ -58,7 +58,10 @@ def check_generated_ownership(
     builder = ArxBuilder()
     if tests:
         ArxIO.string_to_buffer(fixture.read_text(encoding="utf-8") + main)
-        generated = builder.translate(Parser().parse(Lexer().lex()))
+        parsed = inject_ambient_builtin_imports(Parser().parse(Lexer().lex()))
+        resolver = FileImportResolver((str(fixture),))
+        root = resolver.prepare_module(parsed, parsed.name, str(fixture))
+        generated = builder.translate_modules(root, resolver)
     else:
         program = Compiler().parse_file(fixture)
         inject_ambient_builtin_imports(program.module)
@@ -229,6 +232,8 @@ def main() -> None:
         check_generated_ownership(
             fixtures / "test_class_lifecycle.x",
             (
+                "test_owned_shapes",
+                "test_owned_shape_boundaries",
                 "test_const_field_borrows",
                 "test_weak_class_handles",
                 "test_weak_downgrade_cleanup",

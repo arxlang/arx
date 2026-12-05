@@ -56,7 +56,8 @@ def analyze_list_index_base(
     if not isinstance(base, astx.Identifier) or not (
         symbol is not None and isinstance(symbol.type_, astx.ListType)
     ):
-        analyzer.visit(base)
+        with context.list_field_use(base):
+            analyzer.visit(base)
         return None
     previous = context.list_index_base
     context.list_index_base = base

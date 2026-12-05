@@ -80,6 +80,8 @@ class SemanticContext:
       active_list_iteration_owners: Active list iteration owners.
       pinned_list_store_roots: List roots with an active indexed address
         and the evaluation context that keeps each address live.
+      list_field_operand: Field whose descriptor an immediate operation
+        consumes.
       list_index_base: Receiver currently visited for projected list access.
       borrow_accesses: Resolved accesses in the current callable.
       local_list_moves: Number of resolved moves from named list bindings.
@@ -123,6 +125,7 @@ class SemanticContext:
     loop_depth: int = 0
     active_list_iteration_owners: frozenset[str] = frozenset()
     pinned_list_store_roots: dict[str, str] = field(default_factory=dict)
+    list_field_operand: astx.AST | None = None
     list_index_base: astx.Identifier | None = None
     borrow_accesses: dict[int, list[BorrowAccessCheck]] = field(
         default_factory=dict
@@ -141,6 +144,22 @@ class SemanticContext:
     module_scopes: dict[ModuleKey, Scope] = field(default_factory=dict)
     _symbol_counter: int = 0
     _method_slot_counter: int = 0
+
+    @contextmanager
+    @typechecked
+    def list_field_use(self, operand: astx.AST) -> Generator[None, None, None]:
+        """
+        title: Permit a single projected field at its immediate consumer.
+        parameters:
+          operand: Operand consumed before a field descriptor can escape.
+        returns: Evaluation scope for the direct operand.
+        """
+        previous = self.list_field_operand
+        self.list_field_operand = operand
+        try:
+            yield
+        finally:
+            self.list_field_operand = previous
 
     @contextmanager
     @typechecked

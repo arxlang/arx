@@ -45,6 +45,10 @@ from irx.analysis.types import (
     nullable_class_type,
     same_type,
 )
+from irx.builtins.collections.list import (
+    list_element_type,
+    list_supports_owned_element,
+)
 from irx.diagnostics import DiagnosticCodes
 from irx.typecheck import typechecked
 
@@ -175,6 +179,12 @@ def field_resource(type_: astx.DataType | None) -> ResourceKind | None:
     kind = class_resource_kind(type_)
     if kind is not None:
         return kind
+    if isinstance(type_, astx.ListType):
+        element = list_element_type(type_)
+        if list_supports_owned_element(element) and not isinstance(
+            element, (astx.CallableType, astx.ListType)
+        ):
+            return ResourceKind.LIST
     if isinstance(type_, astx.FileType):
         return ResourceKind.FILE
     if is_string_type(type_):
@@ -702,6 +712,9 @@ def resolve_store(
         info.resolved_class_field_access
         or info.resolved_base_class_field_access
     )
+    if kind is ResourceKind.LIST:
+        # Named moves and fresh transfers share the list assignment plan.
+        return False
     if field is not None and kind is not None:
         analyzer._semantic(node).lifecycle_field_store = True
         value_info = resource_ownership(node.rhs)
