@@ -28,6 +28,7 @@ from astx.types.generic import (
     GeneratorType,
     TemplateTypeVar,
     UnionType,
+    UniversalTypeBound,
 )
 from astx.types.numeric import (
     Complex,
@@ -133,6 +134,7 @@ __all__ = [
     "UTF8String",
     "UnaryOp",
     "UnionType",
+    "UniversalTypeBound",
     "UnsignedInteger",
     "XnorOp",
     "XorOp",

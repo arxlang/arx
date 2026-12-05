@@ -1030,3 +1030,22 @@ negzero: f32 = -0.0
 assert (1.0 / negzero) < 0.0"""
     result = run_numeric(tmp_path, body, optimization, definitions)
     assert result.returncode == 0, result.stderr
+
+
+def test_template_union_result_checks_operand_overflow(tmp_path: Path) -> None:
+    """
+    title: Overflow in a specialized addition precedes union result widening.
+    parameters:
+      tmp_path: Temporary directory for the executable.
+    """
+    result = run_numeric(
+        tmp_path,
+        "add<i8, i8>(127, 1)\nprint(123)",
+        definitions="type Signed = i8 | i64\n@<A: Signed, B: Signed>\n"
+        "fn add(x: A, y: B) -> Signed:\n  return x + y\n",
+    )
+    assert result.returncode != 0
+    report = parse_exception_output(result.stderr)
+    assert report is not None
+    assert report.type_name == "builtins.exceptions::class::OverflowError"
+    assert result.stdout == ""

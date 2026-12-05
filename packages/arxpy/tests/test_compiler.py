@@ -534,3 +534,32 @@ def test_paired_header_errors(
         assert str(interface) in error.message and error.filename == str(
             implementation
         )
+
+
+def test_imported_universal_function(tmp_path: Path) -> None:
+    """
+    title: Compile a union argument through a private template in its module.
+    parameters:
+      tmp_path: Directory for the two modules and linked executable.
+    """
+    (tmp_path / "library.x").write_text(
+        "```\ntitle: Universal functions\n```\n"
+        "@<T: Type>\nfn hidden(v: T) -> private :: T:\n  return v\n"
+        "@<T>\nfn forward(v: T) -> public :: T:\n  return hidden<T>(v)\n"
+        "@<T>\nfn count(v: T) -> public :: i64:\n  return len(v)\n",
+        encoding="utf-8",
+    )
+    entry = tmp_path / "main.x"
+    entry.write_text(
+        "```\ntitle: Import universal functions\n```\n"
+        "import (forward, count) from library\ntype Width = i8 | i32\n"
+        "fn main() -> i32:\n  value: Width = 777\n"
+        "  assert forward<Width>(value) == 777\n"
+        "  assert forward<i32 | i8>(value) == 777\n"
+        '  assert count<str>("abc") == 3\n  return 0\n',
+        encoding="utf-8",
+    )
+    compiler = Compiler()
+    program = compiler.check(compiler.parse_file(entry))
+    artifact = compiler.compile(program, output=tmp_path / "app")
+    assert compiler.run(artifact).exit_code == 0

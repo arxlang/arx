@@ -256,17 +256,6 @@ class ParserMixinBase:
         del token
         raise NotImplementedError
 
-    def _lookahead_template_argument_call(
-        self,
-    ) -> tuple[tuple[astx.DataType, ...], Token] | None:
-        """
-        title: Speculatively parse one explicit template-argument
-          list.
-        returns: 'Result of this operation: speculatively parse one
-          explicit template-argument list.'
-        """
-        raise NotImplementedError
-
     def _parse_template_args_for_call(
         self,
     ) -> tuple[astx.DataType, ...] | None:

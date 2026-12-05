@@ -71,6 +71,7 @@ class SemanticContext:
       functions: Functions.
       structs: Structs.
       classes: Classes.
+      active_universal_templates: Open templates being checked on this path.
       current_function: Current function.
       current_class: Current class.
       current_module_key: Current module key.
@@ -110,6 +111,9 @@ class SemanticContext:
     )
     annotations: AnnotationResolver | None = None
     annotation_constructors: dict[int, tuple[str, astx.ClassType]] = field(
+        default_factory=dict
+    )
+    active_universal_templates: dict[str, tuple[str, ...]] = field(
         default_factory=dict
     )
     current_function: SemanticFunction | None = None

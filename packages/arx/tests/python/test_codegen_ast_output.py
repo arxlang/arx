@@ -4203,3 +4203,19 @@ def test_user_class_shares_list_contract() -> None:
     llvm.parse_assembly(
         ArxBuilder().translate(Parser().parse(Lexer().lex()))
     ).verify()
+
+
+def test_universal_spelling_generates_identical_ir() -> None:
+    """
+    title: Omitted and explicit constraints generate identical verified IR.
+    """
+    modules = []
+    for header in ("T", "T: Type"):
+        ArxIO.string_to_buffer(
+            f"@<{header}>\nfn identity(x: T) -> T:\n  return x\n"
+            "fn main() -> i32:\n  return identity<i32>(identity(1))\n"
+        )
+        text = ArxBuilder().translate(Parser().parse(Lexer().lex()))
+        llvm.parse_assembly(text).verify()
+        modules.append(text)
+    assert modules[0] == modules[1]

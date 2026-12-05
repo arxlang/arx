@@ -22,14 +22,21 @@ from irx.analysis.handlers._templates.build import (
 from irx.analysis.handlers._templates.state import (
     _SPECIALIZATION_ANALYZED_ATTR,
 )
+from irx.analysis.handlers._templates.support import check_type_bound
+from irx.analysis.handlers.base import SemanticAnalyzerCore
 from irx.analysis.resolved_nodes import SemanticFunction
 from irx.analysis.types import (
     clone_type,
+    contains_template_variables,
     display_type_name,
     same_type,
     sequence_element_type,
 )
-from irx.diagnostics import DiagnosticCodes
+from irx.diagnostics import (
+    DiagnosticCodes,
+    DiagnosticRelatedInformation,
+    source_location_from_loc,
+)
 from irx.typecheck import typechecked
 
 
@@ -273,8 +280,30 @@ class TemplateResolutionVisitorMixin(TemplateBuildVisitorMixin):
                 clone_type(inferred[param.name]) for param in params
             )
 
-        for param, argument in zip(params, concrete_args):
-            if self._type_within_template_bound(argument, param.bound):
+        analyzer = cast(SemanticAnalyzerCore, self)
+        for index, (param, argument) in enumerate(zip(params, concrete_args)):
+            site = explicit_args[index] if explicit_args is not None else node
+            if isinstance(
+                argument,
+                (
+                    astx.UniversalTypeBound,
+                    astx.IterationConstraint,
+                    astx.InferredType,
+                ),
+            ) or contains_template_variables(argument):
+                if diagnose:
+                    self.context.diagnostics.add(
+                        f"parameter '{param.name}' requires a concrete "
+                        "type argument",
+                        node=site,
+                        code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+                    )
+                return None
+            if explicit_args is not None:
+                analyzer._resolve_declared_type(
+                    argument, node=site, storage_required=False
+                )
+            if check_type_bound(param.bound, argument, analyzer):
                 continue
             if diagnose:
                 slots = argument_slots(function, node)
@@ -302,7 +331,16 @@ class TemplateResolutionVisitorMixin(TemplateBuildVisitorMixin):
                     f"Template argument '{display_type_name(argument)}' does "
                     f"not satisfy bound '{display_type_name(param.bound)}' "
                     f"for parameter '{param.name}' in '{function.name}'",
-                    node=node,
+                    node=site,
+                    related=(
+                        DiagnosticRelatedInformation(
+                            message=f"bound for '{param.name}' declared here",
+                            module_key=function.module_key,
+                            source=source_location_from_loc(
+                                param.bound_loc or param.loc
+                            ),
+                        ),
+                    ),
                     code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
                 )
             return None
@@ -330,26 +368,7 @@ class TemplateResolutionVisitorMixin(TemplateBuildVisitorMixin):
         )
         if concrete_args is None:
             return None
-        specialization = self._build_template_specialization(
-            function,
-            concrete_args,
-        )
-        if specialization is None:
-            return None
-        definition = specialization.definition
-        if definition is not None and not getattr(
-            definition,
-            _SPECIALIZATION_ANALYZED_ATTR,
-            False,
-        ):
-            analyze_prepared = getattr(
-                self,
-                "_analyze_prepared_template_specialization",
-                None,
-            )
-            if callable(analyze_prepared):
-                analyze_prepared(specialization)
-        return specialization
+        return self.instantiate_template(function, concrete_args, node)
 
     def _resolve_template_method_call_target(
         self,
@@ -379,6 +398,33 @@ class TemplateResolutionVisitorMixin(TemplateBuildVisitorMixin):
         )
         if concrete_args is None:
             return None
+        return self.instantiate_template(function, concrete_args, node)
+
+    def instantiate_template(
+        self,
+        function: SemanticFunction,
+        concrete_args: tuple[astx.DataType, ...],
+        node: astx.AST,
+    ) -> SemanticFunction | None:
+        """
+        title: Reuse or check the requested function or method body.
+        parameters:
+          function: Template declaration.
+          concrete_args: Resolved type arguments in declaration order.
+          node: Call requesting the specialization.
+        returns: Concrete callable, or None after a diagnostic.
+        """
+        active = self.context.active_universal_templates
+        if (current := active.get(function.qualified_name)) is not None:
+            key = self._template_specialization_key(function, concrete_args)
+            if current != key.arg_type_names:
+                self.context.diagnostics.add(
+                    "recursive universal template call requires the "
+                    "same type arguments",
+                    node=node,
+                    code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+                )
+                return None
         specialization = self._build_template_specialization(
             function,
             concrete_args,
@@ -396,6 +442,19 @@ class TemplateResolutionVisitorMixin(TemplateBuildVisitorMixin):
                 "_analyze_prepared_template_specialization",
                 None,
             )
-            if callable(analyze_prepared):
-                analyze_prepared(specialization)
+            universal = any(
+                isinstance(param.bound, astx.UniversalTypeBound)
+                for param in function.template_params
+            )
+            if universal:
+                assert specialization.specialization_key is not None
+                active[function.qualified_name] = (
+                    specialization.specialization_key.arg_type_names
+                )
+            try:
+                if callable(analyze_prepared):
+                    analyze_prepared(specialization, node)
+            finally:
+                if universal:
+                    del active[function.qualified_name]
         return specialization
