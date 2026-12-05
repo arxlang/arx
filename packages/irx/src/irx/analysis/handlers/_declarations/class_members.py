@@ -934,6 +934,25 @@ class DeclarationClassMemberVisitorMixin(DeclarationClassMethodVisitorMixin):
                     code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,
                 )
             raw_mro = self._compute_class_mro(current, bases)
+            resolver = self.context.annotations
+            if resolver is not None and len(bases) > 1:
+                ancestors: dict[tuple[str, str], str] = {}
+                for ancestor in raw_mro[1:]:
+                    origin = resolver.origins.get(
+                        (ancestor.module_key, ancestor.name)
+                    )
+                    if (
+                        origin
+                        and ancestors.setdefault(origin, ancestor.name)
+                        != ancestor.name
+                    ):
+                        self.context.diagnostics.add(
+                            "conflicting specializations of ancestor "
+                            f"'{origin[1]}'",
+                            node=current.declaration,
+                            related=resolver.related(origin),
+                            code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+                        )
             mro = (
                 current,
                 *tuple(

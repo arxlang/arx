@@ -477,7 +477,10 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
             return
         target_function = function
         validation_function = function
-        if function.template_params:
+        if (
+            function.template_params
+            or astx.get_template_args(node) is not None
+        ):
             resolved_specialization = self._resolve_template_call_target(
                 function,
                 arg_types,
@@ -1083,7 +1086,10 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
             return
         target_function = function
         validation_function = function
-        if function.template_params:
+        if (
+            function.template_params
+            or astx.get_template_args(node) is not None
+        ):
             resolved_specialization = self._resolve_template_call_target(
                 function,
                 arg_types,

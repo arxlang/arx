@@ -40,75 +40,124 @@ class Math:
     return value
 ```
 
-## Reusable annotation contracts
+## Generic classes
 
-A class can specify how callers write its type arguments. Declare a contract at
-module scope in an `.x` or `.xi` file, or import one from another module. Each
-position requires a constraint. `type List[Any]` accepts one complete type
-expression. `type List[element: Any]` also names that position. A nested type or
-union occupies one position. `type Pair[key: Any, value: Any]` requires two. The
-argument is still required where the class is used as an annotation.
+Declare class parameters on a separate line with `@<...>`. A bare `T` has the
+same meaning as `T: Type`. Use `T: i32` to require that exact type,
+`T: i32 | i64` to allow either type, and `N: Value[i32]` for a compile-time
+integer in the signed 32-bit range. Method parameters introduced by a second
+`@<...>` have their own scope and must have distinct names from class binders.
+
+```arx
+@<T>
+class Box:
+  item: T
+
+  fn __init__(self, item: T) -> none:
+    self.item = item
+
+  fn get(self) -> T:
+    return self.item
+
+fn example() -> i32:
+  first: auto = Box<i32>(7)
+  second: Box[i32] = Box(8)
+  return first.get() + second.get()
+```
+
+In `Box<i32>(7)`, the compiler selects the layout from `i32` and checks the
+initializer against `7`. The type annotation is spelled `Box[i32]`. Omit the
+static arguments on a constructor when its local destination specifies the same
+class and all its arguments. With `auto`, supply the arguments explicitly. An
+explicit selection must satisfy the destination's ordinary assignment rules.
+Renamed imports and qualified names such as `pkg.Box<i32>(7)` select the class
+in its defining module.
+
+### Specializing a base
+
+```arx
+@<A, B, N: Value[i32]>
+class Pair:
+  first: A
+  second: B
+
+  fn width(self) -> i32:
+    return N
+
+@<X, Y>
+class Swapped(Pair<Y, X, 4>):
+  tag: i32
+
+class IntPair(Pair<i32, i32, 4>):
+  tag: i32
+```
+
+Supply every argument of a generic base, even if the derived header uses the
+same parameter names. Each position can fix, forward, repeat or nest a type. For
+example, `Pair[bool, i64, 2]` can occupy one type position in a base list. The
+compiler checks forwarded domains at the declaration. Every permitted type or
+integer must fit its base slot. `IntPair()` needs no static arguments.
+`Swapped<i32, bool>()` inherits `first: bool` and `second: i32`. Both paths
+through a diamond must agree on the specialization of their shared ancestor.
+Ordinary override, visibility and initialization rules apply to the resulting
+members.
+
+## Declaring parameters locally
+
+A class template declares its parameters in `@<...>`. Use those names in field
+and method annotations. A subclass declares its own parameters and passes
+arguments to the base in the base list. Importing or subclassing a generic class
+never introduces its parameter names into the local scope.
 
 ````arx
 ```
-title: Retry policies for typed results
+title: Typed results for numbered attempts
 ```
 
-import List from stdlib.typing
+@<RESULT>
+class Attempt:
+  result: RESULT
+
+  fn read(self) -> RESULT:
+    return self.result
 
 
-@[List]
-class RetryPolicy:
-  max_attempts: i32
+@<ITEM>
+class NumberedAttempt(Attempt<ITEM>):
+  number: i32
 
-  fn __init__(self, max_attempts: i32) -> none:
-    self.max_attempts = max_attempts
-
-  fn allows_retry(self, attempts: i32) -> bool:
-    return attempts < self.max_attempts
-
-
-@[RetryPolicy]
-class RetryStats:
-  attempts: i32
-
-
-class DetailedStats(RetryStats):
-  failures: i32
+  fn __init__(self, number: i32, result: ITEM) -> none:
+    self.number = number
+    self.result = result
 
 
 fn main() -> i32:
-  text_policy: RetryPolicy[str] = RetryPolicy(3)
-  count_policy: RetryPolicy[i64] = RetryPolicy(1)
-  assert text_policy.allows_retry(2)
-  assert not text_policy.allows_retry(3)
-  assert not count_policy.allows_retry(1)
-  stats: DetailedStats[str] = DetailedStats()
-  stats.attempts = 2
-  stats.failures = 1
-  assert stats.attempts == 2
+  text: NumberedAttempt[str] = NumberedAttempt<str>(1, "ready")
+  count: NumberedAttempt[i64] = NumberedAttempt<i64>(2, 4294967296)
+  message: str = text.read()
+  total: i64 = count.read()
+  assert message == "ready"
+  assert total == 4294967296
+  assert count.number == 2
   return 0
 ````
 
-In `RetryPolicy[str]`, `str` identifies the operation’s result type. The class
-declares its retry limit and attempt count as `i32` for every result type. The
-annotated destination supplies the type argument to the constructor. The
-`@[RetryPolicy]` prefix on `RetryStats` selects the definition provided by
-`RetryPolicy`. `DetailedStats(RetryStats)` inherits the definition and members
-of its base. A class can use both forms, by placing `@[RetryPolicy]` on the line
-before `class Derived(OtherBase):`. If several bases supply a definition, their
-ordered constraints must agree. The explicit selection, or otherwise the first
-such base, supplies the position names.
+`NumberedAttempt<str>(1, "ready")` binds the local `ITEM` to `str` and calls the
+initializer. The explicit base `Attempt<ITEM>` binds `Attempt`’s own `RESULT` to
+that same type. The inherited field `result` therefore stores a `str` and
+`read()` returns a `str`. The annotation `NumberedAttempt[str]` names that
+concrete type. In the second call the initializer, field and return type all use
+`i64`. The attempt number stays `i32` in both.
 
 ### Type and value parameters
 
-`Any` accepts a complete type. `Value[i64]` accepts a compile-time integer
-representable as an `i64`. Inside the class, a type parameter can annotate a
-field or method and a value parameter can appear in an expression. Each distinct
-value selects its own specialization.
+A bare type parameter accepts a complete type. `Value[i64]` accepts a
+compile-time integer representable as an `i64`. Inside the class, a type
+parameter can annotate a field or method and a value parameter can appear in an
+expression. Each distinct value selects its own specialization.
 
 ```arx
-@[T: Any, N: Value[i64]]
+@<T, N: Value[i64]>
 class Window:
   fill: T
 
@@ -121,7 +170,7 @@ class Window:
 
 fn example() -> i64:
   four: Window[i32, 4] = Window(7)
-  two: auto = Window[i32, 2](7)
+  two: auto = Window<i32, 2>(7)
   return four.width() + two.width()
 ```
 
@@ -132,20 +181,41 @@ width determines the accepted range.
 ### Statically typed method packs
 
 ```arx
-@[[Args: Any*], [Kwargs: Field*], R: Any]
+@<[*ARGS], [**KWARGS], R>
 class Mapper :: public abstract:
-  fn map(self, *args: Args, **kwargs: Kwargs) -> public abstract :: R
+  fn map(self, *args: ARGS, **kwargs: KWARGS) -> public abstract :: R
 
 
 fn apply(op: Mapper[[i32], [strict: bool], i64]) -> i64:
   return op.map(3, strict=true)
 ```
 
-Each bracket group has its own arity. A trailing `*` accepts zero or more
-entries and `+` requires one or more. Use `[]` for an empty pack. `[i32]`
-supplies one positional parameter. `[strict: bool]` supplies one required
-keyword-only parameter. A method can forward those parameters with
-`callee(*args, **kwargs)`. Named arguments may be supplied in any order.
+The header declares two groups. `*ARGS` binds positional types and `**KWARGS`
+binds named types. Both accept zero or more entries and must end their
+respective groups. Supply `[]` for an empty group. `[i32]` supplies one
+positional parameter. `[strict: bool]` supplies one required keyword-only
+parameter. A method can forward those parameters with `callee(*args, **kwargs)`.
+Named arguments may be supplied in any order.
+
+### Static and runtime collection layouts
+
+A class has one `@<...>` header. In `@<T: i32 | i64>`, the union specifies the
+types allowed for `T`. The native collections also need to describe whether
+their layout is known at compile time.
+
+- Tensor declares `@<DTYPE, *DIMS: Value[i64]+ | ...>`. In `tensor[i32, 2, 3]`,
+  `DTYPE` is `i32` and `DIMS` contains two extents. A function accepting
+  `tensor[i32, ...]` knows the element type and reads the shape at runtime.
+  `DTYPE` is required in both cases.
+- Dataframe declares `@<**COLUMNS+ | ...>`. In `dataframe[id: i64]` the column
+  name and type are known at compile time. [`read_csv`](csv.md) returns
+  `dataframe[...]` because the file determines the schema.
+
+The `+` requires at least one static entry. The optional `| ...` applies only to
+that final nonempty pack. At the use site, supply the static entries or the
+single `...` marker. An omitted pack and a mixture of entries and `...` are
+invalid. The runtime form leaves the static pack unbound, so members cannot
+require that pack. Native operations require a registered implementation.
 
 ## Modifier Rules
 
@@ -499,16 +569,16 @@ Multiple eligible overloads of the same rank are ambiguous.
 
 ## Native list and set bases
 
-A subclass of `list` or `set` inherits its annotation signature. Importing the
-subclass brings that signature into scope. The `element` slot is available in
-its methods and fields. For example, `History[i32]` binds `element` to `i32` in
-this declaration.
+A subclass of `list` or `set` declares its own parameters and passes the element
+type to its base. For example, `History[i32]` binds `ITEM` to `i32` in this
+declaration.
 
 ```arx
-class History(list):
+@<ITEM>
+class History(list<ITEM>):
   count: i32 = 0
 
-  fn record(self, item: element) -> none:
+  fn record(self, item: ITEM) -> none:
     self.append(item)
     self.count += 1
 ```

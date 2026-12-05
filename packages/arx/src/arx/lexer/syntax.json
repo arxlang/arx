@@ -15,7 +15,7 @@
       "class_interface",
       "function_prototype"
     ],
-    "class_interface": "optional @[contract] before class name: with indented bodyless method signatures",
+    "class_interface": "optional @<parameters> before class name: with indented bodyless method signatures",
     "function_prototype": "optional @<template parameters> before a bodyless fn name(parameters) -> [public|private ::] return_type"
   },
 
@@ -227,15 +227,16 @@
       ]
     },
     "annotations": {
-      "start": "@[",
-      "end": "]",
+      "start": "@<",
+      "end": ">",
       "targets": ["class"],
-      "selector": "contract or class name",
-      "inline": "ordered slots or nested bracket groups",
-      "slot": "[name:] (Any | Value[integer_type] | Field) [* | +]",
+      "parameters": "local binders or bracket groups",
+      "slot": "name [: bound], *name [: bound] [+] or **name [: bound] [+]",
+      "runtime_layout": "a final nonempty pack may end with + | ... inside @<parameters>",
+      "base": "qualified_name<arguments>",
       "class_header": "class name[(bases)] [:: modifiers]:",
       "class_modifiers": ["public", "private", "protected", "abstract"],
-      "constructor": "Class[arguments](operands)",
+      "constructor": "Class<arguments>(operands)",
       "method_packs": ["*args: Args", "**kwargs: Kwargs"]
     },
     "function_decorator": {
@@ -247,7 +248,7 @@
       "start": "@<",
       "separator": ",",
       "end": ">",
-      "targets": ["function", "method", "extern", "function_prototype"]
+      "targets": ["class", "function", "method", "extern", "function_prototype"]
     },
     "explicit_template_call": {
       "uses_angle_brackets": true
@@ -259,7 +260,7 @@
     },
     "annotation_contract": {
       "declaration": "type Name[slots] (| [slots])*",
-      "class_header": "@[Contract] or @[slots] before class Name(Base) :: modifiers:",
+      "class_header": "@<parameters> before class Name(Base) :: modifiers:",
       "application": "Name[arguments]",
       "arguments": "ordered types, signed integers, name: type, bracket groups or ...",
       "literal_slot": "...",

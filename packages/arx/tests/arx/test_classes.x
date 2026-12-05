@@ -4,7 +4,8 @@ summary: Cover inheritance, instance methods, field access, and statics.
 ```
 
 import (copy as duplicate) from stdlib.memory
-import List from stdlib.typing
+import tests.arx.support.specializations as layouts
+import (Derived as Renamed, DerivedI32) from tests.arx.support.specializations
 
 class BaseCounter:
   ```
@@ -196,9 +197,8 @@ fn test_class_copy() -> none:
   assert virtual.value == 15
   assert derived.value == 5
 
-type Stored[value_type: Any]
 
-@[Stored]
+@<value_type>
 class Cell(BaseCounter):
   ```
   title: Store an item with the type supplied by the caller
@@ -212,35 +212,35 @@ class Cell(BaseCounter):
     stored: value_type = self.item
     return stored
 
-@[Stored]
+@<value_type>
 class Reading(BaseCounter):
   measurement: value_type
 
   fn measure(self) -> value_type:
     return self.measurement
 
-@[List]
-class CountedCell(Reading):
+@<T>
+class CountedCell(Reading<T>):
   ```
   title: Count reads while retaining the typed base storage
   ```
   reads: i32
 
-class WideCell(CountedCell):
+@<T>
+class WideCell(CountedCell<T>):
   ```
-  title: Inherit both the definition and ordinary members
+  title: Forward the type parameter to inherited members
   ```
 
-@[WideCell]
+@<COUNT>
 class Meter(BaseCounter):
   ```
-  title: Reuse the definition independently of the base class
+  title: Store a typed count alongside an ordinary inherited field
   ```
-  ticks: i32
+  ticks: COUNT
 
-type Pair[key: Any, value: Any]
 
-@[Pair]
+@<key, value>
 class Entry:
   key: key
   value: value
@@ -249,7 +249,7 @@ fn test_annotation_contracts() -> none:
   ```
   title: Check independent class layouts and positional slots
   ```
-  small: Cell[i32] = Cell(3)
+  small: auto = Cell<i32>(3)
   wide: Cell[i64] = Cell(4294967296)
   missing: nullable[i64] = none
   optional: Cell[i64 | none] = Cell(missing)
@@ -267,13 +267,13 @@ fn test_annotation_contracts() -> none:
   assert inherited.measure() == 4294967296
   assert inherited.value == 41
   assert inherited.reads == 2
-  selected: Meter[str] = Meter()
-  selected.ticks = 7
-  assert selected.value == 41
-  assert selected.ticks == 7
+  meter: Meter[i64] = Meter<i64>()
+  meter.ticks = 4294967296
+  assert meter.value == 41
+  assert meter.ticks == 4294967296
 
 
-@[T: Any, N: Value[i64]]
+@<T, N: Value[i64]>
 class Window:
   fill: T
 
@@ -293,11 +293,11 @@ fn combine(number: i32, strict: bool, extra: i32) -> i32:
   return number + extra
 
 
-@[[Args: Any*], [Kwargs: Field*], R: Any]
+@<[*ARGS], [**KWARGS], R>
 class Mapper:
   calls: i32
 
-  fn map(self, *args: Args, **kwargs: Kwargs) -> R:
+  fn map(self, *args: ARGS, **kwargs: KWARGS) -> R:
     return combine(*args, **kwargs)
 
 
@@ -306,7 +306,7 @@ fn test_shape_values() -> none:
   title: Bind a type, constant, and two ordered static packs.
   ```
   wide: Window[i32, 4] = Window(7)
-  small: auto = Window[i32, 2](8)
+  small: auto = Window<i32, 2>(8)
   assert wide.width() == 4
   assert small.width() == 2
   assert small.forward() == 2
@@ -316,9 +316,40 @@ fn test_shape_values() -> none:
   assert empty.zero() == 0
 
 
-@[[Args: Any*], [Kwargs: Field*]]
+@<[*ARGS], [**KWARGS]>
 class PackCounter:
   count: i32
 
-  fn zero(self, *args: Args, **kwargs: Kwargs) -> i32:
+  fn zero(self, *args: ARGS, **kwargs: KWARGS) -> i32:
     return self.count
+
+fn test_imported_specializations() -> none:
+  ```
+  title: Check concrete layouts and inherited methods through imports
+  ```
+  text: auto = Renamed<str>()
+  assert text.marker == 7
+  fixed: auto = DerivedI32()
+  fixed.item = 17
+  assert layouts.read_integer(fixed) == 17
+  pair: auto = layouts.Rearranged<bool, i64>()
+  pair.first = 4294967296
+  pair.second = true
+  pair.third = pair.first
+  assert pair.third == 4294967296
+  assert pair.second
+  assert pair.width() == 4
+  base: auto = layouts.Base<i64>()
+  base.item = 4294967296
+  assert layouts.read_base(base) == 4294967296
+  assert base.echo<i32>(9) == 9
+  diamond: auto = layouts.Diamond()
+  diamond.item = 19
+  assert layouts.read_integer(diamond) == 19
+  assert layouts.read_base(fixed) == 17
+  assert layouts.contextual<i16>(22) == 22
+  nested: auto = layouts.Nested<i32>()
+  nested.marker = 6
+  assert nested.marker == 6
+  signed: auto = layouts.Narrow<-128>()
+  assert signed.width() == -128

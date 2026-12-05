@@ -229,12 +229,6 @@ class ParserMixinBase:
         """
         raise NotImplementedError
 
-    def _skip_template_layout(self) -> None:
-        """
-        title: Consume indentation tokens used only inside template blocks.
-        """
-        raise NotImplementedError
-
     def _peek_token(self, offset: int = 0) -> Token:
         """
         title: Peek one token ahead without consuming it.
@@ -258,7 +252,7 @@ class ParserMixinBase:
 
     def _parse_template_args_for_call(
         self,
-    ) -> tuple[astx.DataType, ...] | None:
+    ) -> astx.AnnotationGroup | None:
         """
         title: Parse explicit template arguments only for call syntax.
         returns: Parsed explicit template arguments only for call syntax.
@@ -380,15 +374,6 @@ class ParserMixinBase:
 
     @private
     @typechecked
-    def parse_class_annotation_prefix(
-        self,
-    ) -> astx.AnnotationName | astx.AnnotationPattern:
-        """
-        title: Parse a class annotation selector or inline pattern.
-        returns: Located selector or inline pattern.
-        """
-        raise NotImplementedError
-
     def consume_ellipsis(self) -> None:
         """
         title: Consume a literal ellipsis.
@@ -432,18 +417,18 @@ class ParserMixinBase:
 
     def parse_class_decl(
         self,
-        prefix: astx.AnnotationName | astx.AnnotationPattern | None = None,
+        prefixes: ParsedDeclarationPrefixes | None = None,
         *,
         interface: bool = False,
     ) -> astx.ClassDefStmt | astx.ClassInterfaceDecl:
         """
         title: Parse one class declaration.
         parameters:
-          prefix: Selected contract or inline annotation pattern.
+          prefixes: Local parameter declarations, if present.
           interface: Whether to parse bodyless interface methods.
         returns: Parsed one class declaration.
         """
-        del prefix, interface
+        del prefixes, interface
         raise NotImplementedError
 
     def parse_declaration_prefixes(
@@ -460,13 +445,14 @@ class ParserMixinBase:
         del body_indent
         raise NotImplementedError
 
-    def parse_template_argument_list(
-        self,
-    ) -> tuple[astx.DataType, ...]:
+    def parse_static_arguments(self, close: str) -> astx.AnnotationGroup:
         """
         title: Parse one explicit template-argument list.
+        parameters:
+          close: Closing delimiter.
         returns: Parsed one explicit template-argument list.
         """
+        del close
         raise NotImplementedError
 
     def parse_if_stmt(self) -> astx.IfStmt:

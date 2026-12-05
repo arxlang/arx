@@ -65,14 +65,36 @@ def validate_collection_interface(
         if len(contract.alternatives) == 1
         else ()
     )
+    if any(
+        s.bound is not None
+        and not isinstance(s.bound, astx.UniversalTypeBound)
+        for pattern in contract.alternatives
+        for s in pattern.slots
+    ):
+        context.diagnostics.add(
+            f"invalid {binding.family} annotation contract",
+            node=cls,
+            module_key=module,
+        )
+        return False
     if binding.family in {"tensor", "dataframe"}:
         shapes = tuple(
-            tuple(s.render() for s in p.slots) for p in contract.alternatives
+            tuple(
+                (
+                    s.kind,
+                    s.cardinality,
+                    type(s.value_type) if s.value_type is not None else None,
+                )
+                for s in p.slots
+            )
+            for p in contract.alternatives
         )
+        dtype = ("Any", "required", None)
+        dynamic = ("...", "required", None)
         expected_shapes = (
-            (("dtype: Any", "dims: Value[Int64]+"), ("dtype: Any", "..."))
+            ((dtype, ("Value", "+", astx.Int64)), (dtype, dynamic))
             if binding.family == "tensor"
-            else (("columns: Field+",), ("...",))
+            else ((("Field", "+", None),), (dynamic,))
         )
         if shapes != expected_shapes:
             context.diagnostics.add(

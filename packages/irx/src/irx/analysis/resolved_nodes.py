@@ -1333,6 +1333,7 @@ class SemanticBinding:
       module: Module to process.
       type_def: Effective source declaration defining the class annotation.
       builtin_class: Native provider selected by this class declaration.
+      annotation_class_key: Nominal source identity retained across imports.
     """
 
     kind: str
@@ -1344,6 +1345,7 @@ class SemanticBinding:
     module: SemanticModule | None = None
     type_def: astx.AnnotationContractDecl | None = None
     builtin_class: BuiltinClassBinding | None = None
+    annotation_class_key: tuple[str, str] | None = None
 
 
 @public

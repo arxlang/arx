@@ -563,3 +563,37 @@ def test_imported_universal_function(tmp_path: Path) -> None:
     program = compiler.check(compiler.parse_file(entry))
     artifact = compiler.compile(program, output=tmp_path / "app")
     assert compiler.run(artifact).exit_code == 0
+
+
+def test_compile_class_specialization(tmp_path: Path) -> None:
+    """
+    title: Compile and execute inherited initialization through the facade.
+    parameters:
+      tmp_path: Destination of the executable.
+    """
+    compiler = Compiler()
+    source = (
+        MODULE_DOCSTRING
+        + """@<T: i32 | i64>
+class Box:
+  value: T
+
+  fn __init__(self, value: T = 7) -> none:
+    self.value = value
+
+  fn get(self) -> T:
+    return self.value
+
+@<U: i32>
+class Child(Box<U>):
+  marker: i32
+
+fn main() -> i32:
+  obj: auto = Child<i32>()
+  return obj.get()
+"""
+    )
+    artifact = compiler.compile(
+        compiler.parse_string(source), output=tmp_path / "program"
+    )
+    assert compiler.run(artifact).exit_code == 7

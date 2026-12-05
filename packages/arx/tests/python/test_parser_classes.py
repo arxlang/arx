@@ -12,6 +12,7 @@ from arx.io import ArxIO
 from arx.lexer import Lexer
 from arx.lexer.syntax import load_syntax_manifest
 from arx.parser import Parser
+from arx.parser.state import SourceKind
 from irx.analysis.class_lifecycle import LIFECYCLE_HOOKS
 
 
@@ -436,7 +437,7 @@ def test_parse_visible_local_names_shadow_class_expressions() -> None:
                   value: int32 = 0
                 """
             ).lstrip(),
-            "empty annotation is not allowed",
+            "Expected '<' or a decorator name",
         ),
         (
             dedent(
@@ -515,7 +516,7 @@ def test_parse_visible_local_names_shadow_class_expressions() -> None:
                   @[public]
                 """
             ).lstrip(),
-            "annotation must be followed by a declaration",
+            "Expected '<' or a decorator name",
         ),
         (
             dedent(
@@ -528,7 +529,7 @@ def test_parse_visible_local_names_shadow_class_expressions() -> None:
                   @[public] value: int32 = 0
                 """
             ).lstrip(),
-            "annotation must appear on its own line",
+            "Expected '<' or a decorator name",
         ),
         (
             dedent(
@@ -636,7 +637,7 @@ def test_annotation_arguments_preserve_shape_and_location() -> None:
     """
     tree = _parse_module(
         "type Pair[Any, second: Any]\n"
-        "@[shapes.Pair,]\nclass Sample(Parent):\n  value: second\n"
+        "@<FIRST, SECOND,>\nclass Sample(Parent):\n  value: SECOND\n"
         "fn read(x: Sample[\n  list[i32],\n  i64 | none,\n]) -> i32:\n"
         "  return 0\n"
     )
@@ -647,8 +648,11 @@ def test_annotation_arguments_preserve_shape_and_location() -> None:
         ("second", "Any"),
     ]
     assert isinstance(cls, astx.ClassDefStmt)
-    assert isinstance(cls.annotation_contract, astx.AnnotationName)
-    assert cls.annotation_contract.parts == ("shapes", "Pair")
+    assert isinstance(cls.annotation_contract, astx.AnnotationContractDecl)
+    assert cls.annotation_contract.name == "Sample"
+    assert [
+        slot.name for slot in cls.annotation_contract.alternatives[0].slots
+    ] == ["FIRST", "SECOND"]
     assert cls.bases[0].name == "Parent"
     assert isinstance(fn, astx.FunctionDef)
     use = fn.prototype.args.nodes[0].type_
@@ -665,3 +669,119 @@ def test_contract_label_requires_a_constraint() -> None:
     """
     with pytest.raises(ParserException, match="Any"):
         _parse_module("type Shape[element]\n")
+
+
+def test_located_class_application() -> None:
+    """
+    title: Keep class constraints and locate nested and signed operands.
+    """
+    module = _parse_module("""@<T: Type, S: i16 | i32, N: Value[i8]>
+class Child(pkg.Base<Box[S], -2, T>):
+  size: i32
+
+fn main() -> i32:
+  obj: auto = Child<i64, i32, -1>(7)
+  return 0
+""")
+    child, main = module.nodes
+    assert isinstance(child, astx.ClassDefStmt)
+    contract = child.annotation_contract
+    assert isinstance(contract, astx.AnnotationContractDecl)
+    t, s, n = contract.alternatives[0].slots
+    assert isinstance(t.bound, astx.UniversalTypeBound)
+    assert isinstance(s.bound, astx.UnionType)
+    assert isinstance(n.value_type, astx.Int8)
+    base = child.bases.nodes[0]
+    assert isinstance(base, astx.SpecializedBase)
+    assert base.application.target.parts == ("pkg", "Base")
+    nested, number, _ = base.application.arguments
+    assert isinstance(nested, astx.AnnotationApply)
+    assert isinstance(number, astx.LiteralInteger) and number.value == -2
+    assert number.loc.col == 30
+    call = main.body.nodes[0].value
+    assert isinstance(call, astx.ClassConstruct)
+    assert isinstance(call.specialization, astx.AnnotationApply)
+    assert len(call.specialization.arguments) == 3
+    assert len(call.args) == 1
+
+
+@pytest.mark.parametrize(
+    "kind", [SourceKind.IMPLEMENTATION, SourceKind.INTERFACE]
+)
+@pytest.mark.parametrize(
+    "header",
+    [
+        "@[T: Any]",
+        "@[family.Pair]",
+        "@[[Args: Any*]]",
+        "@ [T]",
+        "@<type Contract>",
+        "@<pkg.Contract>",
+        "@<T> | <U>",
+        "@<DTYPE, *DIMS: Value[i64]+> | <DTYPE, ...>",
+        "@<**COLUMNS+> | <...>",
+        "@<T, ...>",
+        "@<T | ...>",
+        "@<*DIMS: Value[i64] | ...>",
+        "@<**COLUMNS+ | OTHER>",
+        "@<**COLUMNS+ | ..>",
+        "@<**COLUMNS+ | ..., T>",
+        "@<**COLUMNS+, | ...>",
+        "@<[*DIMS: Value[i64]+ | ...]>",
+        "@<**>",
+        "@<*>",
+        "@<T+>",
+        "@<**COLUMNS+ | ...>\n@<U>",
+        "@<T>\n@<*ARGS>",
+    ],
+)
+def test_reject_obsolete_or_malformed_class_header(
+    header: str, kind: SourceKind
+) -> None:
+    """
+    title: Reject retired selectors and malformed local parameter declarations.
+    parameters:
+      header: Invalid declaration prefix.
+      kind: Grammar of the module containing the class.
+    """
+    body = "..." if kind is SourceKind.INTERFACE else "value: i32"
+    ArxIO.string_to_buffer(
+        f"```\ntitle: Header\n```\n{header}\nclass Example:\n  {body}\n"
+    )
+    with pytest.raises(ParserException):
+        Parser().parse(Lexer().lex(), source_kind=kind)
+
+
+def test_located_interface_layouts() -> None:
+    """
+    title: Preserve the entire local header and its constrained value pack.
+    """
+    ArxIO.string_to_buffer("""```
+title: Header
+```
+@<
+  ELEMENT: i32 | i64,
+  *SIZES: Value[i64]+ |
+    ...,
+>
+class Tensor:
+  ...
+""")
+    module = Parser().parse(Lexer().lex(), source_kind=SourceKind.INTERFACE)
+    (cls,) = module.nodes
+    assert isinstance(cls, astx.ClassInterfaceDecl)
+    local = cls.annotation_contract
+    assert isinstance(local, astx.AnnotationContractDecl)
+    assert local.name == "Tensor"
+    assert (local.loc.line, local.loc.end_line, local.loc.end_col) == (4, 8, 2)
+    static, dynamic = local.alternatives
+    elem, dims = static.slots
+    assert elem.name == "ELEMENT" and isinstance(elem.bound, astx.UnionType)
+    assert [type(t) for t in elem.bound.members] == [astx.Int32, astx.Int64]
+    assert (dims.name, dims.kind, dims.cardinality) == ("SIZES", "Value", "+")
+    assert isinstance(dims.value_type, astx.Int64)
+    assert dims.loc.line == 6
+    shared, marker = dynamic.slots
+    assert shared is elem
+    assert marker.kind == "..."
+    assert (marker.loc.line, marker.loc.col) == (7, 5)

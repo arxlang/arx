@@ -106,7 +106,7 @@ class TemplateStateVisitorMixin(TemplateSupportVisitorMixin):
           node: Syntax node to process.
           bindings: Bindings.
         """
-        for attribute in ("type_", "element_type"):
+        for attribute in ("type_", "element_type", "specialization"):
             declared = getattr(node, attribute, None)
             if isinstance(declared, astx.DataType):
                 setattr(
@@ -148,8 +148,11 @@ class TemplateStateVisitorMixin(TemplateSupportVisitorMixin):
         if isinstance(node, astx.Argument):
             node.type_ = self._substitute_type(node.type_, bindings)
             return
-        if isinstance(node, astx.VariableDeclaration):
-            node.type_ = self._substitute_type(node.type_, bindings)
+        if isinstance(
+            node, (astx.VariableDeclaration, astx.InlineVariableDeclaration)
+        ):
+            if self.context.annotations is not None:
+                self.context.annotations.record_destination(node)
             if node.value is not None:
                 self._substitute_declared_types(node.value, bindings)
             return

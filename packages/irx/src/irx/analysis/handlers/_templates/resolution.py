@@ -22,9 +22,9 @@ from irx.analysis.handlers._templates.build import (
 from irx.analysis.handlers._templates.state import (
     _SPECIALIZATION_ANALYZED_ATTR,
 )
-from irx.analysis.handlers._templates.support import check_type_bound
 from irx.analysis.handlers.base import SemanticAnalyzerCore
 from irx.analysis.resolved_nodes import SemanticFunction
+from irx.analysis.type_bounds import check_type_bound
 from irx.analysis.types import (
     clone_type,
     contains_template_variables,
@@ -67,6 +67,45 @@ class TemplateResolutionVisitorMixin(TemplateBuildVisitorMixin):
           diagnose: Whether to use diagnose.
         returns: Collected inferred template arguments from one parameter pair.
         """
+        resolver = self.context.annotations
+        if (
+            isinstance(expected_type, astx.AnnotationApply)
+            and isinstance(actual_type, astx.ClassType)
+            and resolver is not None
+        ):
+            target = resolver.lookup(
+                function.module_key, expected_type.target.parts
+            )
+            key = (
+                actual_type.module_key or function.module_key,
+                actual_type.name,
+            )
+            if resolver.origins.get(key) != target:
+                cls = self.context.get_class(*key)
+                for ancestor in cls.mro if cls else ():
+                    candidate = ancestor.module_key, ancestor.name
+                    if resolver.origins.get(candidate) == target:
+                        key = candidate
+                        break
+            actual = resolver.applications.get(key)
+            if (
+                actual is not None
+                and resolver.origins[key] == target
+                and len(expected_type.arguments) == len(actual.arguments)
+            ):
+                return all(
+                    self._collect_inferred_template_bindings(
+                        expected,
+                        value,
+                        inferred,
+                        function=function,
+                        node=node,
+                        diagnose=diagnose,
+                    )
+                    for expected, (_, value) in zip(
+                        expected_type.arguments, actual.arguments, strict=True
+                    )
+                )
         if isinstance(expected_type, astx.TemplateTypeVar):
             if actual_type is None:
                 if diagnose:
@@ -286,6 +325,9 @@ class TemplateResolutionVisitorMixin(TemplateBuildVisitorMixin):
             if isinstance(
                 argument,
                 (
+                    astx.Literal,
+                    astx.AnnotationGroup,
+                    astx.AnnotationEllipsis,
                     astx.UniversalTypeBound,
                     astx.IterationConstraint,
                     astx.InferredType,
@@ -425,10 +467,10 @@ class TemplateResolutionVisitorMixin(TemplateBuildVisitorMixin):
                     code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
                 )
                 return None
-        specialization = self._build_template_specialization(
-            function,
-            concrete_args,
-        )
+        with self.context.in_module(function.module_key):
+            specialization = self._build_template_specialization(
+                function, concrete_args
+            )
         if specialization is None:
             return None
         definition = specialization.definition

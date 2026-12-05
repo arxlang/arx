@@ -10,18 +10,17 @@ import hashlib
 import json
 
 from dataclasses import replace
-from typing import Iterable
+from typing import Iterable, cast
 
 import astx
 
 from public import private
 
-from irx.analysis.annotations import identity
+from irx.analysis.annotations import AnnotationTree, identity
 from irx.analysis.handlers.base import (
     SemanticAnalyzerCore,
     SemanticVisitorMixinBase,
 )
-from irx.analysis.iterables import satisfies_iteration_constraint
 from irx.analysis.resolved_nodes import (
     SemanticFunction,
     TemplateArgumentBinding,
@@ -29,8 +28,8 @@ from irx.analysis.resolved_nodes import (
 )
 from irx.analysis.types import (
     clone_type,
+    contains_template_variables,
     display_type_name,
-    same_type,
     substitute_type,
 )
 from irx.typecheck import typechecked
@@ -51,31 +50,6 @@ def type_argument_name(actual: astx.DataType) -> str:
         return name
     encoded = json.dumps(key, sort_keys=True).encode()
     return name + "_" + hashlib.sha256(encoded).hexdigest()
-
-
-@private
-@typechecked
-def check_type_bound(
-    bound: astx.DataType, actual: astx.DataType, analyzer: SemanticAnalyzerCore
-) -> bool:
-    """
-    title: Check one resolved type against a declaration constraint.
-    parameters:
-      bound: Universal, finite or structural constraint.
-      actual: Resolved argument type.
-      analyzer: Semantic environment for protocol checks.
-    returns: Whether the argument belongs to the declared domain.
-    """
-    if isinstance(bound, astx.UniversalTypeBound):
-        return True
-    if isinstance(bound, astx.UnionType):
-        return any(
-            check_type_bound(member, actual, analyzer)
-            for member in bound.members
-        )
-    if isinstance(bound, astx.IterationConstraint):
-        return satisfies_iteration_constraint(analyzer, actual, bound)
-    return same_type(actual, bound)
 
 
 @typechecked
@@ -116,7 +90,18 @@ class TemplateSupportVisitorMixin(SemanticVisitorMixinBase):
         returns: 'Result of this operation: substitute template variables
           inside one type.'
         """
-        return substitute_type(type_, bindings)
+        resolved = substitute_type(type_, bindings)
+        resolver = self.context.annotations
+        module = self.context.current_module_key
+        if (
+            resolver is not None
+            and module is not None
+            and not isinstance(type_, astx.TemplateTypeVar)
+            and contains_template_variables(type_)
+        ):
+            resolved = AnnotationTree(resolver, module).argument(resolved)
+            cast(SemanticAnalyzerCore, self).publish_annotation_classes()
+        return resolved
 
     def _template_bindings_map(
         self,
@@ -162,20 +147,21 @@ class TemplateSupportVisitorMixin(SemanticVisitorMixinBase):
           bindings: Bindings.
         returns: One visible callable wrapper with substituted types.
         """
-        signature = replace(
-            function.signature,
-            parameters=tuple(
-                replace(
-                    parameter,
-                    type_=self._substitute_type(parameter.type_, bindings),
-                )
-                for parameter in function.signature.parameters
-            ),
-            return_type=self._substitute_type(
-                function.signature.return_type,
-                bindings,
-            ),
-        )
+        with self.context.in_module(function.module_key):
+            signature = replace(
+                function.signature,
+                parameters=tuple(
+                    replace(
+                        parameter,
+                        type_=self._substitute_type(parameter.type_, bindings),
+                    )
+                    for parameter in function.signature.parameters
+                ),
+                return_type=self._substitute_type(
+                    function.signature.return_type,
+                    bindings,
+                ),
+            )
         return replace(
             function,
             return_type=clone_type(signature.return_type),

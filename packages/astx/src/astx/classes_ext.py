@@ -15,8 +15,8 @@ from public import public
 import astx
 
 from astx.annotations import (
+    AnnotationApply,
     AnnotationContractDecl,
-    AnnotationName,
 )
 from astx.base import NO_SOURCE_LOCATION
 from astx.classes import StructDeclStmt
@@ -87,6 +87,41 @@ class ClassType(AnyType):
         return self._prepare_struct(key, value, simplified)
 
 
+@public
+@typechecked
+class SpecializedBase(ClassType):
+    """
+    title: Preserve the static argument mapping on a declared base.
+    attributes:
+      application: Located target and arguments in the derived class scope.
+      name: Qualified spelling of the source base.
+      resolved_name: Name selected during resolution.
+      module_key: Module containing the resolved declaration.
+      qualified_name: Semantic identity of the resolved base.
+      ancestor_qualified_names: Resolved ancestor identities.
+      loc: Position of the base application.
+    """
+
+    def __init__(self, application: AnnotationApply) -> None:
+        """
+        title: Record a base application for nominal class elaboration.
+        parameters:
+          application: Base name with its ordered static arguments.
+        """
+        super().__init__(".".join(application.target.parts))
+        self.application: AnnotationApply = application
+        self.loc: astx.SourceLocation = application.loc
+
+    def get_struct(self, simplified: bool = False) -> astx.base.ReprStruct:
+        """
+        title: Render the complete base mapping.
+        parameters:
+          simplified: Whether to omit source metadata.
+        returns: Structure of the base application.
+        """
+        return self.application.get_struct(simplified)
+
+
 @typechecked
 class WeakClassType(AnyType):
     """
@@ -132,23 +167,21 @@ class ClassInterfaceDecl(astx.base.StatementType):
     attributes:
       name: Public class name.
       methods: Ordered member prototypes.
-      annotation_contract: Annotation pattern or selector.
+      annotation_contract: Local parameter patterns.
       kind: AST kind of the bodyless declaration.
     """
 
     kind: astx.ASTKind
     name: str
     methods: tuple[astx.FunctionPrototype, ...]
-    annotation_contract: AnnotationName | AnnotationContractDecl | None
+    annotation_contract: AnnotationContractDecl | None
 
     def __init__(
         self,
         name: str,
         *,
         methods: tuple[astx.FunctionPrototype, ...],
-        annotation_contract: AnnotationName
-        | AnnotationContractDecl
-        | None = None,
+        annotation_contract: AnnotationContractDecl | None = None,
         loc: astx.SourceLocation = NO_SOURCE_LOCATION,
     ) -> None:
         """
@@ -205,8 +238,7 @@ class ClassDefStmt(StructDeclStmt):
       bases: Bases.
       is_abstract: Whether is abstract.
       kind: Kind of value or operation.
-      annotation_contract: Optional name of the contract selected by this
-        class.
+      annotation_contract: Parameters declared by the class.
     """
 
     bases: astx.ASTNodes[ClassType]
@@ -217,9 +249,7 @@ class ClassDefStmt(StructDeclStmt):
         self,
         name: str,
         *,
-        annotation_contract: AnnotationName
-        | AnnotationContractDecl
-        | None = None,
+        annotation_contract: AnnotationContractDecl | None = None,
         bases: Iterable[ClassType] | astx.ASTNodes[ClassType] = (),
         attributes: (
             Iterable[astx.VariableDeclaration]
@@ -245,8 +275,7 @@ class ClassDefStmt(StructDeclStmt):
           is_abstract: Whether is abstract.
           loc: Source coordinates associated with the node.
           parent: Parent node or enclosing scope.
-          annotation_contract: Optional name of the contract selected by
-            this class.
+          annotation_contract: Parameters declared by the class.
         """
         super().__init__(
             name=name,
@@ -257,9 +286,9 @@ class ClassDefStmt(StructDeclStmt):
             loc=loc,
             parent=parent,
         )
-        self.annotation_contract: (
-            AnnotationName | AnnotationContractDecl | None
-        ) = annotation_contract
+        self.annotation_contract: AnnotationContractDecl | None = (
+            annotation_contract
+        )
         self.is_abstract = is_abstract
         if isinstance(bases, astx.ASTNodes):
             self.bases = bases
@@ -367,6 +396,7 @@ class ClassConstruct(astx.DataType):
         class_name: str,
         args: tuple[astx.DataType, ...] = (),
         *,
+        specialization: AnnotationApply | None = None,
         keywords: tuple[astx.KeywordArgument, ...] = (),
         loc: astx.SourceLocation = NO_SOURCE_LOCATION,
     ) -> None:
@@ -375,11 +405,12 @@ class ClassConstruct(astx.DataType):
         parameters:
           class_name: Name of class.
           args: Arguments supplied to the operation.
+          specialization: Static arguments selected by the caller.
           keywords: Keywords.
           loc: Source coordinates associated with the node.
         """
         super().__init__(loc=loc)
-        self.specialization: astx.DataType | None = None
+        self.specialization: astx.DataType | None = specialization
         self.class_name = class_name
         self.args = args
         self.keywords = keywords

@@ -56,7 +56,7 @@ def documented_program(page: str, title: str) -> str:
         ("arx/getting-started.md", "Hello module", "42"),
         ("arx/getting-started.md", "Arrow-backed collections", ""),
         ("arx/functions.md", "Template function example", "3"),
-        ("arx/classes.md", "Retry policies for typed results", ""),
+        ("arx/classes.md", "Typed results for numbered attempts", ""),
         ("arx/modules.md", "Initialize module state", ""),
         ("arx/functions.md", "Replace a function at startup", ""),
         ("arx/control-flow.md", "Skip values and stop early", ""),

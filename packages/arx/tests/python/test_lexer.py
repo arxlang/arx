@@ -292,17 +292,17 @@ def test_get_tok_class_annotation_line() -> None:
     title: Test tokenization for class annotation lines.
     """
     ArxIO.string_to_buffer(
-        "@[T: Any]\nclass Math :: public abstract:\n  value: int32 = 1\n"
+        "@<T: Type>\nclass Math :: public abstract:\n  value: int32 = 1\n"
     )
     lexer = Lexer()
 
     expected = [
         Token(TokenKind.operator, "@"),
-        Token(TokenKind.operator, "["),
+        Token(TokenKind.operator, "<"),
         Token(TokenKind.identifier, "T"),
         Token(TokenKind.operator, ":"),
-        Token(TokenKind.identifier, "Any"),
-        Token(TokenKind.operator, "]"),
+        Token(TokenKind.identifier, "Type"),
+        Token(TokenKind.operator, ">"),
         Token(TokenKind.kw_class, "class"),
         Token(TokenKind.identifier, "Math"),
         Token(TokenKind.operator, "::"),

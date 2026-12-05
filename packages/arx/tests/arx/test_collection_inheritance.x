@@ -4,28 +4,31 @@ title: Exercise inherited native collection storage and annotation signatures
 
 import copy from stdlib.memory
 
-class History(list):
+@<ELEMENT>
+class History(list<ELEMENT>):
   count: i32 = 0
 
-  fn record(self, value: element) -> none:
+  fn record(self, value: ELEMENT) -> none:
     self.append(value)
     self.count += 1
 
-  fn __copy__(self) -> History[element]:
-    result: History[element] = History()
+  fn __copy__(self) -> History[ELEMENT]:
+    result: History[ELEMENT] = History()
     for value in self:
       result.record(value)
     return result
 
-class Tags(set):
+@<ELEMENT>
+class Tags(set<ELEMENT>):
   version: i32 = 1
 
 fn conflict(items: &&list[i32], alias: History[i32]) -> none:
   items.append(2)
   alias.append(3)
 
-class Fallible(list):
-  fn __init__(self, item: element) -> none:
+@<ELEMENT>
+class Fallible(list<ELEMENT>):
+  fn __init__(self, item: ELEMENT) -> none:
     self.append(item)
     raise RuntimeError("initialization stopped")
 

@@ -101,17 +101,22 @@ def test_imported_value_contract_specializes_inherited_method() -> None:
     """
     title: Share aliased class identities and bind a base's own value name.
     """
-    shape = contract("Width", value_slot("N"))
-    schemas = make_parsed_module("schemas", shape)
     base = astx.ClassDefStmt(
         "Window",
-        annotation_contract=name("s", "Width"),
+        annotation_contract=contract("Window", value_slot("N")),
         methods=[returning("width", astx.Arguments(), astx.Identifier("N"))],
     )
-    library = make_parsed_module(
-        "windows", astx.ImportStmt([astx.AliasExpr("schemas", "s")]), base
+    library = make_parsed_module("windows", base)
+    shape = contract("View", value_slot("SIZE"))
+    derived = astx.ClassDefStmt(
+        "View",
+        annotation_contract=shape,
+        bases=[
+            astx.SpecializedBase(
+                astx.AnnotationApply(name("Base"), (name("SIZE"),), loc=USE)
+            )
+        ],
     )
-    derived = astx.ClassDefStmt("View", bases=[astx.ClassType("Base")])
     root = make_parsed_module(
         "app",
         astx.ImportFromStmt(
@@ -124,9 +129,7 @@ def test_imported_value_contract_specializes_inherited_method() -> None:
         alias("High", name("View"), astx.LiteralInteger(127)),
         alias("Again", name("Base"), astx.LiteralInteger(127)),
     )
-    session = analyze_modules(
-        root, StaticImportResolver({"schemas": schemas, "windows": library})
-    )
+    session = analyze_modules(root, StaticImportResolver({"windows": library}))
     assert session.visible_bindings["app"]["View"].type_def is shape
     layouts: dict[str, int] = {}
     for cls in session.modules["windows"].ast.nodes:
@@ -135,7 +138,7 @@ def test_imported_value_contract_specializes_inherited_method() -> None:
         binding = cast(SemanticInfo, cls.semantic).facts.require(
             BOUND_ANNOTATION
         )
-        assert binding.contract_key == ("schemas", "Width")
+        assert binding.contract_key == ("windows", "Window")
         label, value = binding.arguments[0]
         assert label == "N" and isinstance(value, astx.LiteralInt8)
         statement = cls.methods[0].body.nodes[0]
@@ -224,6 +227,13 @@ def test_forward_heterogeneous_method_packs() -> None:
 @pytest.mark.parametrize(
     ("slot", "argument", "message"),
     [
+        (
+            astx.AnnotationSlot(
+                "T", "Any", "required", DECL, bound=astx.UniversalTypeBound()
+            ),
+            astx.UniversalTypeBound(loc=USE),
+            "requires a concrete type argument",
+        ),
         (value_slot("N"), astx.LiteralInteger(128, loc=USE), "expected Value"),
         (value_slot("N"), astx.Int8(loc=USE), "expected Value"),
         (
@@ -302,45 +312,17 @@ def test_validate_unused_annotation_contract(
     assert "shapes.xi:3:1" in str(raised.value)
 
 
-@pytest.mark.parametrize(
-    ("provider", "message"),
-    [
-        (name("Plain"), "class with a type definition"),
-        (name("Derived"), "cyclic class type definition"),
-        (name("TwoBytes"), "incompatible type definitions"),
-    ],
-)
-def test_invalid_definition_provider(
-    provider: astx.AnnotationName, message: str
-) -> None:
+def test_invalid_definition_provider() -> None:
     """
-    title: Check a class selector against its base before any instantiation.
-    parameters:
-      provider: Requested definition provider.
-      message: Expected registration error.
+    title: Reject a selector injected by a host after construction.
     """
-    base = astx.ClassDefStmt(
-        "Base", annotation_contract=contract("Base", value_slot("N"))
-    )
-    word = astx.AnnotationSlot(
-        "count", "Value", "required", DECL, value_type=astx.Int16()
-    )
-    plain = astx.ClassDefStmt("Plain", loc=DECL)
-    derived = astx.ClassDefStmt(
-        "Derived",
-        bases=[astx.ClassType("Base")],
-        annotation_contract=provider,
-        loc=USE,
-    )
-    with pytest.raises(SemanticError, match=message):
-        analyze(
-            make_module(
-                "app", base, plain, contract("TwoBytes", word), derived
-            )
-        )
+    derived = astx.ClassDefStmt("Derived")
+    setattr(derived, "annotation_contract", name("Other"))
+    with pytest.raises(SemanticError, match="declared locally"):
+        analyze(make_module("app", derived))
 
 
-def test_compatible_provider_keeps_base_value_bindings() -> None:
+def test_explicit_mapping_keeps_base_value_bindings() -> None:
     """
     title: Bind compatible declarations by position in each class scope.
     """
@@ -351,19 +333,19 @@ def test_compatible_provider_keeps_base_value_bindings() -> None:
             returning("length", astx.Arguments(), astx.Identifier("size"))
         ],
     )
-    provider = astx.ClassDefStmt(
-        "Provider",
-        annotation_contract=contract("Provider", value_slot("count")),
-    )
     derived = astx.ClassDefStmt(
         "Derived",
-        bases=[astx.ClassType("Base")],
-        annotation_contract=name("Provider"),
+        bases=[
+            astx.SpecializedBase(
+                astx.AnnotationApply(name("Base"), (name("count"),), loc=USE)
+            )
+        ],
+        annotation_contract=contract("Derived", value_slot("count")),
         methods=[
             returning("capacity", astx.Arguments(), astx.Identifier("count"))
         ],
     )
-    module = make_module("app", base, derived, provider)
+    module = make_module("app", base, derived)
     module.type_aliases = (
         alias("Small", name("Derived"), astx.LiteralInteger(3)),
     )
@@ -384,7 +366,7 @@ def test_compatible_provider_keeps_base_value_bindings() -> None:
             )
     assert bindings == {
         "length": ("size", 3, ("app", "Base")),
-        "capacity": ("count", 3, ("app", "Provider")),
+        "capacity": ("count", 3, ("app", "Derived")),
     }
 
 
@@ -528,12 +510,12 @@ def test_host_tensor_contract_checks_declared_layout_before_lowering() -> None:
         loc=DECL,
     )
     interface = astx.ClassInterfaceDecl(
-        "tensor", methods=(), annotation_contract=name("Tensor"), loc=DECL
+        "tensor", methods=(), annotation_contract=shape, loc=DECL
     )
     key = "builtins.collections"
     builtin = ParsedModule(
         key,
-        make_module(key, shape, interface),
+        make_module(key, interface),
         origin="arx:builtins/collections.xi",
         class_bindings=(BuiltinClassBinding(interface, "tensor"),),
     )
@@ -613,3 +595,234 @@ def test_table_io_rejects_nominal_frame_after_binding(write: bool) -> None:
     )
     with pytest.raises(SemanticError, match="invalid table I/O capability"):
         analyze_modules(module, StaticImportResolver({}))
+
+
+def test_explicit_base_interns_canonical_layout_in_owner() -> None:
+    """
+    title: A fixed base and an alias share one layout across repeated sessions.
+    """
+    shape = contract("Window", value_slot("N"))
+    base = astx.ClassDefStmt("Window", annotation_contract=shape)
+    library = make_parsed_module("lib", base)
+    mapping = astx.SpecializedBase(
+        astx.AnnotationApply(
+            name("lib", "Window"), (astx.LiteralInteger(-128),), loc=USE
+        )
+    )
+    child = astx.ClassDefStmt("Small", bases=[mapping])
+    root = make_parsed_module(
+        "app", astx.ImportStmt([astx.AliasExpr("lib")]), child
+    )
+    root.ast.type_aliases = (
+        alias("Again", name("lib", "Window"), astx.LiteralInteger(-128)),
+    )
+    for _ in range(2):
+        session = analyze_modules(root, StaticImportResolver({"lib": library}))
+        layouts = [
+            n
+            for n in session.modules["lib"].ast.nodes
+            if isinstance(n, astx.ClassDefStmt)
+        ]
+        assert len(layouts) == 1
+        decl = next(
+            n
+            for n in session.modules["app"].ast.nodes
+            if isinstance(n, astx.ClassDefStmt)
+        )
+        applied = decl.bases.nodes[0]
+        assert applied.module_key == "lib"
+        assert applied.name == layouts[0].name
+        assert child.bases.nodes[0] is mapping
+        assert base.name == "Window"
+
+
+@pytest.mark.parametrize(
+    ("slot", "message"),
+    [
+        (
+            astx.AnnotationSlot(
+                "T",
+                "Any",
+                "required",
+                DECL,
+                bound=astx.UnionType([astx.Int32(), astx.String()]),
+            ),
+            "does not satisfy bound",
+        ),
+        (astx.AnnotationSlot("T", "Any", "*", DECL), "pack forwarding"),
+        (value_slot("T"), "expected Any"),
+    ],
+)
+def test_unused_derived_class_checks_entire_forwarded_domain(
+    slot: astx.AnnotationSlot, message: str
+) -> None:
+    """
+    title: Check the kind and every possible type before any instantiation.
+    parameters:
+      slot: Local declaration forwarded as a single type.
+      message: Expected failure at the mapping.
+    """
+    required = astx.AnnotationSlot(
+        "ITEM", "Any", "required", DECL, bound=astx.Int32()
+    )
+    base = astx.ClassDefStmt(
+        "Base", annotation_contract=contract("Base", required)
+    )
+    use = astx.AnnotationApply(name("Base"), (name("T"),), loc=USE)
+    child = astx.ClassDefStmt(
+        "Child",
+        annotation_contract=contract("Child", slot),
+        bases=[astx.SpecializedBase(use)],
+    )
+    with pytest.raises(SemanticError, match=message) as raised:
+        analyze(make_module("app", child, base))
+    assert "app.x:7:9" in str(raised.value)
+
+
+def test_method_parameter_must_exist_in_every_alternative() -> None:
+    """
+    title: Check a nested method annotation before choosing an alternative.
+    """
+    item = astx.AnnotationSlot("ITEM", "Any", "required", DECL)
+    dynamic = astx.AnnotationSlot(None, "...", "required", DECL)
+    header = astx.AnnotationContractDecl(
+        "Box",
+        (astx.AnnotationPattern((item,)), astx.AnnotationPattern((dynamic,))),
+        loc=DECL,
+    )
+    method = returning(
+        "read",
+        astx.Arguments(astx.Argument("value", name("ITEM"))),
+        astx.LiteralInt8(1),
+    )
+    box = astx.ClassDefStmt(
+        "Box", annotation_contract=header, methods=[method]
+    )
+    with pytest.raises(
+        SemanticError, match="'ITEM' is not bound on every alternative"
+    ) as raised:
+        analyze(make_module("app", box))
+    assert "app.x:7:9" in str(raised.value)
+
+
+@pytest.mark.parametrize("explicit", [False, True])
+@pytest.mark.parametrize("callee", ["Left", "Right"])
+def test_constructor_specialization_must_belong_to_named_class(
+    explicit: bool, callee: str
+) -> None:
+    """
+    title: Check nominal identity for explicit and contextual construction.
+    parameters:
+      explicit: Attach the specialization to the host constructor.
+      callee: Class named in the constructor call.
+    """
+    slot = astx.AnnotationSlot("T", "Any", "required", DECL)
+    left = astx.ClassDefStmt(
+        "Left", annotation_contract=contract("Left", slot)
+    )
+    right = astx.ClassDefStmt(
+        "Right", annotation_contract=contract("Right", slot)
+    )
+    target = astx.AnnotationApply(name("Right"), (astx.Int32(),), loc=USE)
+    call = astx.ClassConstruct(
+        callee, specialization=target if explicit else None, loc=USE
+    )
+    fn = returning("check", astx.Arguments(), astx.LiteralInt8(1))
+    fn.body.nodes.insert(
+        0, astx.VariableDeclaration("item", target, value=call)
+    )
+    module = make_module("app", left, right, fn)
+    if callee == "Right":
+        view = analyze(module)
+        assert isinstance(view, astx.Module)
+        checked = next(
+            n for n in view.nodes if isinstance(n, astx.FunctionDef)
+        )
+        item = checked.body.nodes[0]
+        assert isinstance(item, astx.VariableDeclaration)
+        assert isinstance(item.type_, astx.ClassType)
+        assert isinstance(item.value, astx.ClassConstruct)
+        plan = cast(
+            SemanticInfo, item.value.semantic
+        ).resolved_class_construction
+        assert plan is not None and plan.class_.name == item.type_.name
+        return
+    message = (
+        "specialization does not match constructor"
+        if explicit
+        else "requires a matching annotated destination"
+    )
+    with pytest.raises(SemanticError, match=message) as raised:
+        analyze(module)
+    assert "app.x:7:9" in str(raised.value)
+
+
+def test_diamond_rejects_distinct_values_for_one_ancestor() -> None:
+    """
+    title: Keep integer arguments in nominal identity through both branches.
+    """
+    shape = contract("Window", value_slot("N"))
+    base = astx.ClassDefStmt("Window", annotation_contract=shape)
+    module = make_module("app", base)
+    bases = []
+    for label, width in (("Left", 1), ("Right", 2)):
+        use = astx.AnnotationApply(
+            name("Window"), (astx.LiteralInteger(width),), loc=USE
+        )
+        branch = astx.ClassDefStmt(label, bases=[astx.SpecializedBase(use)])
+        module.block.append(branch)
+        bases.append(astx.ClassType(label))
+    module.block.append(astx.ClassDefStmt("Diamond", bases=bases, loc=USE))
+    with pytest.raises(
+        SemanticError, match="conflicting specializations of ancestor 'Window'"
+    ) as raised:
+        analyze(module)
+    assert "app.x:7:9" in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("parameter", "argument", "message"),
+    [
+        ("ITEM", None, "requires explicit arguments"),
+        ("ITEM", name("RESULT"), "unknown annotation name 'RESULT'"),
+        ("ITEM", astx.ClassType("Base"), "requires a concrete class type"),
+        ("Base", astx.Int32(), "shadows base"),
+    ],
+)
+def test_base_arguments_use_the_derived_parameter_scope(
+    parameter: str, argument: astx.DataType | None, message: str
+) -> None:
+    """
+    title: Require an explicit mapping in the scope of the derived template.
+    parameters:
+      parameter: Name introduced by the derived class.
+      argument: Type supplied to the base or None for a bare base.
+      message: Expected error in the derived header.
+    """
+    result = astx.AnnotationSlot("RESULT", "Any", "required", DECL)
+    base = astx.ClassDefStmt(
+        "Base", annotation_contract=contract("Base", result)
+    )
+    local = astx.AnnotationSlot(parameter, "Any", "required", USE)
+    parent = astx.ClassType("Base")
+    if argument is not None:
+        use = astx.AnnotationApply(name("Base"), (argument,), loc=USE)
+        parent = astx.SpecializedBase(use)
+    cls = astx.ClassDefStmt(
+        "Child", bases=[parent], annotation_contract=contract("Child", local)
+    )
+    with pytest.raises(SemanticError, match=message):
+        analyze(make_module("app", base, cls))
+
+
+def test_explicit_arguments_cannot_break_an_inheritance_cycle() -> None:
+    """
+    title: Reject an unused template that names itself as a fixed base.
+    """
+    header = contract("Loop", value_slot("N"))
+    use = astx.AnnotationApply(name("Loop"), (astx.LiteralInt8(1),), loc=USE)
+    cls = astx.ClassDefStmt(
+        "Loop", annotation_contract=header, bases=[astx.SpecializedBase(use)]
+    )
+    with pytest.raises(SemanticError, match="inheritance: Loop -> Loop"):
+        analyze(make_module("app", cls))

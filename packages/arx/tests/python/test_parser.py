@@ -2201,7 +2201,7 @@ def test_name_first_binding_modifiers(modifier: str) -> None:
         ("class C :: static:\n  value: i32 = 1\n", "invalid class modifier"),
         (
             "class C:\n  @[public]\n  value: i32 = 1\n",
-            "Field modifier annotations were replaced",
+            "Expected '<' or a decorator name",
         ),
     ],
 )
@@ -2485,7 +2485,7 @@ def test_multiline_callable_headers_keep_body_and_sibling_boundaries() -> None:
         ),
         (
             "class C:\n  @[private]\n  fn f(self) -> i32:\n    return 0",
-            "Method modifier annotations were replaced",
+            "Expected '<' or a decorator name",
         ),
         (
             "class C:\n  @<T: i32>\n  fn f(self) -> abstract :: T",

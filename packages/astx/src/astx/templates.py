@@ -92,7 +92,7 @@ def is_template_node(node: astx.AST) -> bool:
 @typechecked
 def set_template_args(
     node: astx.AST,
-    args: Iterable[astx.DataType] | None,
+    args: Iterable[astx.DataType] | astx.AnnotationGroup | None,
 ) -> None:
     """
     title: Attach explicit template arguments to one call-like AST node.
@@ -101,8 +101,17 @@ def set_template_args(
       args: Arguments supplied to the operation.
     """
     if args is None:
+        if hasattr(node, "template_args_end_loc"):
+            delattr(node, "template_args_end_loc")
         setattr(node, _TEMPLATE_ARGS_ATTR, None)
         return
+    if isinstance(args, astx.AnnotationGroup):
+        if any(label is not None for label in args.labels):
+            raise ValueError(
+                "explicit calls require positional static arguments"
+            )
+        setattr(node, "template_args_end_loc", args.end_loc)
+        args = args.arguments
     setattr(node, _TEMPLATE_ARGS_ATTR, tuple(args))
 
 

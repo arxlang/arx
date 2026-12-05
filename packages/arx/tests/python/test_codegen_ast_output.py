@@ -3926,15 +3926,10 @@ def test_annotation_class_import_identity(tmp_path: Path) -> None:
     parameters:
       tmp_path: Directory for the interface and its consumers.
     """
-    (tmp_path / "shapes.xi").write_text(
-        "```\ntitle: User annotation contract\n```\n"
-        "type Pair[Any, value: Any]\n",
-        encoding="utf-8",
-    )
     (tmp_path / "cells.x").write_text(
         "```\ntitle: User class\n```\n"
-        "import shapes as s\n@[s.Pair]\nclass Cell:\n  value: value\n"
-        "  fn read(self) -> value:\n    return self.value\n",
+        "@<KEY, VALUE>\nclass Cell:\n  value: VALUE\n"
+        "  fn read(self) -> VALUE:\n    return self.value\n",
         encoding="utf-8",
     )
     (tmp_path / "derived.xi").write_text(
@@ -3944,19 +3939,19 @@ def test_annotation_class_import_identity(tmp_path: Path) -> None:
     )
     (tmp_path / "derived.x").write_text(
         "```\ntitle: Inherited definition\n```\n"
-        "class Derived(Parent):\n  visits: i32\n",
+        "@<K, V>\nclass Derived(Parent<K, V>):\n  visits: i32\n",
         encoding="utf-8",
     )
     source = (
         "import cells as c\nimport Cell as C from cells\n"
         "import Derived from derived\n"
-        "@[c.Cell]\nclass Selected:\n  calls: i32\n"
+        "@<K, V>\nclass Independent:\n  calls: i32\n"
         "fn read(x: c.Cell[list[i32], Wide]) -> i64:\n  return x.read()\n"
         "type Wide = i64\n"
         "fn main() -> i32:\n"
         "  child: Derived[list[i32], i64] = Derived()\n"
         "  assert read(child) == 0\n"
-        "  independent: Selected[i32, i64] = Selected()\n"
+        "  independent: Independent[i32, i64] = Independent()\n"
         "  first: C[list[i32], i64] = c.Cell()\n"
         "  other: c.Cell[i32 | none, i32] = C()\n"
         "  other.value = 3\n  assert read(first) == 0\n"
@@ -3972,9 +3967,12 @@ def test_annotation_class_import_identity(tmp_path: Path) -> None:
     )
     session = analyze_modules(root, FileImportResolver((str(entry),)))
     type_def = session.visible_bindings["cells"]["Cell"].type_def
-    assert type_def is not None and type_def.name == "Pair"
-    assert session.visible_bindings["derived"]["Derived"].type_def is type_def
-    assert session.visible_bindings["main"]["Selected"].type_def is type_def
+    assert type_def is not None and type_def.name == "Cell"
+    for owner, label in (("derived", "Derived"), ("main", "Independent")):
+        local = session.visible_bindings[owner][label].type_def
+        assert (
+            local is not None and local.name == label and local is not type_def
+        )
     builder = ArxBuilder()
     text = builder.translate_modules(root, FileImportResolver((str(entry),)))
     module = llvm.parse_assembly(text)
@@ -4008,8 +4006,8 @@ def test_invalid_annotation_application(use: str, message: str) -> None:
       message: Expected diagnostic text.
     """
     ArxIO.string_to_buffer(
-        "@[Shape]\nclass Cell:\n  value: stored_type\n"
-        "@[Shape]\nclass Different:\n  value: stored_type\n"
+        "@<STORED_TYPE>\nclass Cell:\n  value: STORED_TYPE\n"
+        "@<STORED_TYPE>\nclass Different:\n  value: STORED_TYPE\n"
         "type Shape[stored_type: Any]\n"
         f"fn main() -> i32:\n  {use}\n  return 0\n"
     )
@@ -4020,10 +4018,10 @@ def test_invalid_annotation_application(use: str, message: str) -> None:
 @pytest.mark.parametrize(
     ("header", "diagnostic"),
     [
-        ("@[Two]\nclass Bad(Parent):", "incompatible type definitions"),
-        ("class Bad(Parent, Other):", "incompatible type definitions"),
-        ("@[Plain]\nclass Bad:", "class with a type definition"),
-        ("@[Bad]\nclass Bad:", "cyclic class type definition"),
+        ("@<T>\nclass Bad(Parent):", "requires explicit arguments"),
+        ("class Bad(Parent<i32>, Other):", "requires explicit arguments"),
+        ("@<T>\nclass Bad(Plain<T>):", "requires a generic base"),
+        ("@<T>\nclass Bad(Bad<T>):", "cyclic class type definition"),
     ],
 )
 def test_invalid_class_type_definition(header: str, diagnostic: str) -> None:
@@ -4034,9 +4032,8 @@ def test_invalid_class_type_definition(header: str, diagnostic: str) -> None:
       diagnostic: Expected analysis error.
     """
     ArxIO.string_to_buffer(
-        "type One[Any]\ntype Two[Any, Any]\n"
-        "@[One]\nclass Parent:\n  x: i32\n"
-        "@[Two]\nclass Other:\n  y: i32\n"
+        "@<T>\nclass Parent:\n  x: i32\n"
+        "@<K, V>\nclass Other:\n  y: i32\n"
         "class Plain:\n  z: i32\n"
         f"{header}\n  count: i32\n"
     )
@@ -4060,7 +4057,7 @@ def test_integer_value_slot_errors(argument: str, diagnostic: str) -> None:
       diagnostic: Expected analysis diagnostic.
     """
     ArxIO.string_to_buffer(
-        "@[N: Value[i8]]\nclass Width:\n  count: i32\n"
+        "@<N: Value[i8]>\nclass Width:\n  count: i32\n"
         f"fn main() -> i32:\n  w: Width[{argument}] = Width()\n  return 0\n"
     )
     with pytest.raises(SemanticError, match=diagnostic):
@@ -4087,7 +4084,7 @@ def test_static_keyword_pack_errors(
       message: Expected analysis diagnostic.
     """
     ArxIO.string_to_buffer(
-        "@[[K: Field*]]\nclass Service:\n  n: i32\n"
+        "@<[**K]>\nclass Service:\n  n: i32\n"
         "  fn read(self, **kwargs: K) -> i32:\n    return 0\n"
         f"fn main() -> i32:\n  s: Service[{signature}] = Service()\n"
         f"  return s.read({call})\n"
@@ -4101,11 +4098,11 @@ def test_keyword_pack_override_requires_same_call_shape() -> None:
     title: Reject positional overrides of specialized keyword-only methods.
     """
     ArxIO.string_to_buffer(
-        "@[[K: Field*]]\nclass Base :: abstract:\n"
+        "@<[**K]>\nclass Base :: abstract:\n"
         "  fn read(self, **kwargs: K) -> abstract :: i32\n"
-        "class Derived(Base):\n"
+        "class Derived(Base<[n: i32]>):\n"
         "  fn read(self, n: i32) -> i32:\n    return n\n"
-        "fn main() -> i32:\n  s: Derived[[n: i32]] = Derived()\n"
+        "fn main() -> i32:\n  s: Derived = Derived()\n"
         "  return 0\n"
     )
     with pytest.raises(SemanticError, match="keyword-only parameters"):
@@ -4117,8 +4114,8 @@ def test_explicit_constructor_type_mismatch() -> None:
     title: Include the constant value in class assignment identity.
     """
     ArxIO.string_to_buffer(
-        "@[N: Value[i8]]\nclass Width:\n  count: i32\n"
-        "fn main() -> i32:\n  w: Width[-1] = Width[1]()\n  return 0\n"
+        "@<N: Value[i8]>\nclass Width:\n  count: i32\n"
+        "fn main() -> i32:\n  w: Width[-1] = Width<1>()\n  return 0\n"
     )
     with pytest.raises(SemanticError, match="cannot assign"):
         ArxBuilder().translate(Parser().parse(Lexer().lex()))
@@ -4145,16 +4142,16 @@ def test_nullable_set_key_span() -> None:
 
 def test_imported_native_subclass_signature(tmp_path: Path) -> None:
     """
-    title: An imported subclass carries its inherited annotation signature.
+    title: An imported subclass forwards its local parameter to a native base.
     parameters:
       tmp_path: Temporary project containing the consumer and its dependency.
     """
     (tmp_path / "models.x").write_text(
         "```\ntitle: Native subclasses\n```\n"
         "import list as Base from builtins.collections\n"
-        "class History(Base):\n  fn record(self, item: element) -> none:\n"
+        "@<T>\nclass History(Base<T>):\n  fn record(self, item: T) -> none:\n"
         "    self.append(item)\n"
-        "class Journal(History):\n  label: i32 = 1\n",
+        "@<U>\nclass Journal(History<U>):\n  label: i32 = 1\n",
         encoding="utf-8",
     )
     source = (
@@ -4190,13 +4187,13 @@ def test_collection_constructor_aliases() -> None:
     ).verify()
 
 
-def test_user_class_shares_list_contract() -> None:
+def test_imported_name_does_not_supply_class_parameters() -> None:
     """
-    title: A shared annotation contract preserves nominal class behavior.
+    title: A local binder retains its meaning alongside an imported type name.
     """
     ArxIO.string_to_buffer(
         "import List from stdlib.typing\n"
-        "@[List]\nclass Box:\n  item: element\n"
+        "@<List>\nclass Box:\n  item: List\n"
         "fn main() -> i32:\n  box: Box[i32] = Box()\n"
         "  box.item = 7\n  return box.item - 7\n"
     )
@@ -4219,3 +4216,220 @@ def test_universal_spelling_generates_identical_ir() -> None:
         llvm.parse_assembly(text).verify()
         modules.append(text)
     assert modules[0] == modules[1]
+
+
+BOX = """@<T>
+class Box:
+  item: T
+
+  fn get(self) -> T:
+    return self.item
+"""
+SIZED = "@<N: Value[i8]>\nclass Sized:\n  size: i32\n"
+
+
+@pytest.mark.parametrize(
+    ("declaration", "suffix", "message"),
+    [
+        (BOX, "class D(Box):\n  x: i32", "requires explicit arguments"),
+        (BOX, "class D(Box<X>):\n  x: i32", "unknown annotation name 'X'"),
+        (
+            BOX.replace("@<T>", "@<T: i32>"),
+            "@<X: i32 | i64>\nclass D(Box<X>):\n  x: i32",
+            "does not satisfy",
+        ),
+        (
+            BOX.replace("@<T>", "@<T: i32 | i64>"),
+            "@<X>\nclass D(Box<X>):\n  x: i32",
+            "does not satisfy",
+        ),
+        (
+            BOX,
+            "  @<T>\n  fn f(self, n: T) -> T:\n    return n",
+            "shadows class binder",
+        ),
+        (
+            BOX,
+            "class L(Box<i32>):\n  x: i32\nclass R(Box<i64>):\n  y: i32\n"
+            "class D(L, R):\n  z: i32",
+            "conflicting specializations",
+        ),
+        (
+            BOX,
+            'class D(Box<i32>):\n  fn get(self) -> str:\n    return "hi"',
+            "inherited methods only by return type",
+        ),
+        (
+            SIZED,
+            "@<M: Value[i16]>\nclass D(Sized<M>):\n  x: i32",
+            "range of Int8",
+        ),
+        (SIZED, "class D(Sized<i32>):\n  x: i32", "expected Value"),
+        (SIZED.replace("i8", "str"), "", "requires an integer type"),
+        (BOX, "class D(Box<7>):\n  x: i32", "expected Any"),
+    ],
+)
+def test_reject_class_declaration(
+    declaration: str, suffix: str, message: str
+) -> None:
+    """
+    title: Diagnose invalid class declarations before a constructor is used.
+    parameters:
+      declaration: Nominal class declaration.
+      suffix: Additional member or derived class.
+      message: Expected semantic diagnostic.
+    """
+    ArxIO.string_to_buffer(declaration + suffix + "\n")
+    module = Parser().parse(Lexer().lex())
+    with pytest.raises(SemanticError, match=message):
+        ArxBuilder().translate(module)
+
+
+@pytest.mark.parametrize(
+    ("body", "message"),
+    [
+        ("x: auto = Sized<-129>()", "range of Int8"),
+        ("x: auto = Sized<128>()", "range of Int8"),
+        ("x: Box[i32] = Box<i64>()", "cannot assign"),
+        ("x: Box[i32] = Sized()", "matching annotated destination"),
+        ("x: auto = Box()", "matching annotated destination"),
+        ("x: auto = Box<i32>(7)", "too many constructor arguments"),
+        (
+            "Box: i32 = 1\nx: auto = Box<i32>()",
+            "does not resolve to a function",
+        ),
+        ("ordinary<1>()", "template arguments but expects 0"),
+    ],
+)
+def test_reject_class_construction(body: str, message: str) -> None:
+    """
+    title: Check the chosen nominal specialization and initializer.
+    parameters:
+      body: Statements at the call site.
+      message: Expected semantic diagnostic.
+    """
+    ArxIO.string_to_buffer(
+        BOX
+        + SIZED
+        + "fn ordinary() -> i32:\n  return 1\nfn main() -> i32:\n"
+        + indent(body, "  ")
+        + "\n  return 0\n"
+    )
+    module = Parser().parse(Lexer().lex())
+    with pytest.raises(SemanticError, match=message):
+        ArxBuilder().translate(module)
+
+
+def test_required_specialized_base_initializer() -> None:
+    """
+    title: Specializing a base preserves required initializer arguments.
+    """
+    source = (
+        BOX
+        + """  fn __init__(self, item: T) -> none:
+    self.item = item
+
+class Child(Box<i32>):
+  marker: i32
+
+fn main() -> i32:
+  child: auto = Child()
+  return child.get()
+"""
+    )
+    ArxIO.string_to_buffer(source)
+    module = Parser().parse(Lexer().lex())
+    with pytest.raises(SemanticError, match="base constructor requires"):
+        ArxBuilder().translate(module)
+
+
+@pytest.mark.parametrize("different", [False, True])
+def test_imported_class_identity(tmp_path: Path, different: bool) -> None:
+    """
+    title: Names in distinct modules remain separate after specialization.
+    parameters:
+      tmp_path: Project containing two same-named generic classes.
+      different: Whether the initializer refers to the other declaration.
+    """
+    for name in ("one", "two"):
+        (tmp_path / f"{name}.x").write_text(
+            "```\ntitle: Generic box\n```\n" + BOX, encoding="utf-8"
+        )
+    source = """import one as pkg
+import Box as Local from one
+import Box as Other from two
+
+fn main() -> i32:
+  a: auto = pkg.Box<i32>()
+  b: Local[i32] = Local<i32>()
+  return b.get()
+"""
+    if different:
+        source = source.replace(" = Local<i32>()", " = Other<i32>()")
+    entry = tmp_path / "main.x"
+    entry.write_text(source, encoding="utf-8")
+    ArxIO.string_to_buffer(source)
+    root = ParsedModule("main", Parser().parse(Lexer().lex()), str(entry))
+    resolver = FileImportResolver((str(entry),))
+    if different:
+        with pytest.raises(SemanticError, match="cannot assign"):
+            analyze_modules(root, resolver)
+        return
+    session = analyze_modules(root, resolver)
+    layouts = [
+        n
+        for module in session.modules.values()
+        for n in module.ast.nodes
+        if isinstance(n, astx.ClassDefStmt) and n.name.startswith("Box$")
+    ]
+    assert len(layouts) == 1
+    text = ArxBuilder().translate_modules(root, resolver)
+    llvm.parse_assembly(text).verify()
+
+
+@pytest.mark.parametrize(
+    "declaration, diagnostic",
+    [
+        (
+            "import list as Parent from builtins.collections\n"
+            "class Bad(Parent):\n  n: i32",
+            "requires explicit arguments",
+        ),
+        (
+            "@<*SIZES: Value[i8]+ | ...>\nclass Sizes:\n  n: i32\n"
+            "type Empty = Sizes[]",
+            "expects at least 1",
+        ),
+        (
+            "@<**COLUMNS+ | ...>\nclass Schema:\n  n: i32\n"
+            "type Empty = Schema[]",
+            "expects at least 1",
+        ),
+        (
+            "@<[**FIELDS]>\nclass Base:\n  x: i32\n"
+            "@<*ARGS>\nclass Bad(Base<ARGS>):\n  y: i32",
+            "pack forwarding in base arguments",
+        ),
+        (
+            "@<[*ARGS], ARGS>\nclass Bad:\n  n: i32",
+            "duplicate annotation slot",
+        ),
+        (
+            "type Contract[ELEMENT: Any]\n@<Contract>\n"
+            "class Box:\n  item: ELEMENT\ntype Example = Box[i32]",
+            "unknown annotation name",
+        ),
+    ],
+)
+def test_local_class_parameter_errors(
+    declaration: str, diagnostic: str
+) -> None:
+    """
+    title: Check local parameter scopes and alternative arity.
+    parameters:
+      declaration: Invalid declaration or use.
+      diagnostic: Expected semantic error.
+    """
+    ArxIO.string_to_buffer(declaration + "\n")
+    with pytest.raises(SemanticError, match=diagnostic):
+        ArxBuilder().translate(Parser().parse(Lexer().lex()))

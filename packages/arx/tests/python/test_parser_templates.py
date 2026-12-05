@@ -240,11 +240,6 @@ def test_parse_template_method_with_inline_modifiers() -> None:
             "template parameter block must appear on its own line",
         ),
         (
-            "@<T: i32 | f64>\nclass Math:\n  value: int32 = 1\n",
-            "template parameter blocks are only allowed "
-            "before functions or methods",
-        ),
-        (
             dedent(
                 """
                 class Math:
@@ -278,28 +273,6 @@ def test_parse_template_error_paths(code: str, expected: str) -> None:
     """
     with pytest.raises(ParserException, match=expected):
         _parse(code)
-
-
-def test_parse_class_construction_rejects_template_arguments() -> None:
-    """
-    title: Class construction does not accept explicit template arguments.
-    """
-    with pytest.raises(
-        ParserException,
-        match="class construction does not accept template arguments",
-    ):
-        _parse(
-            dedent(
-                """
-                class Counter:
-                  value: int32 = 1
-
-                fn main() -> int32:
-                  counter: Counter = Counter<i32>()
-                  return 0
-                """
-            ).lstrip()
-        )
 
 
 def test_parse_incomplete_template_call_syntax_raises_parser_error() -> None:

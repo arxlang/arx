@@ -12,7 +12,7 @@ import hashlib
 import json
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from enum import Enum
 from graphlib import CycleError, TopologicalSorter
@@ -47,7 +47,12 @@ from irx.analysis.resolved_nodes import (
 )
 from irx.analysis.session import CompilationSession
 from irx.analysis.sets import supports_set_key
-from irx.analysis.types import clone_type, normalize_nullable_shorthand
+from irx.analysis.type_bounds import check_type_bound
+from irx.analysis.types import (
+    contains_template_variables,
+    display_type_name,
+    normalize_nullable_shorthand,
+)
 from irx.builtins.collections.dataframe import checked_dataframe_column
 from irx.builtins.collections.list import (
     list_element_type,
@@ -142,20 +147,21 @@ BOUND_ANNOTATION = FactKey("irx.annotations", BoundAnnotation)
 @private
 @typechecked
 def bind_annotation(
-    contract: astx.AnnotationContractDecl,
+    key: Key,
     use: astx.AnnotationApply,
     context: SemanticContext,
 ) -> BoundAnnotation | None:
     """
-    title: Match normalized type arguments against a registered contract.
+    title: Match normalized arguments against the owning class parameters.
     parameters:
-      contract: Declaration that defines the argument slots.
+      key: Module and name of the class declaring the slots.
       use: Located use of the class annotation.
       context: State of the current semantic analysis.
     returns: Matched pattern and ordered argument bindings.
     """
     resolver = context.annotations
     assert resolver is not None
+    contract = resolver.contracts_for_class[key]
     candidates = contract.alternatives
     selected = 0
     if len(candidates) > 1:
@@ -172,9 +178,7 @@ def bind_annotation(
         contract, candidates[selected].slots, use, arguments, context
     ):
         return None
-    return BoundAnnotation(
-        resolver.contract_keys[id(contract)], selected, tuple(arguments)
-    )
+    return BoundAnnotation(key, selected, tuple(arguments))
 
 
 @private
@@ -367,6 +371,22 @@ def match_slots(
 
 @private
 @typechecked
+class UnexpandedPack(astx.TemplateTypeVar):
+    """
+    title: Mark a pack with unknown entries while checking a base mapping.
+    """
+
+
+@private
+@typechecked
+class ForwardedInteger(astx.TemplateTypeVar):
+    """
+    title: Represent the full range of an integer slot in a base mapping.
+    """
+
+
+@private
+@typechecked
 def match_slot(
     slot: astx.AnnotationSlot,
     arg: astx.DataType,
@@ -388,7 +408,19 @@ def match_slot(
         and label is None
     ):
         return arg
-    if (
+    if isinstance(arg, ForwardedInteger):
+        source = integer_bounds(arg.bound)
+        dest = integer_bounds(slot.value_type) if slot.value_type else None
+        if (
+            slot.kind == "Value"
+            and label is None
+            and source
+            and dest
+            and dest[0] <= source[0]
+            and source[1] <= dest[1]
+        ):
+            return arg
+    elif (
         slot.kind == "Value"
         and label is None
         and isinstance(arg, astx.Literal)
@@ -406,11 +438,69 @@ def match_slot(
     ) and not isinstance(
         arg, (astx.AnnotationGroup, astx.Literal, astx.AnnotationEllipsis)
     ):
-        return normalize_nullable_shorthand(arg)
+        actual = normalize_nullable_shorthand(arg)
+        if slot.bound is not None:
+            if isinstance(
+                actual,
+                (
+                    astx.UniversalTypeBound,
+                    astx.InferredType,
+                    astx.IterationConstraint,
+                ),
+            ):
+                context.diagnostics.add(
+                    f"'{slot.name}' requires a concrete type argument",
+                    node=arg,
+                    code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+                )
+                return None
+            domain = (
+                actual.bound
+                if isinstance(actual, astx.TemplateTypeVar)
+                else actual
+            )
+            choices = (
+                domain.members
+                if isinstance(actual, astx.TemplateTypeVar)
+                and isinstance(domain, astx.UnionType)
+                else (domain,)
+            )
+            if not all(
+                check_type_bound(slot.bound, choice) for choice in choices
+            ):
+                context.diagnostics.add(
+                    f"argument '{display_type_name(domain)}' does not satisfy "
+                    f"bound '{display_type_name(slot.bound)}' "
+                    f"for '{slot.name}'",
+                    node=arg,
+                    code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+                    related=(
+                        DiagnosticRelatedInformation(
+                            "bound declared here",
+                            source=source_location_from_loc(
+                                slot.bound_loc or slot.loc
+                            ),
+                        ),
+                    ),
+                )
+                return None
+        return actual
+    detail = ""
+    if slot.kind == "Any" and isinstance(arg, astx.Literal):
+        detail = ", argument must be a type"
+    if slot.value_type is not None:
+        detail = f" in the range of {display_type_name(slot.value_type)}"
     context.diagnostics.add(
         f"expected {slot.kind} annotation argument for "
-        f"'{slot.name or slot.kind}'",
+        f"'{slot.name or slot.kind}'{detail}",
         node=arg,
+        code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+        related=(
+            DiagnosticRelatedInformation(
+                "slot declared here",
+                source=source_location_from_loc(slot.bound_loc or slot.loc),
+            ),
+        ),
     )
     return None
 
@@ -422,6 +512,7 @@ def resolve_annotation(
     context: SemanticContext,
     *,
     site: AnnotationSite,
+    target: Key | None = None,
 ) -> astx.DataType | None:
     """
     title: Select the nominal class and bind its concrete argument list.
@@ -429,12 +520,13 @@ def resolve_annotation(
       use: Located use of the class annotation.
       context: State of the current semantic analysis.
       site: Position in which the resolved type is used.
+      target: Nominal binding already selected by expression lookup.
     returns: Concrete class type on success.
     """
     resolver = context.annotations
     module = context.current_module_key
     assert resolver is not None and module is not None
-    key = resolver.lookup(module, use.target.parts)
+    key = target or resolver.lookup(module, use.target.parts)
     if key not in resolver.contracts_for_class:
         context.diagnostics.add(
             f"'{'.'.join(use.target.parts)}' requires a class with an "
@@ -443,10 +535,14 @@ def resolve_annotation(
             related=resolver.related(key),
         )
         return None
-    bound = bind_annotation(resolver.contracts_for_class[key], use, context)
+    bound = bind_annotation(key, use, context)
     if bound is None:
         return None
     builtin = resolver.builtins.get(key)
+    if builtin is None and any(
+        contains_template_variables(arg) for arg in use.arguments
+    ):
+        return use
     if builtin is None:
         return resolver.specialize(key, bound, use)
     return native_collection_type(builtin, bound, use, context, site)
@@ -588,35 +684,20 @@ def identity(value: object) -> object:
 
 @private
 @typechecked
-def compatible_type_defs(
-    left: astx.AnnotationContractDecl, right: astx.AnnotationContractDecl
-) -> bool:
+def parameter_leaves(
+    slots: tuple[astx.AnnotationSlot, ...],
+) -> Iterator[astx.AnnotationSlot]:
     """
-    title: Compare positional constraints independently of their local labels.
+    title: Enumerate bindings across nested groups in declaration order.
     parameters:
-      left: Selected class definition.
-      right: Definition inherited from a base.
-    returns: Whether both accept the same ordered argument structure.
+      slots: Entries in the current group.
+    returns: The leaves of the parameter pattern.
     """
-
-    def structure(slot: astx.AnnotationSlot) -> tuple[object, ...]:
-        """
-        title: Compare kinds, value types and nesting independently of local
-          labels.
-        parameters:
-          slot: Declared slot and its constraints.
-        returns: Identity of the pattern independent of its labels.
-        """
-        return (
-            slot.kind,
-            slot.cardinality,
-            type(slot.value_type),
-            tuple(map(structure, slot.children)),
-        )
-
-    return {tuple(map(structure, p.slots)) for p in left.alternatives} == {
-        tuple(map(structure, p.slots)) for p in right.alternatives
-    }
+    for slot in slots:
+        if slot.children:
+            yield from parameter_leaves(slot.children)
+        else:
+            yield slot
 
 
 @private
@@ -629,15 +710,16 @@ class AnnotationResolver:
     attributes:
       context: State of the current semantic analysis.
       classes: Nominal class declarations keyed by their owning module.
-      contracts: Source contract declarations.
-      contract_keys: Canonical identities of registered contract
-        declarations.
-      contracts_for_class: Contract selected in each class declaration
+      contracts_for_class: Parameters local to each class declaration
         scope.
       aliases: Local import spellings mapped to declaration identities.
       namespaces: Module aliases mapped to resolved module keys.
       generated: Completed concrete class declarations.
       origins: Source class for each concrete class.
+      applications: Concrete arguments indexed by nominal class identity.
+      pending: Classes generated during function specialization.
+      completed: Checked layouts awaiting insertion into their module.
+      prepared: Whether initial module preparation has finished.
       active: Classes currently undergoing specialization.
       declarations: Located declarations used for related diagnostics.
       type_aliases: Type aliases indexed by module and name.
@@ -664,20 +746,20 @@ class AnnotationResolver:
     )
     builtins: dict[Key, BuiltinClassBinding] = field(default_factory=dict)
     classes: dict[Key, astx.ClassDefStmt] = field(default_factory=dict)
-    contracts: dict[Key, astx.AnnotationContractDecl] = field(
-        default_factory=dict
-    )
     selectors: dict[int, tuple[int, dict[str, int]]] = field(
         default_factory=dict
     )
     conditional_slots: dict[int, set[str]] = field(default_factory=dict)
-    contract_keys: dict[int, Key] = field(default_factory=dict)
     contracts_for_class: dict[Key, astx.AnnotationContractDecl] = field(
         default_factory=dict
     )
     aliases: dict[Key, Key] = field(default_factory=dict)
     namespaces: dict[Key, str] = field(default_factory=dict)
     generated: dict[Key, astx.ClassDefStmt] = field(default_factory=dict)
+    applications: dict[Key, BoundAnnotation] = field(default_factory=dict)
+    pending: list[Key] = field(default_factory=list)
+    prepared: bool = False
+    completed: list[Key] = field(default_factory=list)
     origins: dict[Key, Key] = field(default_factory=dict)
     active: dict[Key, Key] = field(default_factory=dict)
 
@@ -716,7 +798,7 @@ class AnnotationResolver:
         """
         if base.module_key is not None:
             return base.module_key, base.resolved_name or base.name
-        return self.lookup(module, (base.name,))
+        return self.lookup(module, tuple(base.name.split(".")))
 
     def register_type_defs(self, bindings: VisibleBindings) -> set[str]:
         """
@@ -726,25 +808,26 @@ class AnnotationResolver:
         returns: Modules that contain classes with effective contracts.
         """
         children: dict[Key, list[Key]] = defaultdict(list)
-        targets: dict[Key, Key] = {}
-        inline: dict[Key, None] = {}
+        candidates: dict[Key, None] = {}
         for key, cls in self.classes.items():
-            if isinstance(cls.annotation_contract, astx.AnnotationName):
-                targets[key] = self.lookup(
-                    key[0], cls.annotation_contract.parts
-                )
-            elif isinstance(
-                cls.annotation_contract, astx.AnnotationContractDecl
-            ):
-                inline[key] = None
-                self.contract_keys[id(cls.annotation_contract)] = key
+            if cls.annotation_contract is not None:
+                if not isinstance(
+                    cls.annotation_contract, astx.AnnotationContractDecl
+                ):
+                    self.context.diagnostics.add(
+                        "class parameters must be declared locally",
+                        node=cls,
+                        module_key=key[0],
+                    )
+                    continue
+                candidates[key] = None
                 validate_contract(cls.annotation_contract, self.context)
             for base in cls.bases.nodes:
                 children[self.base_key(key[0], base)].append(key)
 
         # Leave ordinary classes and their inheritance diagnostics to the
         # existing nominal analysis. Only contract users need elaboration.
-        candidates = dict.fromkeys(targets) | inline
+        self.context.diagnostics.raise_if_errors()
         pending = [*candidates, *self.builtins]
         while pending:
             for child in children.get(pending.pop(), ()):
@@ -758,12 +841,10 @@ class AnnotationResolver:
                 self.base_key(key[0], base)
                 for base in self.classes[key].bases.nodes
             ]
-            if key in targets:
-                deps.append(targets[key])
             order.add(key, *(dep for dep in deps if dep in candidates))
         try:
             for key in order.static_order():
-                self.register_class_type_def(key, targets.get(key), bindings)
+                self.register_class_type_def(key, bindings)
         except CycleError as error:
             cycle = cast(list[Key], error.args[1])
             key = cycle[0]
@@ -777,66 +858,68 @@ class AnnotationResolver:
         return {module for module, _ in self.contracts_for_class}
 
     def register_class_type_def(
-        self, key: Key, target: Key | None, bindings: VisibleBindings
+        self, key: Key, bindings: VisibleBindings
     ) -> None:
         """
-        title: Select a definition and validate it against the resolved bases.
+        title: Register local parameters and require explicit base arguments.
         parameters:
           key: Class being checked.
-          target: Explicit bracket selection in its declaration scope.
           bindings: Module-visible type definition metadata.
         """
         cls = self.classes[key]
-        selected = (
-            cls.annotation_contract
-            if isinstance(cls.annotation_contract, astx.AnnotationContractDecl)
-            else None
-        )
-        if target is not None:
-            selected = self.contracts.get(
-                target
-            ) or self.contracts_for_class.get(target)
-            if selected is None:
-                ref = cls.annotation_contract
-                assert isinstance(ref, astx.AnnotationName)
-                self.context.diagnostics.add(
-                    f"'{'.'.join(ref.parts)}' must name an annotation "
-                    "contract or a class with a type definition",
-                    node=ref,
-                    module_key=key[0],
-                    related=self.related(target),
-                )
-                return
+        local = cls.annotation_contract
         for base in cls.bases.nodes:
             base_key = self.base_key(key[0], base)
             inherited = self.contracts_for_class.get(base_key)
+            if isinstance(base, astx.SpecializedBase):
+                continue
             if inherited is None:
                 continue
-            if selected is None:
-                selected = inherited
-            elif selected is not inherited and not compatible_type_defs(
-                selected, inherited
-            ):
-                self.context.diagnostics.add(
-                    f"incompatible type definitions '{selected.name}' and "
-                    f"'{inherited.name}' for class '{cls.name}'",
-                    node=cls.annotation_contract or base,
-                    module_key=key[0],
-                    related=self.related(base_key),
-                )
-                return
-        if selected is not None:
-            conditional = self.conditional_slots.get(id(selected))
+            self.context.diagnostics.add(
+                f"generic base '{base.name}' requires explicit arguments",
+                node=base,
+                module_key=key[0],
+                code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+                related=self.related(base_key),
+            )
+            return
+        if local is not None:
+            names = {
+                slot.name
+                for pattern in local.alternatives
+                for slot in parameter_leaves(pattern.slots)
+            }
+            for base in cls.bases:
+                if base.name.split(".")[0] in names:
+                    self.context.diagnostics.add(
+                        f"class binder shadows base '{base.name}'",
+                        node=base,
+                        module_key=key[0],
+                        code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+                    )
+            for method in cls.methods:
+                for param in astx.get_template_params(method.prototype):
+                    if param.name in names:
+                        self.context.diagnostics.add(
+                            "method parameter shadows class binder "
+                            f"'{param.name}'",
+                            module_key=key[0],
+                            code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+                            source=source_location_from_loc(param.loc),
+                            node=method,
+                        )
+            conditional = self.conditional_slots.get(id(local))
             if conditional:
                 self.check_conditional_members(cls, conditional)
-            self.contracts_for_class[key] = selected
+            self.contracts_for_class[key] = local
             bindings.bind(
                 cls.name,
                 SemanticBinding(
                     "annotation_class",
                     key[0],
                     qualified_class_name(*key),
-                    type_def=selected,
+                    type_def=local,
+                    annotation_class_key=key,
                 ),
                 node=cls,
                 module_key=key[0],
@@ -910,7 +993,7 @@ class AnnotationResolver:
                     tuple(SCALARS[s]() for s in spec.arguments),
                     loc=cls.loc,
                 )
-                bound = bind_annotation(contract, use, self.context)
+                bound = bind_annotation(key, use, self.context)
                 if bound is None:
                     continue
                 slots = {
@@ -939,6 +1022,183 @@ class AnnotationResolver:
             prepared[spec.arguments] = wrapper
             if contract is None:
                 self.generated[key] = wrapper
+
+    def record_destination(
+        self, result: astx.VariableDeclaration | astx.InlineVariableDeclaration
+    ) -> None:
+        """
+        title: Remember the nominal destination for a contextual constructor.
+        parameters:
+          result: Local declaration after type substitution.
+        """
+        if isinstance(result.type_, astx.ClassType):
+            concrete = result.type_
+            origin = self.origins.get(
+                (concrete.module_key or "", concrete.name)
+            )
+            if origin and isinstance(
+                result.value,
+                (astx.FunctionCall, astx.ClassConstruct, astx.MethodCall),
+            ):
+                self.context.annotation_constructors[id(result.value)] = (
+                    qualified_class_name(*origin),
+                    concrete,
+                )
+
+    def check_base_mappings(self) -> None:
+        """
+        title: Check explicit domains in declaration scope even if unused.
+        """
+        for key, original in self.contracts_for_class.items():
+            if not any(
+                s.bound is not None
+                and not isinstance(s.bound, astx.UniversalTypeBound)
+                for a in original.alternatives
+                for s in parameter_leaves(a.slots)
+            ):
+                continue
+            tree = AnnotationTree(self, key[0])
+            with self.context.in_module(key[0]):
+                updated = copy.copy(original)
+                updated.alternatives = tuple(
+                    astx.AnnotationPattern(
+                        tuple(
+                            tree.resolve_bound(slot) for slot in pattern.slots
+                        )
+                    )
+                    for pattern in original.alternatives
+                )
+            if id(original) in self.selectors:
+                self.selectors[id(updated)] = self.selectors[id(original)]
+            self.contracts_for_class[key] = updated
+        self.context.diagnostics.raise_if_errors()
+        for key, contract in self.contracts_for_class.items():
+            cls = self.classes.get(key)
+            if cls is None or not any(
+                isinstance(base, astx.SpecializedBase) for base in cls.bases
+            ):
+                continue
+            for pattern in contract.alternatives:
+                symbolic: dict[str, astx.DataType] = {}
+                for slot in parameter_leaves(pattern.slots):
+                    if slot.name is None:
+                        continue
+                    if slot.cardinality != "required":
+                        symbolic[slot.name] = UnexpandedPack(
+                            slot.name, bound=astx.UniversalTypeBound()
+                        )
+                    elif slot.value_type is not None:
+                        symbolic[slot.name] = ForwardedInteger(
+                            slot.name, bound=slot.value_type
+                        )
+                    elif isinstance(
+                        slot.bound, (astx.UniversalTypeBound, astx.UnionType)
+                    ):
+                        symbolic[slot.name] = astx.TemplateTypeVar(
+                            slot.name, bound=slot.bound
+                        )
+                    else:
+                        symbolic[slot.name] = (
+                            slot.bound
+                            or astx.TemplateTypeVar(
+                                slot.name, bound=astx.UniversalTypeBound()
+                            )
+                        )
+                tree = AnnotationTree(self, key[0], symbolic)
+                with self.context.in_module(key[0]):
+                    for base in cls.bases:
+                        if not isinstance(base, astx.SpecializedBase):
+                            continue
+                        base_key = self.base_key(key[0], base)
+                        if base_key not in self.contracts_for_class:
+                            self.context.diagnostics.add(
+                                f"'{base.name}' requires a generic base",
+                                node=base,
+                            )
+                            continue
+                        use = tree.application(base.application)
+                        if use is not None:
+                            bind_annotation(base_key, use, self.context)
+
+    def prepare_bases(
+        self,
+        declaration: astx.ClassDefStmt,
+        tree: AnnotationTree,
+    ) -> astx.ClassDefStmt | None:
+        """
+        title: Resolve direct bases in the derived declaration's environment.
+        parameters:
+          declaration: Private copy of the derived class.
+          tree: Derived type and value bindings.
+        returns: Declaration with concrete bases after successful binding.
+        """
+        nominal_bases: list[astx.ClassType] = []
+        native_base = False
+        for base in declaration.bases:
+            base_key = self.base_key(tree.module, base)
+            type_def = self.contracts_for_class.get(base_key)
+            if type_def is None:
+                if isinstance(base, astx.SpecializedBase):
+                    self.context.diagnostics.add(
+                        f"'{base.name}' requires a generic base declaration",
+                        node=base,
+                    )
+                    return None
+                nominal_bases.append(
+                    astx.ClassType(base_key[1], module_key=base_key[0])
+                    if "." in base.name
+                    else base
+                )
+                continue
+            assert isinstance(base, astx.SpecializedBase)
+            use = tree.application(base.application)
+            if use is None:
+                return None
+            base_bound = bind_annotation(base_key, use, self.context)
+            if base_bound is None:
+                return None
+            provider = self.builtins.get(base_key)
+            if provider is not None:
+                if provider.family in {"tensor", "dataframe"}:
+                    self.context.diagnostics.add(
+                        f"unsupported native base {provider.family}",
+                        node=base,
+                    )
+                    return None
+                storage = native_collection_type(
+                    provider,
+                    base_bound,
+                    use,
+                    self.context,
+                    AnnotationSite.FIELD,
+                )
+                if storage is None:
+                    return None
+                if native_base or (
+                    isinstance(storage, astx.ListType)
+                    and not list_supports_owned_element(
+                        list_element_type(storage)
+                    )
+                ):
+                    self.context.diagnostics.add(
+                        "native collection base must be unique "
+                        "and have an owned element type",
+                        node=base,
+                    )
+                    return None
+                declaration.attributes.nodes.insert(
+                    0,
+                    CollectionBaseField(storage, provider, base.loc),
+                )
+                native_base = True
+                continue
+            concrete_base = self.specialize(base_key, base_bound, use)
+            if concrete_base is None:
+                return None
+            concrete_base.loc = base.loc
+            nominal_bases.append(concrete_base)
+        declaration.bases.nodes = nominal_bases
+        return declaration
 
     def specialize(
         self,
@@ -997,64 +1257,6 @@ class AnnotationResolver:
                 declaration.name = name
                 declaration.annotation_contract = None
                 with self.context.in_module(key[0]):
-                    nominal_bases: list[astx.ClassType] = []
-                    native_base = False
-                    for base in declaration.bases:
-                        base_key = self.base_key(key[0], base)
-                        type_def = self.contracts_for_class.get(base_key)
-                        if type_def is None:
-                            nominal_bases.append(base)
-                            continue
-                        base_bound = bind_annotation(
-                            type_def, use, self.context
-                        )
-                        if base_bound is None:
-                            return None
-                        provider = self.builtins.get(base_key)
-                        if provider is not None:
-                            if provider.family in {"tensor", "dataframe"}:
-                                self.context.diagnostics.add(
-                                    f"unsupported native base "
-                                    f"{provider.family}",
-                                    node=base,
-                                )
-                                return None
-                            storage = native_collection_type(
-                                provider,
-                                base_bound,
-                                use,
-                                self.context,
-                                AnnotationSite.FIELD,
-                            )
-                            if storage is None:
-                                return None
-                            if native_base or (
-                                isinstance(storage, astx.ListType)
-                                and not list_supports_owned_element(
-                                    list_element_type(storage)
-                                )
-                            ):
-                                self.context.diagnostics.add(
-                                    "native collection base must be unique "
-                                    "and have an owned element type",
-                                    node=base,
-                                )
-                                return None
-                            declaration.attributes.nodes.insert(
-                                0,
-                                CollectionBaseField(
-                                    storage, provider, base.loc
-                                ),
-                            )
-                            native_base = True
-                            continue
-                        concrete_base = self.specialize(
-                            base_key, base_bound, use
-                        )
-                        if concrete_base is None:
-                            return None
-                        nominal_bases.append(concrete_base)
-                    declaration.bases.nodes = nominal_bases
                     tree = AnnotationTree(
                         self,
                         key[0],
@@ -1064,6 +1266,8 @@ class AnnotationResolver:
                             if label is not None
                         },
                     )
+                    if self.prepare_bases(declaration, tree) is None:
+                        return None
                     prepared = cast(
                         astx.ClassDefStmt, tree.rewrite(declaration)
                     )
@@ -1077,6 +1281,10 @@ class AnnotationResolver:
                 del self.active[key]
                 if concrete not in self.generated:
                     del self.origins[concrete]
+        if concrete in self.generated and concrete not in self.applications:
+            self.applications[concrete] = bound
+            if self.prepared:
+                self.pending.append(concrete)
         return astx.ClassType(
             name,
             module_key=key[0],
@@ -1104,6 +1312,37 @@ class AnnotationTree:
     packs: dict[str, tuple[str, tuple[astx.Argument, ...]]] = field(
         default_factory=dict
     )
+
+    def resolve_bound(self, slot: astx.AnnotationSlot) -> astx.AnnotationSlot:
+        """
+        title: Resolve each local constraint in declaration scope.
+        parameters:
+          slot: One source parameter or group.
+        returns: Parameter with resolved member constraints.
+        """
+        if slot.children:
+            return replace(
+                slot,
+                children=tuple(self.resolve_bound(s) for s in slot.children),
+            )
+        if slot.bound is None:
+            return slot
+        bound = self.argument(slot.bound)
+        members = (
+            bound.members if isinstance(bound, astx.UnionType) else (bound,)
+        )
+        if any(isinstance(t, astx.IterationConstraint) for t in members):
+            self.resolver.context.diagnostics.add(
+                "structural class bounds are unsupported", node=bound
+            )
+        if isinstance(bound, astx.UnionType) and (
+            not members
+            or any(isinstance(t, astx.UniversalTypeBound) for t in members)
+        ):
+            self.resolver.context.diagnostics.add(
+                "union requires concrete members, use 'Type' alone", node=bound
+            )
+        return replace(slot, bound=bound)
 
     def expand_method(self, method: astx.FunctionDef) -> astx.FunctionDef:
         """
@@ -1214,13 +1453,12 @@ class AnnotationTree:
 
     @copy_type(argument)
     @dispatch
-    def argument(self, value: astx.LiteralInteger) -> astx.DataType:
+    def argument(self, value: astx.Literal) -> astx.DataType:
         """
-        title: Preserve an integer until the consuming value constraint is
-          known.
+        title: Preserve literals for the consuming value constraint.
         parameters:
           value: Located annotation argument.
-        returns: Integer to check against the slot width.
+        returns: Literal to check against the slot kind and width.
         """
         return value
 
@@ -1236,6 +1474,30 @@ class AnnotationTree:
         result = self.rewrite(value, argument=True)
         assert isinstance(result, astx.DataType)
         return result
+
+    def application(
+        self, value: astx.AnnotationApply
+    ) -> astx.AnnotationApply | None:
+        """
+        title: Resolve argument types and forwarded values in lexical scope.
+        parameters:
+          value: Source application.
+        returns: Application with substituted arguments after success.
+        """
+        context = self.resolver.context
+        checkpoint = context.diagnostics.checkpoint()
+        arguments = []
+        for item in value.arguments:
+            arguments.append(self.argument(item))
+            if context.diagnostics.has_errors_since(checkpoint):
+                return None
+        use = value
+        if any(
+            a is not b for a, b in zip(arguments, value.arguments, strict=True)
+        ):
+            use = copy.copy(value)
+            use.arguments = tuple(arguments)
+        return use
 
     def rewrite(
         self,
@@ -1291,19 +1553,9 @@ class AnnotationTree:
                 literal.loc = value.loc
                 return literal
         if isinstance(value, astx.AnnotationApply):
-            checkpoint = context.diagnostics.checkpoint()
-            arguments = []
-            for item in value.arguments:
-                arguments.append(self.argument(item))
-                if context.diagnostics.has_errors_since(checkpoint):
-                    return FailedInferenceType()
-            use = value
-            if any(
-                a is not b
-                for a, b in zip(arguments, value.arguments, strict=True)
-            ):
-                use = copy.copy(value)
-                use.arguments = tuple(arguments)
+            use = self.application(value)
+            if use is None:
+                return FailedInferenceType()
             return (
                 resolve_annotation(use, context, site=site)
                 or FailedInferenceType()
@@ -1311,6 +1563,13 @@ class AnnotationTree:
         if isinstance(value, astx.AnnotationName):
             if len(value.parts) == 1 and value.parts[0] in self.slots:
                 slot_value = self.slots[value.parts[0]]
+                if isinstance(slot_value, UnexpandedPack):
+                    context.diagnostics.add(
+                        "pack forwarding in base arguments is unsupported",
+                        node=value,
+                        code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+                    )
+                    return FailedInferenceType()
                 if isinstance(
                     slot_value, (astx.AnnotationGroup, astx.Literal)
                 ):
@@ -1320,7 +1579,9 @@ class AnnotationTree:
                         "expected a type, got a value or pack", node=value
                     )
                     return FailedInferenceType()
-                return clone_type(slot_value)
+                result_type = copy.copy(slot_value)
+                result_type.loc = value.loc
+                return result_type
             key = self.resolver.lookup(self.module, value.parts)
             alias = self.resolver.type_aliases.get(key)
             if alias is not None:
@@ -1357,8 +1618,8 @@ class AnnotationTree:
             )
             if (
                 key not in self.resolver.classes
-                or key in self.resolver.contracts_for_class
-            ):
+                and key not in self.resolver.origins
+            ) or key in self.resolver.contracts_for_class:
                 context.diagnostics.add(
                     f"'{value.name}' requires a concrete class type",
                     node=value,
@@ -1437,7 +1698,11 @@ class AnnotationTree:
                 and child is value.target_type
             ):
                 continue
-            updated = self.rewrite(child, argument=argument, site=position)
+            updated = self.rewrite(
+                child,
+                argument=argument or name == "astx_template_args",
+                site=position,
+            )
             if updated is not child:
                 if result is value:
                     result = copy.copy(value)
@@ -1489,19 +1754,8 @@ class AnnotationTree:
                 )
         if isinstance(
             result, (astx.VariableDeclaration, astx.InlineVariableDeclaration)
-        ) and isinstance(result.type_, astx.ClassType):
-            concrete = result.type_
-            origin = self.resolver.origins.get(
-                (concrete.module_key or "", concrete.name)
-            )
-            if origin and isinstance(
-                result.value,
-                (astx.FunctionCall, astx.ClassConstruct, astx.MethodCall),
-            ):
-                context.annotation_constructors[id(result.value)] = (
-                    qualified_class_name(*origin),
-                    concrete,
-                )
+        ):
+            self.resolver.record_destination(result)
         return result
 
 
@@ -1536,6 +1790,13 @@ def validate_contract(
                 message = ""
                 if slot.name is not None and slot.name in names:
                     message = f"duplicate annotation slot '{slot.name}'"
+                elif (
+                    slot.value_type is not None and slot.kind != "Value"
+                ) or (
+                    slot.bound is not None
+                    and slot.kind not in {"Any", "Field"}
+                ):
+                    message = "invalid parameter constraint"
                 elif slot.cardinality != "required" and i != len(slots) - 1:
                     message = "a repeated slot must end its bracket group"
                 elif slot.kind == "Group" and not slot.children:
@@ -1642,8 +1903,14 @@ def prepare_annotations(
                         astx.AnnotationContractDecl,
                     ),
                 )
-                or key in resolver.contracts
-                or key in resolver.classes
+                or isinstance(
+                    previous,
+                    (
+                        astx.AnnotationContractDecl,
+                        astx.ClassDefStmt,
+                        astx.ClassInterfaceDecl,
+                    ),
+                )
             ):
                 context.diagnostics.add(
                     f"duplicate declaration '{node.name}'",
@@ -1678,8 +1945,6 @@ def prepare_annotations(
                 continue
             if not isinstance(node, astx.AnnotationContractDecl):
                 continue
-            resolver.contracts[key] = node
-            resolver.contract_keys[id(node)] = key
             validate_contract(node, context)
             bindings.bind(
                 node.name,
@@ -1696,22 +1961,18 @@ def prepare_annotations(
     context.diagnostics.raise_if_errors()
     for key, builtin in resolver.builtins.items():
         cls = builtin.declaration
-        ref = cls.annotation_contract
-        contract = (
-            resolver.contracts.get(resolver.lookup(key[0], ref.parts))
-            if isinstance(ref, astx.AnnotationName)
-            else None
-        )
-        if contract is None or not validate_collection_interface(
+        contract = cls.annotation_contract
+        if not isinstance(contract, astx.AnnotationContractDecl):
+            context.diagnostics.add(
+                "native collection requires local parameters",
+                node=cls,
+                module_key=key[0],
+            )
+            continue
+        validate_contract(contract, context)
+        if not validate_collection_interface(
             builtin, contract, context, key[0]
         ):
-            if contract is None:
-                context.diagnostics.add(
-                    "native collection requires an imported "
-                    "annotation contract",
-                    node=cls,
-                    module_key=key[0],
-                )
             continue
         resolver.contracts_for_class[key] = contract
         bindings.bind(
@@ -1727,6 +1988,8 @@ def prepare_annotations(
             module_key=key[0],
         )
     affected = affected | resolver.register_type_defs(bindings)
+    context.diagnostics.raise_if_errors()
+    resolver.check_base_mappings()
     context.diagnostics.raise_if_errors()
     symbols: dict[str, tuple[str, ...]] = {}
     for key, handle in resolver.handles.items():
@@ -1782,7 +2045,16 @@ def prepare_annotations(
                     and (module.key, node.name) in resolver.contracts_for_class
                 ):
                     continue
-                prepared = cast(astx.AST, tree.rewrite(node))
+                source = node
+                if isinstance(node, astx.ClassDefStmt) and any(
+                    isinstance(base, astx.SpecializedBase) or "." in base.name
+                    for base in node.bases
+                ):
+                    derived = copy.deepcopy(node)
+                    if resolver.prepare_bases(derived, tree) is None:
+                        continue
+                    source = derived
+                prepared = cast(astx.AST, tree.rewrite(source))
                 view.nodes.append(prepared)
                 if module.native_arrow_classes and isinstance(
                     prepared, astx.ClassDefStmt
@@ -1862,6 +2134,7 @@ def prepare_annotations(
     context.diagnostics.raise_if_errors()
     for (module_key, _), declaration in resolver.generated.items():
         views[module_key].ast.nodes.insert(0, declaration)
+    resolver.prepared = True
     return views
 
 

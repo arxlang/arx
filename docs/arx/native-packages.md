@@ -151,12 +151,10 @@ an integer or `none` method result, and `none` for the constructor.
 title: Package-owned sample interface
 ```
 
-import List from stdlib.typing
-
-@[List]
+@<ELEMENT>
 class Samples:
-  fn __init__(self, initial: element) -> none
-  fn read(self) -> element
+  fn __init__(self, initial: ELEMENT) -> none
+  fn read(self) -> ELEMENT
 ````
 
 Set `native.version = 2` and map the module to its usual artifact feature. Each

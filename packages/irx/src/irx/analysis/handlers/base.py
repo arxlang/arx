@@ -901,6 +901,42 @@ class SemanticAnalyzerCore(BaseVisitor):
         self.context.diagnostics.raise_if_errors()
         return node
 
+    def publish_annotation_classes(self) -> None:
+        """
+        title: Register dependencies before checking late class bodies.
+        """
+        resolver = self.context.annotations
+        if resolver is None or not resolver.pending:
+            return
+        batch = resolver.pending
+        resolver.pending = []
+        for key in batch:
+            declaration = resolver.generated[key]
+            with self.context.in_module(key[0]):
+                concrete = self.registry.register_class(declaration)
+                self.bindings.bind_class(key[1], concrete, node=declaration)
+                self._set_class(declaration, concrete)
+        for key in batch:
+            declaration = resolver.generated[key]
+            concrete = self.context.get_class(*key)
+            assert concrete is not None
+            origin = resolver.origins[key]
+            resolver.active[origin] = key
+            previous_module = getattr(self, "_current_ast_module", None)
+            try:
+                if self.session is not None:
+                    setattr(
+                        self,
+                        "_current_ast_module",
+                        self.session.module(key[0]).ast,
+                    )
+                with self.context.specialization_scope(concrete):
+                    self.visit(declaration)
+                resolver.completed.append(key)
+            finally:
+                setattr(self, "_current_ast_module", previous_module)
+                del resolver.active[origin]
+
     def analyze_parsed_module(
         self,
         parsed_module: ParsedModule,
@@ -930,6 +966,16 @@ class SemanticAnalyzerCore(BaseVisitor):
             validate_class_graph,
         )
 
+        resolver = self.context.annotations
+        if resolver is not None:
+            for key in resolver.completed:
+                owner = (
+                    parsed_module
+                    if self.session is None
+                    else self.session.module(key[0])
+                )
+                owner.ast.nodes.insert(0, resolver.generated[key])
+            resolver.completed.clear()
         validate_class_graph(self)
         self._semantic(parsed_module.ast).runtime_exception_types = dict(
             self.context.runtime_exception_types

@@ -8,6 +8,7 @@ attributes:
 
 from __future__ import annotations
 
+from copy import copy
 from dataclasses import replace
 from typing import cast
 
@@ -269,6 +270,8 @@ def contains_template_variables(type_: astx.DataType | None) -> bool:
     returns: 'Result of this operation: discover unresolved variables
       recursively in supported annotations.'
     """
+    if isinstance(type_, astx.AnnotationApply):
+        return any(contains_template_variables(t) for t in type_.arguments)
     if isinstance(type_, astx.TemplateTypeVar):
         return True
     if isinstance(type_, astx.CallableType):
@@ -465,6 +468,17 @@ def clone_type(type_: astx.DataType) -> astx.DataType:
       type_: Type expression to process.
     returns: 'Result of this operation: clone an AST type by class.'
     """
+
+    if isinstance(
+        type_,
+        (
+            astx.AnnotationApply,
+            astx.Literal,
+            astx.AnnotationGroup,
+            astx.AnnotationEllipsis,
+        ),
+    ):
+        return copy(type_)
 
     def with_alias(cloned: astx.DataType) -> astx.DataType:
         """
@@ -1554,6 +1568,12 @@ def substitute_type(
     returns: 'Result of this operation: recursively substitute concrete
       template arguments in supported types.'
     """
+    if isinstance(type_, astx.AnnotationApply):
+        application = copy(type_)
+        application.arguments = tuple(
+            substitute_type(t, bindings) for t in type_.arguments
+        )
+        return application
     if isinstance(type_, astx.TemplateTypeVar):
         return clone_type(bindings.get(type_.name, type_))
     if isinstance(type_, astx.ListType):
