@@ -166,6 +166,8 @@ import socket from stdlib
 import (Request, Response, serve) from stdlib.http
 
 fn hello(request: Request) -> Response:
+  if request.path == "/reset" and request.method == "GET":
+    return Response(205)
   if request.path != "/hello" or request.query != "lang=en":
     return Response(404)
   if request.method == "PUT" or request.method == "HEAD":
@@ -193,4 +195,10 @@ fn main() -> i32:
         assert headers["Content-Type"] == "text/plain; charset=utf-8"
         status, _, body = exchange(port, b"HEAD" + suffix)
         assert status == 201
+        assert body == b""
+        status, headers, body = exchange(
+            port, b"GET /reset HTTP/1.1\r\nHost: localhost\r\n\r\n"
+        )
+        assert status == 205
+        assert "Content-Length" not in headers
         assert body == b""

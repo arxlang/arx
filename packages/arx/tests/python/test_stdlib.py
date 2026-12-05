@@ -502,3 +502,27 @@ def test_math_templates_require_consistent_inference(call: str) -> None:
         ArxBuilder().translate_modules(
             root, main_module.FileImportResolver(())
         )
+
+
+def test_http_reset_content_compiles() -> None:
+    """
+    title: Compile a handler returning HTTP 205 Reset Content.
+    """
+    ArxIO.string_to_buffer(
+        "```\ntitle: HTTP 205 response\n```\n"
+        "import (Request, Response) from stdlib.http\n"
+        "fn reset(request: Request) -> Response:\n"
+        "  return Response(205)\n"
+        "fn main() -> i32:\n"
+        "  res: Response = reset(Request())\n"
+        "  assert res.status == 205\n"
+        "  return 0\n"
+    )
+    module = Parser().parse(Lexer().lex(), "http_205")
+    root = ParsedModule(
+        "http_205", main_module.inject_ambient_builtin_imports(module)
+    )
+    ir = ArxBuilder().translate_modules(
+        root, main_module.FileImportResolver(())
+    )
+    llvm.parse_assembly(ir).verify()
