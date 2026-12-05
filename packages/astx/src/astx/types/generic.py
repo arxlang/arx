@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from typing import Iterable, cast
 
+from public import public
+
 import astx
 
 from astx.tools.typing import typechecked
@@ -66,6 +68,31 @@ class UnionType(AnyType):
             [member.get_struct(simplified) for member in self.members],
         )
         return self._prepare_struct(key, value, simplified)
+
+
+@public
+@typechecked
+class UniversalTypeBound(AnyType):
+    """
+    title: Accept any concrete type argument in a template declaration.
+    summary: This constraint has no runtime representation.
+    """
+
+    def __str__(self) -> str:
+        """
+        title: Render the universal constraint.
+        returns: Explicit bound spelling.
+        """
+        return "Type"
+
+    def get_struct(self, simplified: bool = False) -> astx.base.ReprStruct:
+        """
+        title: Describe the universal constraint independently of spelling.
+        parameters:
+          simplified: Whether to omit metadata.
+        returns: Structural representation of the constraint.
+        """
+        return self._prepare_struct("UNIVERSAL-TYPE-BOUND", "Type", simplified)
 
 
 @typechecked

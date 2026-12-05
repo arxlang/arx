@@ -7,6 +7,7 @@ summary: Build semantic sidecar entities and visible binding wrappers in
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from enum import Enum
 from typing import Any
 
@@ -400,11 +401,7 @@ class SemanticEntityFactory:
             qualified_name=qualified_function_name(module_key, prototype.name),
             visibility=prototype.visibility,
             template_params=tuple(
-                astx.TemplateParam(
-                    param.name,
-                    clone_type(param.bound),
-                    param.loc,
-                )
+                replace(param, bound=clone_type(param.bound))
                 for param in astx.get_template_params(prototype)
             ),
         )

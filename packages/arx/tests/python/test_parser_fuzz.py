@@ -37,6 +37,8 @@ FUZZ_SEEDS = (
     "import std.math\n",
     "values: list[i32] = [1, 2, 3]\n",
     "@<T: i32>\nfn identity(value: T) -> T:\n  return value\n",
+    "@<Item, T: Type>\nfn f(value: Item) -> Item:\n  return value\n",
+    "fn use() -> i32:\n  return f<i8 | (i16 | i32)>(1)\n",
 )
 
 

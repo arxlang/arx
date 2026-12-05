@@ -25,7 +25,7 @@ from ..conftest import (
     make_parsed_module,
 )
 
-EXPECTED_NUMBER_SPECIALIZATION_COUNT = 2
+EXPECTED_NUMBER_SPECIALIZATION_COUNT = 1
 
 
 def _semantic(node: astx.AST) -> SemanticInfo:
@@ -199,7 +199,7 @@ def test_analyze_template_function_specializes_inferred_call() -> None:
     assert resolved_function is not None
     assert resolved_function.name == "add__Int32"
     assert isinstance(resolved_call.result_type, astx.Int32)
-    assert generated_names == {"add__Int32", "add__Float64"}
+    assert generated_names == {"add__Int32"}
 
 
 def test_analyze_template_function_uses_explicit_template_args() -> None:
@@ -521,6 +521,12 @@ def test_analyze_template_definition_reports_failing_substitution() -> None:
         _main_returning(astx.LiteralInt32(0)),
     )
 
+    analyze(module)
+    assert not astx.generated_template_nodes(module)
+    bad_call = astx.FunctionCall(
+        "add_like", [astx.LiteralBoolean(True), astx.LiteralBoolean(False)]
+    )
+    module = make_module("app.main", template_fn, _main_returning(bad_call))
     with pytest.raises(SemanticError) as excinfo:
         analyze(module)
 
@@ -622,7 +628,7 @@ def test_analyze_template_analysis_is_idempotent_for_same_module_ast() -> None:
     analyze(module)
     second_names = _generated_function_names(module)
 
-    assert first_names == {"add__Int32", "add__Float64"}
+    assert first_names == {"add__Int32"}
     assert second_names == first_names
     assert len(astx.generated_template_nodes(module)) == (
         EXPECTED_NUMBER_SPECIALIZATION_COUNT
@@ -657,7 +663,7 @@ def test_analyze_modules_template_analysis_is_idempotent() -> None:
     analyze_modules(root, resolver)
     second_names = _generated_function_names(lib.ast)
 
-    assert first_names == {"add__Int32", "add__Float64"}
+    assert first_names == {"add__Int32"}
     assert second_names == first_names
     assert len(astx.generated_template_nodes(lib.ast)) == (
         EXPECTED_NUMBER_SPECIALIZATION_COUNT

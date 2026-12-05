@@ -591,6 +591,13 @@ class FunctionDef(StatementType):
 
         key = f"FUNCTION-DEF[{self.prototype.name}]"
         value: DictDataTypesStruct = {"args": fn_args, "body": fn_body}
+        from astx.templates import get_template_params
+
+        if params := get_template_params(self.prototype):
+            value["template_params"] = [
+                {param.name: param.bound.get_struct(simplified)}
+                for param in params
+            ]
         if self.decorators:
             value["decorators"] = [
                 decorator.get_struct(simplified)

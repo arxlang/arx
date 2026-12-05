@@ -145,9 +145,7 @@ def analyze_modules(
 
     for parsed_module in ordered_modules:
         with analyzer.context.in_module(parsed_module.key):
-            analyzer._prepare_template_specialization_skeletons(
-                parsed_module.ast
-            )
+            analyzer.prepare_template_declarations(parsed_module.ast)
 
     for parsed_module in ordered_modules:
         analyzer.analyze_parsed_module(parsed_module, predeclared=True)

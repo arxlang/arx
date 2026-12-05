@@ -6,17 +6,22 @@ summary: Provide shared type identity, substitution, and binding-formatting
 
 from __future__ import annotations
 
+import hashlib
+import json
+
 from dataclasses import replace
-from typing import Iterable, cast
+from typing import Iterable
 
 import astx
 
+from public import private
+
+from irx.analysis.annotations import identity
 from irx.analysis.handlers.base import (
     SemanticAnalyzerCore,
     SemanticVisitorMixinBase,
 )
 from irx.analysis.iterables import satisfies_iteration_constraint
-from irx.analysis.module_symbols import specialized_function_basename
 from irx.analysis.resolved_nodes import (
     SemanticFunction,
     TemplateArgumentBinding,
@@ -31,76 +36,53 @@ from irx.analysis.types import (
 from irx.typecheck import typechecked
 
 
+@private
+@typechecked
+def type_argument_name(actual: astx.DataType) -> str:
+    """
+    title: Derive a symbol component from the canonical type argument.
+    parameters:
+      actual: Resolved type to identify.
+    returns: Scalar class name or digest of the full compound type.
+    """
+    key = identity(actual)
+    name = type(actual).__name__
+    if key == [name, {}]:
+        return name
+    encoded = json.dumps(key, sort_keys=True).encode()
+    return name + "_" + hashlib.sha256(encoded).hexdigest()
+
+
+@private
+@typechecked
+def check_type_bound(
+    bound: astx.DataType, actual: astx.DataType, analyzer: SemanticAnalyzerCore
+) -> bool:
+    """
+    title: Check one resolved type against a declaration constraint.
+    parameters:
+      bound: Universal, finite or structural constraint.
+      actual: Resolved argument type.
+      analyzer: Semantic environment for protocol checks.
+    returns: Whether the argument belongs to the declared domain.
+    """
+    if isinstance(bound, astx.UniversalTypeBound):
+        return True
+    if isinstance(bound, astx.UnionType):
+        return any(
+            check_type_bound(member, actual, analyzer)
+            for member in bound.members
+        )
+    if isinstance(bound, astx.IterationConstraint):
+        return satisfies_iteration_constraint(analyzer, actual, bound)
+    return same_type(actual, bound)
+
+
 @typechecked
 class TemplateSupportVisitorMixin(SemanticVisitorMixinBase):
     """
     title: Template-specialization support helpers
     """
-
-    def _type_identity_name(self, type_: astx.DataType) -> str:
-        """
-        title: Return one deterministic type identity string.
-        parameters:
-          type_: Type expression to process.
-        returns: One deterministic type identity string.
-        """
-        if isinstance(type_, astx.StructType):
-            return type_.qualified_name or type_.name
-        if isinstance(type_, astx.ClassType):
-            return type_.qualified_name or type_.name
-        if isinstance(type_, astx.WeakClassType):
-            return "Weak_" + self._type_identity_name(type_.target)
-        if isinstance(type_, astx.NamespaceType):
-            return type_.module_key
-        if isinstance(type_, astx.OpaqueHandleType):
-            return type_.handle_name
-        if isinstance(type_, astx.UnionType):
-            if type_.alias_name is not None:
-                return type_.alias_name
-            return "_or_".join(
-                self._type_identity_name(member) for member in type_.members
-            )
-        if isinstance(type_, astx.TemplateTypeVar):
-            return type_.name
-        if isinstance(type_, (astx.ListType, astx.TupleType)):
-            members = "_".join(
-                self._type_identity_name(cast(astx.DataType, item))
-                for item in type_.element_types
-            )
-            size = getattr(type_, "size", None)
-            return f"{type(type_).__name__}_{members}_{size}"
-        if isinstance(type_, astx.NullableType):
-            return "Nullable_" + self._type_identity_name(type_.value_type)
-        if isinstance(type_, astx.GeneratorType):
-            return "Generator_" + self._type_identity_name(type_.yield_type)
-        if isinstance(type_, astx.RangeType):
-            return "Range_" + self._type_identity_name(type_.element_type)
-        if isinstance(
-            type_,
-            (
-                astx.SequenceType,
-                astx.SeriesType,
-                astx.TensorType,
-                astx.BufferViewType,
-            ),
-        ):
-            element = type_.element_type
-            member = (
-                "Any" if element is None else self._type_identity_name(element)
-            )
-            return (
-                f"{type(type_).__name__}_{member}_"
-                f"{getattr(type_, 'nullable', False)}_"
-                f"{getattr(type_, 'shape', None)}_"
-                f"{getattr(type_, 'size', None)}"
-            )
-        if isinstance(type_, astx.PointerType):
-            return "Pointer_" + (
-                "Any"
-                if type_.pointee_type is None
-                else self._type_identity_name(type_.pointee_type)
-            )
-        return str(type_.__class__.__name__)
 
     def _template_specialization_key(
         self,
@@ -117,83 +99,9 @@ class TemplateSupportVisitorMixin(SemanticVisitorMixinBase):
         return TemplateSpecializationKey(
             qualified_name=function.qualified_name,
             arg_type_names=tuple(
-                self._type_identity_name(type_) for type_ in concrete_args
+                type_argument_name(type_) for type_ in concrete_args
             ),
         )
-
-    def _template_specialization_name(
-        self,
-        function: SemanticFunction,
-        concrete_args: tuple[astx.DataType, ...],
-    ) -> str:
-        """
-        title: Return one deterministic specialization function basename.
-        parameters:
-          function: Function to process.
-          concrete_args: Concrete args.
-        returns: One deterministic specialization function basename.
-        """
-        key = self._template_specialization_key(function, concrete_args)
-        return specialized_function_basename(function.name, key.arg_type_names)
-
-    def _template_specialization_symbol_name(
-        self,
-        function: SemanticFunction,
-        concrete_args: tuple[astx.DataType, ...],
-    ) -> str:
-        """
-        title: Return one deterministic lowered specialization symbol name.
-        parameters:
-          function: Function to process.
-          concrete_args: Concrete args.
-        returns: One deterministic lowered specialization symbol name.
-        """
-        key = self._template_specialization_key(function, concrete_args)
-        base_name = function.signature.symbol_name or function.name
-        return specialized_function_basename(base_name, key.arg_type_names)
-
-    def _template_param_domain(
-        self,
-        param: astx.TemplateParam,
-    ) -> tuple[astx.DataType, ...]:
-        """
-        title: Return the finite admissible type domain for one template param.
-        parameters:
-          param: Param.
-        returns: The finite admissible type domain for one template param.
-        """
-        bound = param.bound
-        members = (
-            bound.members if isinstance(bound, astx.UnionType) else (bound,)
-        )
-        return tuple(
-            clone_type(member)
-            for member in members
-            if not isinstance(member, astx.IterationConstraint)
-        )
-
-    def _type_within_template_bound(
-        self,
-        type_: astx.DataType,
-        bound: astx.DataType,
-    ) -> bool:
-        """
-        title: Return whether one concrete type satisfies one template bound.
-        parameters:
-          type_: Type expression to process.
-          bound: Names bound in the function scope.
-        returns: Whether one concrete type satisfies one template bound.
-        """
-        if isinstance(bound, astx.UnionType):
-            return any(
-                self._type_within_template_bound(type_, member)
-                for member in bound.members
-            )
-        if isinstance(bound, astx.IterationConstraint):
-            return satisfies_iteration_constraint(
-                cast(SemanticAnalyzerCore, self), type_, bound
-            )
-        return same_type(type_, bound)
 
     def _substitute_type(
         self,

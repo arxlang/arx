@@ -763,6 +763,10 @@ class DeclarationParserMixin(ParserMixinBase):
         title: Parse one template-parameter block.
         returns: Parsed one template-parameter block.
         """
+        prefix = self.tokens.cur_tok.location
+        header = astx.SourceLocation(
+            prefix.line, prefix.col, source_name=prefix.source_name
+        )
         self._consume_operator("@")
         self._consume_operator("<")
         self._skip_template_layout()
@@ -790,19 +794,27 @@ class DeclarationParserMixin(ParserMixinBase):
             seen_names.add(param_name)
             self.tokens.get_next_token()
 
-            if not self._is_operator(":"):
-                raise ParserException(
-                    f"template parameter '{param_name}' must declare a bound"
+            bound_loc = None
+            bound: astx.DataType
+            if self._is_operator(":"):
+                self._consume_operator(":")
+                self._skip_template_layout()
+                bound_loc = self.tokens.cur_tok.location
+                bound = self.parse_type(
+                    allow_template_vars=False,
+                    allow_union=True,
+                    type_context=TypeUseContext.TEMPLATE_BOUND,
                 )
-
-            self._consume_operator(":")
-            bound = self.parse_type(
-                allow_template_vars=False,
-                allow_union=True,
-                type_context=TypeUseContext.TEMPLATE_BOUND,
-            )
+            else:
+                bound = astx.UniversalTypeBound()
             template_params.append(
-                astx.TemplateParam(param_name, bound, loc=param_loc)
+                astx.TemplateParam(
+                    param_name,
+                    bound,
+                    loc=param_loc,
+                    header_loc=header,
+                    bound_loc=bound_loc,
+                )
             )
 
             self._skip_template_layout()
@@ -814,6 +826,9 @@ class DeclarationParserMixin(ParserMixinBase):
             if self._is_operator(">"):
                 break
 
+        end = self.tokens.cur_tok.location
+        header.end_line = end.line
+        header.end_col = end.col + 1
         self._consume_operator(">")
         return tuple(template_params)
 
@@ -825,6 +840,7 @@ class DeclarationParserMixin(ParserMixinBase):
         returns: Parsed one explicit template-argument list.
         """
         self._consume_operator("<")
+        self._skip_template_layout()
 
         if self._is_operator(">"):
             raise ParserException(
@@ -833,18 +849,20 @@ class DeclarationParserMixin(ParserMixinBase):
 
         template_args: list[astx.DataType] = []
         while True:
-            template_args.append(
-                self.parse_type(
-                    allow_template_vars=False,
-                    allow_union=False,
-                    type_context=TypeUseContext.TEMPLATE_ARGUMENT,
-                )
+            loc = self.tokens.cur_tok.location
+            argument = self.parse_type(
+                allow_union=True,
+                type_context=TypeUseContext.TEMPLATE_ARGUMENT,
             )
-
+            argument.loc = loc
+            template_args.append(argument)
+            self._skip_template_layout()
             if self._is_operator(">"):
                 break
-
             self._consume_operator(",")
+            self._skip_template_layout()
+            if self._is_operator(">"):
+                break
 
         self._consume_operator(">")
         return tuple(template_args)

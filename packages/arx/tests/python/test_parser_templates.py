@@ -232,8 +232,8 @@ def test_parse_template_method_with_inline_modifiers() -> None:
     "code, expected",
     [
         (
-            "@<T>\nfn add(value: i32) -> i32:\n  return value\n",
-            "template parameter 'T' must declare a bound",
+            "@<>\nfn add(value: i32) -> i32:\n  return value\n",
+            "empty template parameter block",
         ),
         (
             "@<T: i32 | f64> fn add(value: T) -> T:\n  return value\n",
@@ -326,3 +326,159 @@ def test_parse_comparisons_do_not_trigger_template_call_handling() -> None:
     )
 
     assert isinstance(tree.nodes[0], astx.FunctionDef)
+
+
+@pytest.mark.parametrize("suffix", ["", ": Type"])
+def test_universal_parameter_locations(suffix: str) -> None:
+    """
+    title: Preserve written locations while normalizing both spellings.
+    parameters:
+      suffix: Optional explicit constraint.
+    """
+    module = _parse(
+        f"@<\n  Item{suffix}, # comment\n>\n"
+        "fn identity(value: Item) -> Item:\n  return value\n"
+    )
+    (param,) = astx.get_template_params(module.nodes[0])
+    assert isinstance(param.bound, astx.UniversalTypeBound)
+    assert param.name == "Item"
+    assert (param.loc.line, param.loc.col) == (2, 3)
+    header = param.header_loc
+    assert header is not None
+    assert (header.line, header.col, header.end_line, header.end_col) == (
+        1,
+        1,
+        3,
+        2,
+    )
+    if suffix:
+        assert param.bound_loc is not None
+        assert (param.bound_loc.line, param.bound_loc.col) == (2, 9)
+    else:
+        assert param.bound_loc is None
+
+
+def test_union_argument_identity() -> None:
+    """
+    title: Reuse one specialization across nested aliases and member order.
+    """
+    module = _parse(
+        "type Small = i8 | i16\ntype Width = Small | i32\n"
+        "@<T>\nfn identity(value: T) -> T:\n  return value\n"
+        "fn main() -> i32:\n  item: Width = 500\n"
+        "  identity(item)\n  identity<Width>(item)\n"
+        "  identity<\n    i32 | (i16 | i8),\n  >(item)\n"
+        "  identity<i32>(7)\n  return 0\n"
+    )
+    analyze(module)
+    first, second = astx.generated_template_nodes(module)
+    assert isinstance(first, astx.FunctionDef)
+    assert isinstance(second, astx.FunctionDef)
+    assert isinstance(first.prototype.return_type, astx.UnionType)
+    assert isinstance(second.prototype.return_type, astx.Int32)
+
+
+@pytest.mark.parametrize(
+    ("bound", "argument"),
+    [("i32", "i64"), ("i8 | i32", "i8 | i32")],
+)
+def test_exact_bound_diagnostic(bound: str, argument: str) -> None:
+    """
+    title: Anchor a failed constraint at the type argument and its declaration.
+    parameters:
+      bound: Declared singleton or finite domain.
+      argument: Explicit argument outside the domain.
+    """
+    module = _parse(
+        f"@<T: {bound}>\nfn identity(x: T) -> T:\n  return x\n"
+        f"fn main() -> i32:\n  identity<{argument}>(7)\n  return 0\n"
+    )
+    with pytest.raises(SemanticError, match="does not satisfy bound") as err:
+        analyze(module)
+    (diagnostic,) = err.value.diagnostics.diagnostics
+    assert diagnostic.code == DiagnosticCodes.SEMANTIC_TYPE_MISMATCH
+    site = diagnostic.resolved_source()
+    declaration = diagnostic.related[0].resolved_source()
+    assert site and (site.line, site.col) == (5, 12)
+    assert declaration and (declaration.line, declaration.col) == (1, 6)
+
+
+@pytest.mark.parametrize(
+    ("header", "body", "call", "message"),
+    [
+        ("T", "x", "f<i8>(128)", "not representable"),
+        ("T", "x", "f<i64 | f64>(1)", "no lossless scalar storage"),
+        ("T", "x", 'f<str>("a")', "cannot return a borrowed string"),
+        ("T", "x + x", "f(true)", "invalid for T = Boolean"),
+        ("T, U: i32", "x", "f(1)", "Cannot infer template argument"),
+        ("T, U", "x", "f<i32>(1)", "template arguments but expects 2"),
+        ("T: Type | i32", "x", "f(1)", "use 'Type' alone"),
+        ("T", "f<nullable[T]>(x)", "f(1)", "recursive universal template"),
+    ],
+)
+def test_universal_bound_rejections(
+    header: str, body: str, call: str, message: str
+) -> None:
+    """
+    title: Check argument inference, storage and operations at specialization.
+    parameters:
+      header: Template parameter list.
+      body: Expression returned from the template.
+      call: Invocation to check.
+      message: Required diagnostic.
+    """
+    module = _parse(
+        f"@<{header}>\nfn f(x: T) -> T:\n  return {body}\n"
+        f"fn main() -> i32:\n  {call}\n  return 0\n"
+    )
+    with pytest.raises(SemanticError, match=message):
+        analyze(module)
+
+
+def test_type_is_contextual() -> None:
+    """
+    title: Preserve ordinary uses of Type and report ambiguous bound names.
+    """
+    analyze(_parse("type Type = i32\nfn f(x: Type) -> Type:\n  return x\n"))
+    with pytest.raises(ParserException, match="ambiguous bound 'Type'"):
+        _parse(
+            "import Type from lib\n@<T: Type>\nfn f(x: T) -> T:\n  return x\n"
+        )
+
+
+def test_angle_comparisons_with_type_spelling() -> None:
+    """
+    title: Preserve a comparison when a value also names a local type.
+    """
+    module = _parse(
+        "type Width = i32\nfn f(x: i32, Width: i32) -> bool:\n"
+        "  return x < Width > (1)\n"
+    )
+    function = module.nodes[0]
+    assert isinstance(function, astx.FunctionDef)
+    statement = function.body.nodes[0]
+    assert isinstance(statement, astx.FunctionReturn)
+    assert isinstance(statement.value, astx.CompareOp)
+
+
+@pytest.mark.parametrize("header", ["@<T:>", "@<T, T>", "@<T: Type", "@<i32>"])
+def test_malformed_template_header(header: str) -> None:
+    """
+    title: Reject malformed or conflicting template declarations.
+    parameters:
+      header: Invalid template header.
+    """
+    with pytest.raises(ParserException):
+        _parse(f"{header}\nfn f() -> i32:\n  return 0\n")
+
+
+def test_invalid_concrete_parameter_borrow() -> None:
+    """
+    title: Reject an unsupported borrow after selecting a universal parameter.
+    """
+    module = _parse(
+        "@<T>\nfn f(value: &T) -> i32:\n  return 0\n"
+        "fn main() -> i32:\n  value: i32 = 1\n  return f<str>(&value)\n"
+    )
+    with pytest.raises(SemanticError, match="borrowed parameters require"):
+        analyze(module)
