@@ -20,6 +20,7 @@ from irx.analysis.types import same_type
 from irx.builder.core import VisitorCore, uses_unsigned_semantics
 from irx.builder.diagnostics import require_semantic_metadata
 from irx.builder.lowering.collection_access import lower_collection_access
+from irx.builder.lowering.metadata import lower_metadata_query
 from irx.builder.lowering.ranges import lower_range_query
 from irx.builder.lowering.sequences import lower_sequence_query
 from irx.builder.lowering.text import lower_text_operation
@@ -666,7 +667,8 @@ class CollectionVisitorMixin(VisitorMixinBase):
           node: Syntax node to process.
         """
         if (
-            lower_collection_access(cast(VisitorCore, self), node)
+            lower_metadata_query(cast(VisitorCore, self), node)
+            or lower_collection_access(cast(VisitorCore, self), node)
             or lower_range_query(cast(VisitorCore, self), node)
             or lower_sequence_query(cast(VisitorCore, self), node)
             or lower_text_operation(cast(VisitorCore, self), node)

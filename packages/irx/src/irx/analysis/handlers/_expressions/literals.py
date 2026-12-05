@@ -60,6 +60,7 @@ from irx.analysis.resolved_nodes import (
     OwnershipKind,
     ResolvedCollectionMethod,
     ResolvedGeneratorFunction,
+    StaticMetadata,
     StaticValueSequence,
     TextOperationKind,
 )
@@ -579,6 +580,7 @@ class ExpressionLiteralVisitorMixin(SemanticVisitorMixinBase):
         info = self._semantic(node)
         info.resolved_text_operation = None
         info.resolved_collection_method = None
+        info.metadata_query = None
         info.range_access = False
         info.sequence_access = None
         with self.context.list_field_use(node.base):
@@ -591,6 +593,10 @@ class ExpressionLiteralVisitorMixin(SemanticVisitorMixinBase):
             attach_collection_operation(
                 analyzer, node, astx.CollectionLength(base)
             )
+            return
+        if isinstance(self._expr_type(node.base), astx.SchemaMapType):
+            info.metadata_query = "count"
+            self._set_type(node, astx.Int64())
             return
         if isinstance(self._expr_type(node.base), astx.RangeType):
             info.range_access = True
@@ -844,6 +850,19 @@ class ExpressionLiteralVisitorMixin(SemanticVisitorMixinBase):
                 argument_types=expected_types,
             )
         self._set_type(node, return_type)
+
+    @SemanticAnalyzerCore.visit.dispatch
+    def visit(self, node: StaticMetadata) -> None:
+        """
+        title: Publish the immutable type or schema value selected
+          at specialization.
+        parameters:
+          node: Materialized metadata expression.
+        """
+        assert isinstance(
+            node.type_, (astx.TypeDescriptorType, astx.SchemaMapType)
+        )
+        self._set_type(node, node.type_)
 
     @SemanticAnalyzerCore.visit.dispatch
     def visit(self, node: StaticValueSequence) -> None:
@@ -1274,6 +1293,7 @@ class ExpressionLiteralVisitorMixin(SemanticVisitorMixinBase):
           node: Syntax node to process.
         """
         info = self._semantic(node)
+        info.metadata_query = None
         info.range_access = False
         info.sequence_access = None
         info.normalized_collection = None
@@ -1296,6 +1316,17 @@ class ExpressionLiteralVisitorMixin(SemanticVisitorMixinBase):
                 if not isinstance(index, astx.LiteralNone):
                     self.visit(index)
             self._set_type(node, value_type)
+            return
+        if isinstance(value_type, astx.SchemaMapType):
+            self.visit(node.index)
+            if node.is_slice or not isinstance(
+                self._expr_type(node.index), (astx.String, astx.UTF8String)
+            ):
+                self.context.diagnostics.add(
+                    "schema lookup requires one string key", node=node
+                )
+            info.metadata_query = "lookup"
+            self._set_type(node, astx.TypeDescriptorType())
             return
         if isinstance(value_type, astx.RangeType):
             resolve_range_index(

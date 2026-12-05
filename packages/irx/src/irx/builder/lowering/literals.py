@@ -13,6 +13,7 @@ from llvmlite import ir
 from irx.analysis.resolved_nodes import (
     ResolvedClassConstruction,
     SemanticInfo,
+    StaticMetadata,
 )
 from irx.builder.core import VisitorCore
 from irx.builder.diagnostics import (
@@ -22,6 +23,10 @@ from irx.builder.diagnostics import (
 from irx.builder.lowering.classes import ClassVisitorMixin
 from irx.builder.lowering.collection_access import lower_collection_access
 from irx.builder.lowering.materialization import lower_materialization
+from irx.builder.lowering.metadata import (
+    lower_metadata_query,
+    metadata_constant,
+)
 from irx.builder.lowering.nullable import NullableVisitorMixin
 from irx.builder.lowering.ranges import lower_range_query
 from irx.builder.lowering.sequences import lower_sequence_query
@@ -390,6 +395,15 @@ class LiteralVisitorMixin(ClassVisitorMixin):
         self.result_stack.append(data_ptr)
 
     @VisitorCore.visit.dispatch
+    def visit(self, node: StaticMetadata) -> None:
+        """
+        title: Emit an interned immutable value shared by all of its uses.
+        parameters:
+          node: Concrete metadata produced by analysis.
+        """
+        self.result_stack.append(metadata_constant(self._llvm.module, node))
+
+    @VisitorCore.visit.dispatch
     def visit(self, expr: astx.LiteralString) -> None:
         """
         title: Visit LiteralString nodes.
@@ -616,7 +630,9 @@ class LiteralVisitorMixin(ClassVisitorMixin):
         """
         if TYPE_CHECKING:
             assert isinstance(self, Visitor)
-        if lower_collection_access(self, node):
+        if lower_metadata_query(
+            cast(VisitorCore, self), node
+        ) or lower_collection_access(self, node):
             return
         info = getattr(node, "semantic", None)
         if isinstance(info, SemanticInfo) and info.tensor_index is not None:

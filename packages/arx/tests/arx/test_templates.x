@@ -3,6 +3,16 @@ title: Repository template tests
 summary: Cover generic function inference and explicit specialization.
 ```
 
+import (
+  ColumnInfo,
+  FrameInfo,
+  IdCursor,
+  Tag as RemoteTag,
+  declared_type,
+  first_type,
+  inspect_schema,
+) from tests.arx.support.specializations
+
 type SignedInteger = i8 | i16 | i32 | i64
 type UnsignedInteger = u8 | u16 | u32 | u64
 type Integer = SignedInteger | UnsignedInteger
@@ -197,3 +207,44 @@ fn test_explicit_mixed_packs() -> none:
   empty: auto = Shifter<>()
   assert empty.apply<i64, i64>(3, 6) == 9
   assert shift<[i64], i64>(2) == 3
+
+
+class Tag:
+  value: i32
+
+
+fn test_schema_metadata() -> none:
+  ```
+  title: Project types and query metadata without constructing row data
+  ```
+  frame: FrameInfo[id: i32, score: nullable[f64]] = FrameInfo()
+  reverse: FrameInfo[score: nullable[f64], id: i32] = FrameInfo()
+  empty: FrameInfo[] = FrameInfo()
+  column: ColumnInfo[i32] = ColumnInfo()
+  schema: Map[str, Type] = frame.schema
+  key: str = "score"
+  cursor: IdCursor[id: i32] = IdCursor()
+  cursor.advance(7)
+  assert cursor.current() == 7
+  assert len(schema) == 2
+  assert len(empty.schema) == 0
+  assert schema != reverse.schema
+  assert schema["id"] == column.dtype
+  assert column.declared() == column.dtype
+  assert column.with_value(9) == 9
+  assert first_type<bool, i32>() == declared_type<bool>()
+  assert not column.dtype.nullable
+  assert schema[key].nullable
+  try:
+    missing: Type = schema["unknown"]
+    assert false
+  except KeyError:
+    assert true
+  assert inspect_schema<score: nullable[f64], id: i32>()
+  assert declared_type<i32>() == column.dtype
+  local: Type = declared_type<Tag>()
+  assert local != declared_type<RemoteTag>()
+  inner: Type = declared_type<FrameInfo[id: i32]>()
+  assert inner != declared_type<FrameInfo[id: i64]>()
+  integers: Type = declared_type<nullable[arrow_list[i32]]>()
+  assert integers != declared_type<nullable[arrow_list[i64]]>()

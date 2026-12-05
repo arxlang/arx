@@ -987,6 +987,14 @@ class ExpressionClassAccessVisitorMixin(ExpressionClassSupportVisitorMixin):
         self._semantic(node).resource_ownership = None
         self.visit(node.value)
         base_type = self._expr_type(node.value)
+        self._semantic(node).metadata_query = None
+        if (
+            isinstance(base_type, astx.TypeDescriptorType)
+            and node.field_name == "nullable"
+        ):
+            self._semantic(node).metadata_query = "nullable"
+            self._set_type(node, astx.Boolean())
+            return
         if isinstance(base_type, FailedInferenceType):
             self._set_type(node, base_type)
             return

@@ -8,7 +8,7 @@ import astx
 
 from llvmlite import ir
 
-from irx.analysis.resolved_nodes import SemanticClass
+from irx.analysis.resolved_nodes import SemanticClass, StaticMetadata
 from irx.builder.core import (
     VisitorCore,
     semantic_class_key,
@@ -18,6 +18,7 @@ from irx.builder.core import (
 )
 from irx.builder.diagnostics import require_semantic_metadata
 from irx.builder.lowering.classes import ClassVisitorMixin
+from irx.builder.lowering.metadata import metadata_constant
 from irx.builder.types import is_fp_type, is_int_type
 from irx.typecheck import typechecked
 
@@ -59,6 +60,8 @@ class ModuleVisitorMixin(ClassVisitorMixin):
         """
         if value is None or isinstance(value, astx.Undefined):
             return self._default_global_initializer(llvm_type)
+        if isinstance(value, StaticMetadata):
+            return metadata_constant(self._llvm.module, value)
         if isinstance(value, (astx.LiteralInteger, astx.LiteralFloat)):
             semantic = require_semantic_metadata(
                 getattr(value, "semantic", None),

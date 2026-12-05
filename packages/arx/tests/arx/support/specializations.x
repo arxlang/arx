@@ -83,3 +83,62 @@ class Scores:
 @<**COLUMNS: Type>
 class Batch(Scores<**COLUMNS>):
   marker: i32
+
+
+@<**SCHEMA>
+class FrameInfo:
+  ```
+  title: Inspect a declared schema before allocating any row storage
+  ```
+  schema: const :: Map[str, Type] = SCHEMA
+
+
+@<**SCHEMA>
+class IdCursor:
+  ```
+  title: Track the last processed identifier using its declared schema type
+  ```
+  last_id: var :: SCHEMA["id"]
+
+  fn advance(self, next_id: SCHEMA["id"]) -> none:
+    self.last_id = next_id
+
+  fn current(self) -> SCHEMA["id"]:
+    return self.last_id
+
+
+@<T>
+class ColumnInfo:
+  ```
+  title: Describe a column without constructing an element
+  ```
+  dtype: const :: Type = T
+
+  fn declared(self) -> Type:
+    return T
+
+  fn with_value(self, T: i32) -> i32:
+    return T
+
+
+@<*ARGS>
+fn first_type() -> Type:
+  return ARGS[0]
+
+
+fn score_nullable(id: Type, score: Type) -> bool:
+  return not id.nullable and score.nullable
+
+
+@<**Schema>
+fn inspect_schema() -> bool:
+  return score_nullable(**Schema)
+
+
+@<T>
+fn declared_type() -> Type:
+  return T
+
+
+class Tag:
+  value: i32

@@ -19,7 +19,9 @@ from irx.analysis.annotations import (
 )
 from irx.analysis.context import SemanticContext
 from irx.analysis.resolved_nodes import SemanticInfo
+from irx.builder import Builder
 from irx.native import BuiltinClassBinding, NativeBinding
+from llvmlite import binding as llvm
 
 from ..conftest import StaticImportResolver, make_module, make_parsed_module
 
@@ -243,6 +245,19 @@ def test_forward_heterogeneous_method_packs() -> None:
             astx.UniversalTypeBound(loc=USE),
             "requires a concrete type argument",
         ),
+        *[
+            (
+                astx.AnnotationSlot("F", "Field", "*", DECL),
+                astx.AnnotationGroup(
+                    (astx.Int32(loc=USE),), (label,), loc=USE
+                ),
+                message,
+            )
+            for label, message in [
+                ("x\0y", "NUL"),
+                ("\ud800", "valid Unicode"),
+            ]
+        ],
         (value_slot("N"), astx.LiteralInteger(128, loc=USE), "expected Value"),
         (value_slot("N"), astx.Int8(loc=USE), "expected Value"),
         (
@@ -1121,3 +1136,128 @@ def test_named_callable_failures(
         analyze(
             make_module("app", fn, returning("invoke", astx.Arguments(), call))
         )
+
+
+@pytest.mark.parametrize("binder", ["SCHEMA", "Schema"])
+def test_imported_schema_projection(binder: str) -> None:
+    """
+    title: Project an imported nullable nominal type through a literal schema
+      label.
+    parameters:
+      binder: Equivalent spellings of the named type pack.
+    """
+    fields = astx.AnnotationSlot(binder, "Field", "*", DECL)
+    result = astx.AnnotationApply(
+        name(binder), (astx.LiteralString("café", loc=USE),), loc=USE
+    )
+    frame = astx.ClassDefStmt(
+        "Frame",
+        annotation_contract=contract("Frame", fields),
+        attributes=[
+            astx.VariableDeclaration(
+                "selected", result, mutability=astx.MutabilityKind.mutable
+            )
+        ],
+    )
+    lib = make_parsed_module("models", astx.ClassDefStmt("Record"), frame)
+    root = make_parsed_module(
+        "client",
+        astx.ClassDefStmt("Record"),
+        astx.ImportFromStmt(
+            module="models",
+            names=[
+                astx.AliasExpr("Frame", "Info"),
+                astx.AliasExpr("Record", "Remote"),
+            ],
+        ),
+    )
+    use = astx.AnnotationApply(
+        name("Info"),
+        (
+            astx.NullableType(name("Remote")),
+            name("Record"),
+        ),
+        labels=("café", "local"),
+        loc=USE,
+    )
+    root.ast.type_aliases = (astx.TypeAliasDecl("Selected", use, loc=USE),)
+    session = analyze_modules(root, StaticImportResolver({"models": lib}))
+    (layout,) = (
+        node
+        for node in session.modules["models"].ast.nodes
+        if isinstance(node, astx.ClassDefStmt)
+        and node.name.startswith("Frame$")
+    )
+    selected = layout.attributes[0].type_
+    assert isinstance(selected, astx.NullableType)
+    assert isinstance(selected.value_type, astx.ClassType)
+    assert selected.value_type.module_key == "models"
+    use.labels = ("absent", "local")
+    with pytest.raises(SemanticError, match="unknown schema key 'café'"):
+        analyze_modules(root, StaticImportResolver({"models": lib}))
+
+
+def test_metadata_lowering_uses_static_storage() -> None:
+    """
+    title: Verify constant schemas, runtime lookup and allocation-free
+      static projection.
+    """
+    fields = astx.AnnotationSlot("F", "Field", "*", DECL)
+    schema = returning("schema", astx.Arguments(), astx.Identifier("F"))
+    schema.prototype.return_type = astx.SchemaMapType()
+    schema.prototype.template_contract = contract("schema", fields)
+    key = astx.LiteralString("δ", loc=USE)
+    dtype = returning(
+        "dtype",
+        astx.Arguments(),
+        astx.SubscriptExpr(astx.Identifier("F"), key),
+    )
+    dtype.prototype.return_type = astx.TypeDescriptorType()
+    dtype.prototype.template_contract = contract("dtype", fields)
+    args = astx.AnnotationGroup(
+        (astx.NullableType(astx.Int32()),), ("δ",), loc=USE
+    )
+    body = astx.Block()
+    metadata = astx.FunctionCall("schema", [])
+    static = astx.FunctionCall("dtype", [])
+    for call in (metadata, static):
+        astx.set_template_args(call, args)
+    body.append(
+        astx.VariableDeclaration("m", astx.SchemaMapType(), value=metadata)
+    )
+    body.append(astx.VariableDeclaration("key", astx.String(), value=key))
+    entry = astx.SubscriptExpr(astx.Identifier("m"), astx.Identifier("key"))
+    body.append(astx.AssertStmt(astx.BinaryOp("==", entry, static)))
+    body.append(astx.AssertStmt(astx.FieldAccess(entry, "nullable")))
+    body.append(
+        astx.FunctionReturn(
+            astx.Cast(
+                astx.CollectionLength(astx.Identifier("m")), astx.Int32()
+            )
+        )
+    )
+    module = make_module(
+        "main",
+        schema,
+        dtype,
+        astx.FunctionDef(
+            astx.FunctionPrototype("main", astx.Arguments(), astx.Int32()),
+            body,
+        ),
+    )
+    builder = Builder()
+    ir = llvm.parse_assembly(builder.translate(module))
+    ir.verify()
+    (projection,) = (
+        fn
+        for fn in ir.functions
+        if "dtype" in fn.name and not fn.is_declaration
+    )
+    assert "call " not in str(projection)
+    assert (
+        sum(g.name.startswith(".irx.type.") for g in ir.global_variables) == 1
+    )
+    assert (
+        sum(g.name.startswith(".irx.schema.") for g in ir.global_variables)
+        == 1
+    )

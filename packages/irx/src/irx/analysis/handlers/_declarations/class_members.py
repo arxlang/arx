@@ -153,6 +153,16 @@ class DeclarationClassMemberVisitorMixin(DeclarationClassMethodVisitorMixin):
             has_storage_type = not isinstance(
                 attribute_type, FailedInferenceType
             )
+            if isinstance(
+                attribute_type, (astx.TypeDescriptorType, astx.SchemaMapType)
+            ) and (
+                attribute.value is None
+                or isinstance(attribute.value, astx.Undefined)
+            ):
+                self.context.diagnostics.add(
+                    "metadata fields require an explicit initializer",
+                    node=attribute,
+                )
             resource = field_resource(attribute_type)
             if self._attribute_is_static(attribute) and resource in {
                 ResourceKind.FILE,

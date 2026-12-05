@@ -1513,6 +1513,8 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
         """
         if type_ is None:
             return None
+        if isinstance(type_, (astx.TypeDescriptorType, astx.SchemaMapType)):
+            return self._llvm.OPAQUE_POINTER_TYPE
         if isinstance(type_, astx.RangeType):
             count_width = (
                 128
