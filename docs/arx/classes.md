@@ -263,6 +263,57 @@ type, including nested types and the declaring module of a class. Their
 by ordered labels and descriptors. Both are read-only through aliases. Passing
 `describe(**SCHEMA)` supplies each descriptor by keyword.
 
+### Owned records and column selection
+
+A class can expand a named type pack into instance fields. Each field has the
+type supplied for its label. The usual class ownership rules apply to reads,
+assignments and destruction.
+
+```arx
+@<[**FIELDS]>
+class Record:
+  **FIELDS
+
+fn job_priority() -> i32:
+  job: Record[[name: str, priority: i32]] = Record()
+  job.name = "build"
+  job["priority"] = 3
+  return job.priority
+```
+
+For a frame declared with `@<**SCHEMA+>`, the private field
+`columns: private :: Record[MapTypes[SCHEMA, MySeries]]` stores one
+`MySeries[T]` per label. The compiler checks the unary template's bound for
+every dtype. A method can use `for key in SCHEMA` to check its body once per
+label. For example, with `**row: SCHEMA`, the expressions `row[key]` and
+`self.columns[key]` have matching scalar and series element types. The frame
+prepares every replacement column before publishing the new record. A failed
+append leaves the row count and all columns intact. Schema loop iterations have
+separate local scopes. A `break` or `continue` cannot target a schema loop.
+
+The compiled
+[frame example](https://github.com/arxlang/arx/blob/main/packages/arx/tests/arx/support/schema_frame.x)
+implements these selections for `frame: MyDF[id: i64, score: f32]`.
+
+| Expression                        | Result                                             |
+| --------------------------------- | -------------------------------------------------- |
+| `frame.score` or `frame["score"]` | An independent `MySeries[f32]`                     |
+| `frame[["score"]]`                | `MyDF[score: f32]`                                 |
+| `frame[["score", "id"]]`          | `MyDF[score: f32, id: i64]`                        |
+| `frame[1:3]`                      | `MyDF[id: i64, score: f32]` with the selected rows |
+| `frame.score[:1]`                 | `MySeries[f32]` with at most one value             |
+
+Frame authors opt in with instance methods. For one label, `__columns__` accepts
+the selected named template pack and returns a record containing that field. For
+a list of labels, `__project__` receives the pack in selection order and returns
+the corresponding frame specialization. Missing, repeated, dynamic and empty
+label selections fail during semantic analysis. A declared member takes
+precedence in dot syntax. Brackets can always name a column. The `__slice__`
+method receives start, stop and step as nullable integers. Omitted bounds are
+null and its result preserves the receiver type. This example implements
+unit-stride slices and rejects other strides. Its schema requires at least one
+column and can describe any number of rows, including zero.
+
 ### Static and runtime collection layouts
 
 A class has one `@<...>` header. In `@<T: i32 | i64>`, the union specifies the

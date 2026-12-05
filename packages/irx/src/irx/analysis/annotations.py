@@ -926,6 +926,8 @@ class AnnotationResolver:
       namespaces: Module aliases mapped to resolved module keys.
       generated: Completed concrete class declarations.
       origins: Source class for each concrete class.
+      record_fields: Labels explicitly expanded in each concrete
+        record layout.
       applications: Concrete arguments indexed by nominal class identity.
       pending: Classes generated during function specialization.
       completed: Checked layouts awaiting insertion into their module.
@@ -973,6 +975,7 @@ class AnnotationResolver:
     prepared: bool = False
     completed: list[Key] = field(default_factory=list)
     origins: dict[Key, Key] = field(default_factory=dict)
+    record_fields: dict[Key, frozenset[str]] = field(default_factory=dict)
     active: dict[Key, Key] = field(default_factory=dict)
 
     callable_scopes: dict[int, dict[str, astx.DataType]] = field(
@@ -1119,6 +1122,16 @@ class AnnotationResolver:
                 for s in parameter_leaves(pattern.slots)
                 if s.name and s.cardinality != "required"
             }
+            for attribute in cls.attributes:
+                spread = attribute.type_
+                if isinstance(spread, astx.AnnotationSpread) and (
+                    not spread.named or kinds.get(spread.name) != "Field"
+                ):
+                    self.context.diagnostics.add(
+                        "class field expansion requires a named schema pack",
+                        node=spread,
+                        module_key=key[0],
+                    )
             for method in cls.methods:
                 with self.context.in_module(key[0]):
                     validate_pack_parameters(
@@ -1506,6 +1519,7 @@ class AnnotationResolver:
                             if label is not None
                         },
                     )
+                    fields = tree.expand_fields(declaration)
                     if self.prepare_bases(declaration, tree) is None:
                         return None
                     prepared = cast(
@@ -1517,6 +1531,8 @@ class AnnotationResolver:
                 info.facts = info.facts.with_fact(BOUND_ANNOTATION, bound)
                 setattr(prepared, "semantic", info)
                 self.generated[concrete] = prepared
+                if fields is not None:
+                    self.record_fields[concrete] = fields
             finally:
                 del self.active[key]
                 if concrete not in self.generated:
@@ -1543,6 +1559,7 @@ class AnnotationTree:
       module: Canonical module key for name lookup.
       slots: Named type slots in declaration order.
       packs: Concrete parameters available for forwarding in this method.
+      keyword_fields: Indexed operands for static keyword pack lookups.
     """
 
     resolver: AnnotationResolver
@@ -1552,6 +1569,174 @@ class AnnotationTree:
     packs: dict[str, tuple[str, tuple[astx.Argument, ...]]] = field(
         default_factory=dict
     )
+
+    keyword_fields: dict[str, dict[str, astx.Argument]] = field(
+        default_factory=dict
+    )
+
+    def expand_fields(
+        self, declaration: astx.ClassDefStmt
+    ) -> frozenset[str] | None:
+        """
+        title: Materialize declared named spreads as ordinary owned fields.
+        parameters:
+          declaration: Private copy of the class being specialized.
+        returns: Expanded label set, or None for a class without a field
+          spread.
+        """
+        labels: set[str] | None = None
+        fields: list[astx.VariableDeclaration] = []
+        for member in declaration.attributes:
+            spread = member.type_
+            if not isinstance(spread, astx.AnnotationSpread):
+                fields.append(member)
+                continue
+            if labels is None:
+                labels = set()
+            group = self.slots.get(spread.name)
+            if (
+                not isinstance(group, astx.AnnotationGroup)
+                or group.entry_kind != "Field"
+            ):
+                self.resolver.context.diagnostics.add(
+                    "class field expansion requires a named schema pack",
+                    node=spread,
+                )
+                continue
+            for label, entry in zip(
+                group.labels, group.arguments, strict=True
+            ):
+                assert label is not None
+                labels.add(label)
+                fields.append(
+                    astx.VariableDeclaration(
+                        label,
+                        entry,
+                        mutability=member.mutability,
+                        visibility=member.visibility,
+                        loc=spread.loc,
+                    )
+                )
+        declaration.attributes.nodes = fields
+        return frozenset(labels) if labels is not None else None
+
+    def mapped_fields(self, value: astx.AnnotationApply) -> astx.DataType:
+        """
+        title: Apply one unary nominal template to each type in a named pack.
+        parameters:
+          value: Located MapTypes application.
+        returns: Ordered group of concrete field types or a recovery type.
+        """
+        context = self.resolver.context
+        if value.labels == (None, None):
+            fields, template = value.arguments
+            group = self.argument(fields)
+            parts = (
+                template.parts
+                if isinstance(template, astx.AnnotationName)
+                else (
+                    (template.name,)
+                    if isinstance(template, astx.ClassType)
+                    else ()
+                )
+            )
+            key = self.resolver.lookup(self.module, parts) if parts else None
+            if isinstance(template, astx.ClassType) and template.module_key:
+                key = template.module_key, template.name
+            elif len(parts) == 1 and parts[0] in self.slots:
+                key = None
+            contract = (
+                self.resolver.contracts_for_class.get(key) if key else None
+            )
+            if (
+                isinstance(group, astx.AnnotationGroup)
+                and group.entry_kind == "Field"
+                and contract is not None
+                and len(contract.alternatives) == 1
+                and len(contract.alternatives[0].slots) == 1
+            ):
+                slot = contract.alternatives[0].slots[0]
+                if slot.kind == "Any" and slot.cardinality == "required":
+                    result = copy.copy(group)
+                    result.arguments = tuple(
+                        resolve_annotation(
+                            astx.AnnotationApply(
+                                astx.AnnotationName(parts, loc=template.loc),
+                                (entry,),
+                                loc=value.loc,
+                            ),
+                            context,
+                            site=AnnotationSite.FIELD,
+                            target=key,
+                        )
+                        or FailedInferenceType()
+                        for entry in group.arguments
+                    )
+                    return result
+        context.diagnostics.add(
+            "MapTypes requires a named schema and a unary type template",
+            node=value,
+        )
+        return FailedInferenceType()
+
+    def expand_schema_loop(
+        self, loop: astx.ForInLoopStmt, group: astx.AnnotationGroup
+    ) -> astx.Block:
+        """
+        title: Check a separate body for each concrete column label.
+        parameters:
+          loop: Source iteration in a specialized method.
+          group: Named schema in declaration order.
+        returns: Scoped statements with each label bound to its static string.
+        """
+        result = astx.Block(loc=loop.loc)
+        if (
+            not isinstance(loop.target, astx.Identifier)
+            or loop.target.name in self.slots
+        ):
+            self.resolver.context.diagnostics.add(
+                "schema iteration requires a fresh label name",
+                node=loop.target,
+            )
+            return result
+        pending: list[object] = [loop.body]
+        while pending:
+            node = pending.pop()
+            if isinstance(node, (astx.BreakStmt, astx.ContinueStmt)):
+                self.resolver.context.diagnostics.add(
+                    "break and continue cannot target a static schema loop",
+                    node=node,
+                )
+                return result
+            if isinstance(
+                node,
+                (
+                    astx.WhileStmt,
+                    astx.ForCountLoopStmt,
+                    astx.ForRangeLoopStmt,
+                    astx.ForInLoopStmt,
+                ),
+            ):
+                continue
+            if isinstance(node, astx.AST):
+                pending.extend(
+                    child
+                    for name, child in vars(node).items()
+                    if name not in {"semantic", "parent", "irx_owner_module"}
+                )
+            elif isinstance(node, (tuple, list)):
+                pending.extend(node)
+        for label in group.labels:
+            assert label is not None
+            bindings = dict(self.slots)
+            bindings[loop.target.name] = astx.LiteralString(
+                label, loc=loop.target.loc
+            )
+            tree = replace(self, slots=bindings)
+            result.nodes.append(
+                cast(astx.Block, tree.rewrite(copy.deepcopy(loop.body)))
+            )
+        return result
 
     def resolve_bound(self, slot: astx.AnnotationSlot) -> astx.AnnotationSlot:
         """
@@ -1689,6 +1874,15 @@ class AnnotationTree:
                 names.add(label or name)
             packs[param.name] = param.pack, tuple(expanded)
         self.packs = packs
+        self.keyword_fields = {
+            name: {
+                arg.keyword_label: arg
+                for arg in args
+                if arg.keyword_label is not None
+            }
+            for name, (kind, args) in packs.items()
+            if kind == "**"
+        }
         prototype = copy.copy(source)
         prototype.template_contract = None
         prototype.args = args
@@ -1927,6 +2121,15 @@ class AnnotationTree:
         returns: Original value or a view with resolved annotation nodes.
         """
         context = self.resolver.context
+        if isinstance(value, astx.ForInLoopStmt) and isinstance(
+            value.iterable, astx.Identifier
+        ):
+            schema = self.slots.get(value.iterable.name)
+            if (
+                isinstance(schema, astx.AnnotationGroup)
+                and schema.entry_kind == "Field"
+            ):
+                return self.expand_schema_loop(value, schema)
         if (
             isinstance(value, astx.FunctionDef)
             and value.prototype.template_contract is not None
@@ -1989,6 +2192,20 @@ class AnnotationTree:
         if isinstance(value, astx.SubscriptExpr) and isinstance(
             value.value, astx.Identifier
         ):
+            pack = self.packs.get(value.value.name)
+            if pack is not None and pack[0] == "**" and not value.is_slice:
+                label = self.rewrite(value.index)
+                if isinstance(label, astx.LiteralString):
+                    param = self.keyword_fields[value.value.name].get(
+                        label.value
+                    )
+                    if param is not None:
+                        return astx.Identifier(param.name, loc=value.loc)
+                context.diagnostics.add(
+                    "keyword pack access requires a known static label",
+                    node=value,
+                )
+                return FailedInferenceType()
             group = self.slots.get(value.value.name)
             if (
                 isinstance(group, astx.AnnotationGroup)
@@ -1996,6 +2213,8 @@ class AnnotationTree:
                 and not value.is_slice
             ):
                 key = value.index
+                if isinstance(key, astx.Identifier) and key.name in self.slots:
+                    key = self.slots[key.name]
                 if group.entry_kind == "Any" or isinstance(key, astx.Literal):
                     entry = self.project(group, key)
                     if isinstance(entry, FailedInferenceType):
@@ -2066,6 +2285,19 @@ class AnnotationTree:
                     )
                     return FailedInferenceType()
                 return self.project(group, value.arguments[0])
+            if (
+                target == ("MapTypes",)
+                and target[0] not in self.slots
+                and (self.module, target[0]) not in self.resolver.aliases
+                and (self.module, target[0]) not in self.resolver.declarations
+            ):
+                if argument:
+                    return self.mapped_fields(value)
+                context.diagnostics.add(
+                    "MapTypes supplies a named group of field types",
+                    node=value,
+                )
+                return FailedInferenceType()
             if (
                 target == ("Map",)
                 and "Map" not in self.slots

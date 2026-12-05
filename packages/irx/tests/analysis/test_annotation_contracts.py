@@ -1261,3 +1261,85 @@ def test_metadata_lowering_uses_static_storage() -> None:
         sum(g.name.startswith(".irx.schema.") for g in ir.global_variables)
         == 1
     )
+
+
+def test_mapped_layout_uses_imported_template_identity() -> None:
+    """
+    title: Store concrete fields from an aliased template in schema order.
+    """
+    mutable = astx.MutabilityKind.mutable
+    fields = astx.AnnotationSlot("F", "Field", "*", DECL)
+    item = astx.AnnotationSlot("T", "Any", "required", DECL)
+    series = astx.ClassDefStmt(
+        "Column",
+        annotation_contract=contract("Column", item),
+        attributes=[
+            astx.VariableDeclaration("value", name("T"), mutability=mutable)
+        ],
+    )
+    record = astx.ClassDefStmt(
+        "Record",
+        annotation_contract=contract(
+            "Record",
+            astx.AnnotationSlot(None, "Group", "required", DECL, (fields,)),
+        ),
+        attributes=[
+            astx.VariableDeclaration(
+                "F",
+                astx.AnnotationSpread("F", True, loc=USE),
+                mutability=mutable,
+            )
+        ],
+    )
+    mapped = astx.AnnotationApply(
+        name("MapTypes"), (name("F"), name("Remote")), loc=USE
+    )
+    frame = astx.ClassDefStmt(
+        "Frame",
+        annotation_contract=contract("Frame", fields),
+        attributes=[
+            astx.VariableDeclaration(
+                "columns",
+                astx.AnnotationApply(name("Record"), (mapped,), loc=USE),
+                mutability=mutable,
+            )
+        ],
+    )
+    root = make_parsed_module(
+        "app",
+        astx.ImportFromStmt(
+            module="lib", names=[astx.AliasExpr("Column", "Remote")]
+        ),
+        astx.ClassDefStmt("Column"),
+        record,
+        frame,
+    )
+    use = astx.AnnotationApply(
+        name("Frame"),
+        (astx.Float32(), astx.Int64()),
+        labels=("score", "id"),
+        loc=USE,
+    )
+    root.ast.type_aliases = (astx.TypeAliasDecl("Scores", use, loc=USE),)
+    session = analyze_modules(
+        root, StaticImportResolver({"lib": make_parsed_module("lib", series)})
+    )
+    (layout,) = (
+        node
+        for node in session.root.ast.nodes
+        if isinstance(node, astx.ClassDefStmt)
+        and node.name.startswith("Record$")
+    )
+    attrs = layout.attributes.nodes
+    assert [field.name for field in attrs] == ["score", "id"]
+    for field, scalar in zip(attrs, (astx.Float32, astx.Int64), strict=True):
+        column = field.type_
+        assert (
+            isinstance(column, astx.ClassType) and column.module_key == "lib"
+        )
+        concrete = next(
+            node
+            for node in session.modules["lib"].ast.nodes
+            if isinstance(node, astx.ClassDefStmt) and node.name == column.name
+        )
+        assert isinstance(concrete.attributes[0].type_, scalar)
