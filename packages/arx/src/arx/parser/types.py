@@ -211,7 +211,7 @@ class TypeParserMixin(ParserMixinBase):
           target: Qualified class name.
         returns: Located annotation application.
         """
-        group = self.parse_argument_group()
+        group = self.parse_static_arguments("]")
         return astx.AnnotationApply(
             target,
             group.arguments,
@@ -220,9 +220,12 @@ class TypeParserMixin(ParserMixinBase):
             end_loc=group.end_loc,
         )
 
-    def parse_argument_group(self) -> astx.AnnotationGroup:
+    @typechecked
+    def parse_static_arguments(self, close: str) -> astx.AnnotationGroup:
         """
-        title: Parse nested argument brackets and preserve field names.
+        title: Parse static arguments for a type, base or call.
+        parameters:
+          close: Closing bracket or angle delimiter.
         returns: Located group with ordered names and arguments.
         """
         loc = self.tokens.cur_tok.location
@@ -231,40 +234,47 @@ class TypeParserMixin(ParserMixinBase):
         arguments: list[astx.DataType] = []
         labels: list[str | None] = []
         try:
-            self._consume_operator("[")
-            while not self._is_operator("]"):
+            self._consume_operator("<" if close == ">" else "[")
+            if close == ">" and self._is_operator(close):
+                raise ParserException("empty template argument list", loc)
+            while not self._is_operator(close):
                 label = None
                 if (
-                    self.tokens.cur_tok.kind == TokenKind.identifier
+                    close == "]"
+                    and self.tokens.cur_tok.kind == TokenKind.identifier
                     and self._peek_token().value == ":"
                 ):
                     label = str(self.tokens.cur_tok.value)
                     self.tokens.get_next_token()
                     self._consume_operator(":")
                 labels.append(label)
-                arguments.append(self.parse_shape_argument())
-                if self._is_operator("]"):
+                arguments.append(self.parse_shape_argument(angle=close == ">"))
+                if self._is_operator(close):
                     break
                 self._consume_operator(",")
         finally:
             self.tokens.ignore_indentation = previous
         end = self.tokens.cur_tok.location
-        self._consume_operator("]")
+        self._consume_operator(close)
         return astx.AnnotationGroup(
             tuple(arguments), tuple(labels), loc=loc, end_loc=end
         )
 
-    def parse_shape_argument(self) -> astx.DataType:
+    def parse_shape_argument(self, *, angle: bool = False) -> astx.DataType:
         """
         title: Read a complete type, group, or signed compile-time integer.
+        parameters:
+          angle: Whether this is an explicit call or base argument.
         returns: Argument at this position.
         """
         loc = self.tokens.cur_tok.location
+        if angle and self.tokens.cur_tok.value in (".", "["):
+            raise ParserException("expected a type or integer", loc)
         if self._is_operator("."):
             self.consume_ellipsis()
             return astx.AnnotationEllipsis(loc=loc)
         if self._is_operator("["):
-            return self.parse_argument_group()
+            return self.parse_static_arguments("]")
         if (
             self.tokens.cur_tok.kind == TokenKind.int_literal
             or self._is_operator("-")
@@ -279,7 +289,10 @@ class TypeParserMixin(ParserMixinBase):
             self.tokens.get_next_token()
             return astx.LiteralInteger(number, loc=loc)
         item = self.parse_type(
-            allow_union=True, type_context=TypeUseContext.NESTED
+            allow_union=True,
+            type_context=TypeUseContext.TEMPLATE_ARGUMENT
+            if angle
+            else TypeUseContext.NESTED,
         )
         item.loc = copy.copy(loc)
         previous = self.tokens.position - 2
@@ -293,7 +306,7 @@ class TypeParserMixin(ParserMixinBase):
         ):
             item.loc.end_line = last.location.line
             item.loc.end_col = last.location.col + len(
-                last.get_name()
+                str(last.value)
                 if last.kind != TokenKind.none_literal
                 else "none"
             )

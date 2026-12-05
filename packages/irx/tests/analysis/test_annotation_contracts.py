@@ -613,3 +613,43 @@ def test_table_io_rejects_nominal_frame_after_binding(write: bool) -> None:
     )
     with pytest.raises(SemanticError, match="invalid table I/O capability"):
         analyze_modules(module, StaticImportResolver({}))
+
+
+def test_explicit_base_interns_canonical_layout_in_owner() -> None:
+    """
+    title: A fixed base and an alias share one layout across repeated sessions.
+    """
+    shape = contract("Window", value_slot("N"))
+    shape.explicit_parameters = True
+    base = astx.ClassDefStmt("Window", annotation_contract=shape)
+    library = make_parsed_module("lib", base)
+    mapping = astx.SpecializedBase(
+        astx.AnnotationApply(
+            name("lib", "Window"), (astx.LiteralInteger(-128),), loc=USE
+        )
+    )
+    child = astx.ClassDefStmt("Small", bases=[mapping])
+    root = make_parsed_module(
+        "app", astx.ImportStmt([astx.AliasExpr("lib")]), child
+    )
+    root.ast.type_aliases = (
+        alias("Again", name("lib", "Window"), astx.LiteralInteger(-128)),
+    )
+    for _ in range(2):
+        session = analyze_modules(root, StaticImportResolver({"lib": library}))
+        layouts = [
+            n
+            for n in session.modules["lib"].ast.nodes
+            if isinstance(n, astx.ClassDefStmt)
+        ]
+        assert len(layouts) == 1
+        decl = next(
+            n
+            for n in session.modules["app"].ast.nodes
+            if isinstance(n, astx.ClassDefStmt)
+        )
+        applied = decl.bases.nodes[0]
+        assert applied.module_key == "lib"
+        assert applied.name == layouts[0].name
+        assert child.bases.nodes[0] is mapping
+        assert base.name == "Window"

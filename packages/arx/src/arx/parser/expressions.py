@@ -773,7 +773,7 @@ class ExpressionParserMixin(ParserMixinBase):
         self,
         id_name: str,
         id_loc: astx.SourceLocation,
-        template_args: tuple[astx.DataType, ...] | None,
+        template_args: astx.AnnotationGroup | None,
     ) -> astx.AST:
         """
         title: Parse an identifier-led call up to the closing parenthesis.
@@ -923,13 +923,17 @@ class ExpressionParserMixin(ParserMixinBase):
         if id_name in self.known_class_names and not self._name_is_shadowed(
             id_name
         ):
-            if template_args is not None:
-                raise ParserException(
-                    "class construction does not accept template arguments"
-                )
-            return astx.ClassConstruct(
+            construct = astx.ClassConstruct(
                 id_name, tuple(args), keywords=tuple(keywords), loc=id_loc
             )
+            if template_args is not None:
+                construct.specialization = astx.AnnotationApply(
+                    astx.AnnotationName((id_name,), loc=id_loc),
+                    template_args.arguments,
+                    loc=id_loc,
+                    end_loc=template_args.end_loc,
+                )
+            return construct
 
         call = astx.FunctionCall(
             id_name, args, loc=id_loc, keywords=tuple(keywords)

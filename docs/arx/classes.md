@@ -40,6 +40,68 @@ class Math:
     return value
 ```
 
+## Generic classes
+
+Declare class parameters on a separate line with `@<...>`. A bare `T` has the
+same meaning as `T: Type`. Use `T: i32` to require that exact type,
+`T: i32 | i64` to allow either type, and `N: Value[i32]` for a compile-time
+integer in the signed 32-bit range. Method parameters introduced by a second
+`@<...>` have their own scope and must have distinct names from class binders.
+
+```arx
+@<T>
+class Box:
+  item: T
+
+  fn __init__(self, item: T) -> none:
+    self.item = item
+
+  fn get(self) -> T:
+    return self.item
+
+fn example() -> i32:
+  first: auto = Box<i32>(7)
+  second: Box[i32] = Box(8)
+  return first.get() + second.get()
+```
+
+In `Box<i32>(7)`, the compiler selects the layout from `i32` and checks the
+initializer against `7`. The type annotation is spelled `Box[i32]`. Omit the
+static arguments on a constructor when its local destination specifies the same
+class and all its arguments. With `auto`, supply the arguments explicitly. An
+explicit selection must satisfy the destination's ordinary assignment rules.
+Renamed imports and qualified names such as `pkg.Box<i32>(7)` select the class
+in its defining module.
+
+### Specializing a base
+
+```arx
+@<A, B, N: Value[i32]>
+class Pair:
+  first: A
+  second: B
+
+  fn width(self) -> i32:
+    return N
+
+@<X, Y>
+class Swapped(Pair<Y, X, 4>):
+  tag: i32
+
+class IntPair(Pair<i32, i32, 4>):
+  tag: i32
+```
+
+Supply every argument of a generic base, even if the derived header uses the
+same parameter names. Each position can fix, forward, repeat or nest a type. For
+example, `Pair[bool, i64, 2]` can occupy one type position in a base list. The
+compiler checks forwarded domains at the declaration. Every permitted type or
+integer must fit its base slot. `IntPair()` needs no static arguments.
+`Swapped<i32, bool>()` inherits `first: bool` and `second: i32`. Both paths
+through a diamond must agree on the specialization of their shared ancestor.
+Ordinary override, visibility and initialization rules apply to the resulting
+members.
+
 ## Reusable annotation contracts
 
 A class can specify how callers write its type arguments. Declare a contract at
@@ -102,13 +164,13 @@ such base, supplies the position names.
 
 ### Type and value parameters
 
-`Any` accepts a complete type. `Value[i64]` accepts a compile-time integer
-representable as an `i64`. Inside the class, a type parameter can annotate a
-field or method and a value parameter can appear in an expression. Each distinct
-value selects its own specialization.
+A bare type parameter accepts a complete type. `Value[i64]` accepts a
+compile-time integer representable as an `i64`. Inside the class, a type
+parameter can annotate a field or method and a value parameter can appear in an
+expression. Each distinct value selects its own specialization.
 
 ```arx
-@[T: Any, N: Value[i64]]
+@<T, N: Value[i64]>
 class Window:
   fill: T
 
@@ -121,7 +183,7 @@ class Window:
 
 fn example() -> i64:
   four: Window[i32, 4] = Window(7)
-  two: auto = Window[i32, 2](7)
+  two: auto = Window<i32, 2>(7)
   return four.width() + two.width()
 ```
 

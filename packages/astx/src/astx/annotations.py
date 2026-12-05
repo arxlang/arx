@@ -74,6 +74,8 @@ class AnnotationSlot:
       loc: Physical source coordinates.
       children: Slots within a nested bracket group.
       value_type: Declared integer type of a constant parameter.
+      bound: Constraint on a type argument.
+      bound_loc: Position of an explicit constraint.
     """
 
     name: str | None
@@ -82,6 +84,8 @@ class AnnotationSlot:
     loc: SourceLocation
     children: tuple["AnnotationSlot", ...] = ()
     value_type: DataType | None = None
+    bound: DataType | None = None
+    bound_loc: SourceLocation | None = None
 
     def render(self) -> str:
         """
@@ -93,6 +97,8 @@ class AnnotationSlot:
             kind = (
                 "[" + ", ".join(slot.render() for slot in self.children) + "]"
             )
+        elif self.bound is not None:
+            kind = str(self.bound)
         elif self.value_type is not None:
             kind += f"[{type(self.value_type).__name__}]"
         prefix = f"{self.name}: " if self.name else ""
@@ -122,6 +128,7 @@ class AnnotationContractDecl(StatementType):
       kind: Node or slot kind.
       name: Source declaration name.
       alternatives: Ordered argument patterns.
+      explicit_parameters: Whether generic bases require explicit mappings.
     """
 
     def __init__(
@@ -129,6 +136,7 @@ class AnnotationContractDecl(StatementType):
         name: str,
         alternatives: tuple[AnnotationPattern, ...],
         *,
+        explicit_parameters: bool = False,
         loc: SourceLocation,
     ) -> None:
         """
@@ -136,11 +144,13 @@ class AnnotationContractDecl(StatementType):
         parameters:
           name: Source declaration name.
           alternatives: Ordered argument patterns.
+          explicit_parameters: Whether the header declares its own parameters.
           loc: Physical source coordinates.
         """
         super().__init__(loc=loc)
         self.kind: ASTKind = ASTKind.AnnotationContractDeclKind
         self.name: str = name
+        self.explicit_parameters: bool = explicit_parameters
         self.alternatives: tuple[AnnotationPattern, ...] = alternatives
 
     def get_struct(self, simplified: bool = False) -> ReprStruct:

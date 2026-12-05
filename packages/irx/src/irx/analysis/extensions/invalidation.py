@@ -39,6 +39,8 @@ def invalidate_facts(root: astx.AST) -> bool:
                 ),
             ):
                 annotations = True
+            if not annotations and isinstance(value, astx.ClassDefStmt):
+                annotations = any("." in b.name for b in value.bases)
             info = getattr(value, "semantic", None)
             if isinstance(info, SemanticInfo):
                 info.facts.invalidate(value)

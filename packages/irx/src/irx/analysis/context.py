@@ -366,7 +366,7 @@ class SemanticContext:
     @contextmanager
     @typechecked
     def specialization_scope(
-        self, function: SemanticFunction
+        self, function: SemanticFunction | SemanticClass
     ) -> Generator[None, None, None]:
         """
         title: Analyze a specialization in its defining lexical environment.
@@ -387,7 +387,11 @@ class SemanticContext:
         if root is not None:
             scopes.push("module").symbols.update(root.symbols)
         self.scopes = scopes
-        owner = function.signature.metadata.get("class_name")
+        owner = (
+            None
+            if isinstance(function, SemanticClass)
+            else function.signature.metadata.get("class_name")
+        )
         self.current_class = (
             self.get_class(function.module_key, owner)
             if isinstance(owner, str)

@@ -299,12 +299,14 @@ class DeclarationParserMixin(ParserMixinBase):
         self,
         prefix: astx.AnnotationName | astx.AnnotationPattern | None = None,
         *,
+        template_params: tuple[astx.TemplateParam, ...] = (),
         interface: bool = False,
     ) -> astx.ClassDefStmt | astx.ClassInterfaceDecl:
         """
         title: Parse one class declaration.
         parameters:
           prefix: Selected contract or inline annotation pattern.
+          template_params: Parameters declared in the angle header.
           interface: Whether to parse bodyless interface methods.
         returns: Parsed one class declaration.
         """
@@ -323,6 +325,46 @@ class DeclarationParserMixin(ParserMixinBase):
             if isinstance(prefix, astx.AnnotationPattern)
             else prefix
         )
+        if template_params:
+            if contract is not None or interface:
+                raise ParserException(
+                    "class template requires one header on a source class",
+                    class_loc,
+                )
+            slots = []
+            for param in template_params:
+                bound = param.bound
+                if isinstance(
+                    bound, astx.AnnotationApply
+                ) and bound.target.parts == ("Value",):
+                    if len(bound.arguments) != 1 or bound.labels != (None,):
+                        raise ParserException(
+                            "Value requires one type", param.loc
+                        )
+                    slot = astx.AnnotationSlot(
+                        param.name,
+                        "Value",
+                        "required",
+                        param.loc,
+                        value_type=bound.arguments[0],
+                        bound_loc=param.bound_loc,
+                    )
+                else:
+                    slot = astx.AnnotationSlot(
+                        param.name,
+                        "Any",
+                        "required",
+                        param.loc,
+                        bound=bound,
+                        bound_loc=param.bound_loc,
+                    )
+                slots.append(slot)
+            contract = astx.AnnotationContractDecl(
+                class_name,
+                (astx.AnnotationPattern(tuple(slots)),),
+                explicit_parameters=True,
+                loc=template_params[0].header_loc or class_loc,
+            )
         bases: list[astx.ClassType] = []
         if self._is_operator("("):
             self._consume_operator("(")
@@ -332,10 +374,28 @@ class DeclarationParserMixin(ParserMixinBase):
             while True:
                 if self.tokens.cur_tok.kind != TokenKind.identifier:
                     raise ParserException("Parser: Expected base class name.")
-                base = astx.ClassType(cast(str, self.tokens.cur_tok.value))
-                base.loc = self.tokens.cur_tok.location
-                bases.append(base)
-                self.tokens.get_next_token()
+                target = self.parse_annotation_name()
+                if self._is_operator("<"):
+                    self.in_annotation_class = True
+                    try:
+                        group = self.parse_static_arguments(">")
+                    finally:
+                        self.in_annotation_class = False
+                    bases.append(
+                        astx.SpecializedBase(
+                            astx.AnnotationApply(
+                                target,
+                                group.arguments,
+                                labels=group.labels,
+                                loc=target.loc,
+                                end_loc=group.end_loc,
+                            )
+                        )
+                    )
+                else:
+                    base = astx.ClassType(".".join(target.parts))
+                    base.loc = target.loc
+                    bases.append(base)
 
                 if self._is_operator(")"):
                     break
@@ -831,41 +891,6 @@ class DeclarationParserMixin(ParserMixinBase):
         header.end_col = end.col + 1
         self._consume_operator(">")
         return tuple(template_params)
-
-    def parse_template_argument_list(
-        self,
-    ) -> tuple[astx.DataType, ...]:
-        """
-        title: Parse one explicit template-argument list.
-        returns: Parsed one explicit template-argument list.
-        """
-        self._consume_operator("<")
-        self._skip_template_layout()
-
-        if self._is_operator(">"):
-            raise ParserException(
-                "empty template argument list is not allowed"
-            )
-
-        template_args: list[astx.DataType] = []
-        while True:
-            loc = self.tokens.cur_tok.location
-            argument = self.parse_type(
-                allow_union=True,
-                type_context=TypeUseContext.TEMPLATE_ARGUMENT,
-            )
-            argument.loc = loc
-            template_args.append(argument)
-            self._skip_template_layout()
-            if self._is_operator(">"):
-                break
-            self._consume_operator(",")
-            self._skip_template_layout()
-            if self._is_operator(">"):
-                break
-
-        self._consume_operator(">")
-        return tuple(template_args)
 
     def parse_class_modifiers(self) -> ParsedAnnotation:
         """

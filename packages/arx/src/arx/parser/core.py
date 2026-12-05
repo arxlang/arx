@@ -228,14 +228,11 @@ class ParserCore(ParserMixinBase):
                     allow_module_docstring = False
                     continue
                 if self.tokens.cur_tok.kind == TokenKind.kw_class:
-                    if prefixes.template_params:
-                        raise ParserException(
-                            "template parameter blocks are only allowed "
-                            "before functions or methods"
-                        )
                     tree.nodes.append(
                         self.parse_class_decl(
-                            prefixes.contract, interface=interface
+                            prefixes.contract,
+                            template_params=prefixes.template_params,
+                            interface=interface,
                         )
                     )
                     allow_module_docstring = False
@@ -643,7 +640,7 @@ class ParserCore(ParserMixinBase):
 
     def _parse_template_args_for_call(
         self,
-    ) -> tuple[astx.DataType, ...] | None:
+    ) -> astx.AnnotationGroup | None:
         """
         title: Parse explicit template arguments only for call syntax.
         returns: Parsed explicit template arguments only for call syntax.
@@ -662,7 +659,7 @@ class ParserCore(ParserMixinBase):
         committed = False
         try:
             try:
-                arguments = self.parse_template_argument_list()
+                arguments = self.parse_static_arguments(">")
             except ParserException:
                 return None
             if self._is_operator("("):

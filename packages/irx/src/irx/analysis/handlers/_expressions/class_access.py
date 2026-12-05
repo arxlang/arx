@@ -12,6 +12,11 @@ import astx
 
 from public import private
 
+from irx.analysis.annotations import (
+    AnnotationSite,
+    AnnotationTree,
+    resolve_annotation,
+)
 from irx.analysis.borrows import analyze_call_borrow_operand
 from irx.analysis.builtin_file import (
     is_native_file_class,
@@ -163,6 +168,27 @@ class ExpressionClassAccessVisitorMixin(ExpressionClassSupportVisitorMixin):
                 )
             return
         if isinstance(node.specialization, astx.ClassType):
+            resolver = self.context.annotations
+            key = (
+                node.specialization.module_key or "",
+                node.specialization.name,
+            )
+            if resolver and key in resolver.origins:
+                module = self.context.current_module_key
+                assert module is not None
+                target = resolver.lookup(
+                    module, tuple(node.class_name.split("."))
+                )
+                if (
+                    target != resolver.origins[key]
+                    or self.context.scopes.resolve(node.class_name) is not None
+                ):
+                    self.context.diagnostics.add(
+                        "specialization does not match constructor",
+                        node=node,
+                        code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+                    )
+                    return
             concrete = self._resolve_class_from_type(
                 node.specialization,
                 node=node,
@@ -210,6 +236,37 @@ class ExpressionClassAccessVisitorMixin(ExpressionClassSupportVisitorMixin):
         }:
             return False
         expected = self.context.annotation_constructors.get(id(node))
+        args = astx.get_template_args(node)
+        resolver = self.context.annotations
+        if (
+            binding.kind == "annotation_class"
+            and args is not None
+            and resolver is not None
+        ):
+            module = self.context.current_module_key
+            assert module is not None
+            key = binding.annotation_class_key
+            assert key is not None
+            name = key[1]
+            source = astx.AnnotationApply(
+                astx.AnnotationName((name,), loc=node.loc),
+                args,
+                loc=node.loc,
+                end_loc=getattr(node, "template_args_end_loc", node.loc),
+            )
+            use = AnnotationTree(resolver, module).application(source)
+            selected = (
+                resolve_annotation(
+                    use, self.context, site=AnnotationSite.LOCAL, target=key
+                )
+                if use is not None
+                else None
+            )
+            if not isinstance(selected, astx.ClassType):
+                self._set_type(node, FailedInferenceType())
+                return True
+            cast(SemanticAnalyzerCore, self).publish_annotation_classes()
+            expected = binding.qualified_name, selected
         if (
             binding.kind == "annotation_class"
             and expected
@@ -241,6 +298,15 @@ class ExpressionClassAccessVisitorMixin(ExpressionClassSupportVisitorMixin):
           node: Syntax node to process.
           class_: Class being processed.
         """
+        resolver = self.context.annotations
+        if astx.get_template_args(node) is not None and (
+            resolver is None
+            or (class_.module_key, class_.name) not in resolver.origins
+        ):
+            self.context.diagnostics.add(
+                "ordinary class does not accept static arguments", node=node
+            )
+            return
         resolve_definition = getattr(self, "_resolve_class_definition", None)
         if callable(resolve_definition) and not class_.is_resolved:
             class_ = resolve_definition(class_)

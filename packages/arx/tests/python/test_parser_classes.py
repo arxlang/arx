@@ -665,3 +665,38 @@ def test_contract_label_requires_a_constraint() -> None:
     """
     with pytest.raises(ParserException, match="Any"):
         _parse_module("type Shape[element]\n")
+
+
+def test_located_class_application() -> None:
+    """
+    title: Keep class constraints and locate nested and signed operands.
+    """
+    module = _parse_module("""@<T: Type, S: i16 | i32, N: Value[i8]>
+class Child(pkg.Base<Box[S], -2, T>):
+  size: i32
+
+fn main() -> i32:
+  obj: auto = Child<i64, i32, -1>(7)
+  return 0
+""")
+    child, main = module.nodes
+    assert isinstance(child, astx.ClassDefStmt)
+    contract = child.annotation_contract
+    assert isinstance(contract, astx.AnnotationContractDecl)
+    assert contract.explicit_parameters
+    t, s, n = contract.alternatives[0].slots
+    assert isinstance(t.bound, astx.UniversalTypeBound)
+    assert isinstance(s.bound, astx.UnionType)
+    assert isinstance(n.value_type, astx.Int8)
+    base = child.bases.nodes[0]
+    assert isinstance(base, astx.SpecializedBase)
+    assert base.application.target.parts == ("pkg", "Base")
+    nested, number, _ = base.application.arguments
+    assert isinstance(nested, astx.AnnotationApply)
+    assert isinstance(number, astx.LiteralInteger) and number.value == -2
+    assert number.loc.col == 30
+    call = main.body.nodes[0].value
+    assert isinstance(call, astx.ClassConstruct)
+    assert isinstance(call.specialization, astx.AnnotationApply)
+    assert len(call.specialization.arguments) == 3
+    assert len(call.args) == 1

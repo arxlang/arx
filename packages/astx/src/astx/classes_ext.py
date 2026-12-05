@@ -15,6 +15,7 @@ from public import public
 import astx
 
 from astx.annotations import (
+    AnnotationApply,
     AnnotationContractDecl,
     AnnotationName,
 )
@@ -85,6 +86,41 @@ class ClassType(AnyType):
         key = f"CLASS-TYPE[{self.name}]"
         value = self.qualified_name or self.name
         return self._prepare_struct(key, value, simplified)
+
+
+@public
+@typechecked
+class SpecializedBase(ClassType):
+    """
+    title: Preserve the static argument mapping on a declared base.
+    attributes:
+      application: Located target and arguments in the derived class scope.
+      name: Qualified spelling of the source base.
+      resolved_name: Name selected during resolution.
+      module_key: Module containing the resolved declaration.
+      qualified_name: Semantic identity of the resolved base.
+      ancestor_qualified_names: Resolved ancestor identities.
+      loc: Position of the base application.
+    """
+
+    def __init__(self, application: AnnotationApply) -> None:
+        """
+        title: Record a base application for nominal class elaboration.
+        parameters:
+          application: Base name with its ordered static arguments.
+        """
+        super().__init__(".".join(application.target.parts))
+        self.application: AnnotationApply = application
+        self.loc: astx.SourceLocation = application.loc
+
+    def get_struct(self, simplified: bool = False) -> astx.base.ReprStruct:
+        """
+        title: Render the complete base mapping.
+        parameters:
+          simplified: Whether to omit source metadata.
+        returns: Structure of the base application.
+        """
+        return self.application.get_struct(simplified)
 
 
 @typechecked
@@ -367,6 +403,7 @@ class ClassConstruct(astx.DataType):
         class_name: str,
         args: tuple[astx.DataType, ...] = (),
         *,
+        specialization: AnnotationApply | None = None,
         keywords: tuple[astx.KeywordArgument, ...] = (),
         loc: astx.SourceLocation = NO_SOURCE_LOCATION,
     ) -> None:
@@ -375,11 +412,12 @@ class ClassConstruct(astx.DataType):
         parameters:
           class_name: Name of class.
           args: Arguments supplied to the operation.
+          specialization: Static arguments selected by the caller.
           keywords: Keywords.
           loc: Source coordinates associated with the node.
         """
         super().__init__(loc=loc)
-        self.specialization: astx.DataType | None = None
+        self.specialization: astx.DataType | None = specialization
         self.class_name = class_name
         self.args = args
         self.keywords = keywords

@@ -258,7 +258,7 @@ class ParserMixinBase:
 
     def _parse_template_args_for_call(
         self,
-    ) -> tuple[astx.DataType, ...] | None:
+    ) -> astx.AnnotationGroup | None:
         """
         title: Parse explicit template arguments only for call syntax.
         returns: Parsed explicit template arguments only for call syntax.
@@ -434,12 +434,14 @@ class ParserMixinBase:
         self,
         prefix: astx.AnnotationName | astx.AnnotationPattern | None = None,
         *,
+        template_params: tuple[astx.TemplateParam, ...] = (),
         interface: bool = False,
     ) -> astx.ClassDefStmt | astx.ClassInterfaceDecl:
         """
         title: Parse one class declaration.
         parameters:
           prefix: Selected contract or inline annotation pattern.
+          template_params: Parameters declared in the angle header.
           interface: Whether to parse bodyless interface methods.
         returns: Parsed one class declaration.
         """
@@ -460,13 +462,14 @@ class ParserMixinBase:
         del body_indent
         raise NotImplementedError
 
-    def parse_template_argument_list(
-        self,
-    ) -> tuple[astx.DataType, ...]:
+    def parse_static_arguments(self, close: str) -> astx.AnnotationGroup:
         """
         title: Parse one explicit template-argument list.
+        parameters:
+          close: Closing delimiter.
         returns: Parsed one explicit template-argument list.
         """
+        del close
         raise NotImplementedError
 
     def parse_if_stmt(self) -> astx.IfStmt:

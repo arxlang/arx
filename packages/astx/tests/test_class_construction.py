@@ -97,3 +97,42 @@ def test_function_call_materializes_iterable_once() -> None:
     assert tuple(call.args) == (value,)
     with pytest.raises(TypeCheckError):
         astx.FunctionCall("f", (item for item in (value, 1)))  # type: ignore[arg-type]
+
+
+def test_specialized_base_and_constructor_keep_application() -> None:
+    """
+    title: Keep qualified static operands separate from runtime arguments.
+    """
+    loc = astx.SourceLocation(3, 5)
+    end = astx.SourceLocation(3, 20)
+    args = (astx.Int32(), astx.LiteralInteger(-3))
+    application = astx.AnnotationApply(
+        astx.AnnotationName(("pkg", "Box"), loc=loc),
+        args,
+        loc=loc,
+        end_loc=end,
+    )
+    base = astx.SpecializedBase(application)
+    assert (
+        astx.ClassConstruct(
+            "pkg.Box", specialization=application
+        ).specialization
+        is application
+    )
+    assert base.name == "pkg.Box"
+    assert base.loc == loc
+    assert base.get_struct() == application.get_struct()
+    assert astx.ClassDefStmt("Child", bases=[base]).bases.nodes == [base]
+    call = astx.FunctionCall("Alias", [astx.LiteralInteger(8)])
+    astx.set_template_args(
+        call, astx.AnnotationGroup(args, (None, None), loc=loc, end_loc=end)
+    )
+    assert astx.get_template_args(call) == args
+    assert getattr(call, "template_args_end_loc") == end
+    with pytest.raises(TypeCheckError):
+        astx.SpecializedBase(astx.Int32())  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="positional"):
+        astx.set_template_args(
+            call,
+            astx.AnnotationGroup(args, (None, "label"), loc=loc, end_loc=end),
+        )
