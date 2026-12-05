@@ -124,6 +124,15 @@ class TypeParserMixin(ParserMixinBase):
                 self.tokens.cur_tok.location,
             )
 
+        if target == "template parameter" and (
+            self.tokens.cur_tok.value in _BUILTIN_TYPE_NAMES
+            or self.tokens.cur_tok.value in self.builtin_type_bindings
+        ):
+            raise ParserException(
+                "template parameter conflicts with a builtin type",
+                self.tokens.cur_tok.location,
+            )
+
     def is_type_alias_decl_start(self) -> bool:
         """
         title: Return whether the current token starts a type alias.
@@ -628,7 +637,25 @@ class TypeParserMixin(ParserMixinBase):
             if allow_template_vars:
                 template_bound = self._lookup_template_bound(type_name)
 
-            if type_name == "Callable":
+            if (
+                type_name == "Type"
+                and type_context is TypeUseContext.TEMPLATE_BOUND
+                and self._peek_token().value not in (".", "[")
+            ):
+                if (
+                    type_name in self.known_class_names
+                    or type_name in self.imported_type_names
+                    or type_name in self.type_aliases
+                    or type_name in self.forward_aliases
+                ):
+                    raise ParserException(
+                        "ambiguous bound 'Type', omit the bound or rename "
+                        "the conflicting declaration",
+                        type_location,
+                    )
+                self.tokens.get_next_token()
+                type_ = astx.UniversalTypeBound(loc=type_location)
+            elif type_name == "Callable":
                 type_ = self.parse_callable_type(
                     allow_template_vars=allow_template_vars
                 )
@@ -833,6 +860,7 @@ class TypeParserMixin(ParserMixinBase):
             TypeUseContext.VARIABLE,
             TypeUseContext.INLINE_VARIABLE,
             TypeUseContext.FIELD,
+            TypeUseContext.TEMPLATE_ARGUMENT,
             TypeUseContext.PARAMETER,
             TypeUseContext.RETURN,
         }

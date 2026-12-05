@@ -313,3 +313,21 @@ def test_keyword_call_model_preserves_order_and_validates_items() -> None:
         astx.KeywordArgument("file", "not an expression")  # type: ignore[arg-type]
     with pytest.raises(TypeCheckError):
         FunctionCall("open", [], keywords=(keywords[0], 123))  # type: ignore[arg-type]
+
+
+def test_template_parameter_default() -> None:
+    """
+    title: Direct AST construction retains the same universal constraint.
+    """
+    param = astx.TemplateParam("T")
+    explicit = astx.TemplateParam("T", astx.UniversalTypeBound())
+    assert param.bound is not explicit.bound
+    assert param.bound.get_struct(True) == explicit.bound.get_struct(True)
+    prototype = FunctionPrototype("f", Arguments(), astx.Int32())
+    astx.set_template_params(prototype, (param,))
+    rendered = FunctionDef(prototype, Block()).to_yaml(simplified=True)
+    assert "UNIVERSAL-TYPE-BOUND" in rendered
+    with pytest.raises(ValueError, match="requires a name"):
+        astx.TemplateParam("")
+    with pytest.raises(TypeError, match="bound must be a type"):
+        astx.TemplateParam("T", "Type")  # type: ignore[arg-type]

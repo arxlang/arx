@@ -22,8 +22,6 @@ _SPECIALIZATION_ANALYZED_ATTR = "irx_template_specialization_analyzed"
 
 _OWNER_MODULE_ATTR = "irx_owner_module"
 
-_TEMPLATE_PREPARED_ATTR = "irx_template_specializations_prepared"
-
 
 @typechecked
 class TemplateStateVisitorMixin(TemplateSupportVisitorMixin):
@@ -51,7 +49,9 @@ class TemplateStateVisitorMixin(TemplateSupportVisitorMixin):
             seen.add(current_id)
             if hasattr(current, "semantic"):
                 delattr(current, "semantic")
-            for value in vars(current).values():
+            for name, value in vars(current).items():
+                if name in {_OWNER_MODULE_ATTR, "parent"}:
+                    continue
                 if isinstance(value, astx.AST):
                     clear(value)
                     continue
@@ -81,12 +81,8 @@ class TemplateStateVisitorMixin(TemplateSupportVisitorMixin):
             if current_id in seen:
                 return
             seen.add(current_id)
-            for attr_name in (
-                _SPECIALIZATION_ANALYZED_ATTR,
-                _TEMPLATE_PREPARED_ATTR,
-            ):
-                if hasattr(current, attr_name):
-                    delattr(current, attr_name)
+            if hasattr(current, _SPECIALIZATION_ANALYZED_ATTR):
+                delattr(current, _SPECIALIZATION_ANALYZED_ATTR)
             for value in vars(current).values():
                 if isinstance(value, astx.AST):
                     clear(value)
@@ -217,29 +213,3 @@ class TemplateStateVisitorMixin(TemplateSupportVisitorMixin):
         if isinstance(owner, astx.Module):
             return owner
         return None
-
-    def _template_specializations_prepared(
-        self,
-        function: SemanticFunction,
-    ) -> bool:
-        """
-        title: Return whether one template function already prepared its
-          clones.
-        parameters:
-          function: Function to process.
-        returns: Whether one template function already prepared its clones.
-        """
-        carrier = function.definition or function.prototype
-        return bool(getattr(carrier, _TEMPLATE_PREPARED_ATTR, False))
-
-    def _mark_template_specializations_prepared(
-        self,
-        function: SemanticFunction,
-    ) -> None:
-        """
-        title: Mark one template function as having prepared its clones.
-        parameters:
-          function: Function to process.
-        """
-        carrier = function.definition or function.prototype
-        setattr(carrier, _TEMPLATE_PREPARED_ATTR, True)

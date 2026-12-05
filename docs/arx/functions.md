@@ -125,12 +125,32 @@ fn main() -> i32:
 
 ## Template Functions
 
-Function templates use an `@<...>` block on the line immediately before the
-function declaration. Each template parameter must declare a bound, and bounds
-may be a single type or a `|` union of concrete types. Module-local type aliases
-can name and compose these bounds; importing aliases from another module is not
-supported. Explicit template arguments are written between the callee name and
-`(`.
+Use `@<T>` or `@<T: Type>` on the line before a function or method. Both let
+each caller select a type. `Type` is a compile-time constraint here. Omitting
+the constraint supplies no argument. Prefer `UPPER_SNAKE_CASE` for template
+names. Mixed-case names remain valid and case-sensitive.
+
+```arx
+@<T>
+fn identity(value: T) -> T:
+  return value
+
+@<T: Type>
+fn forward(value: T) -> T:
+  return identity<T>(value)
+```
+
+Place the opening `<` directly after the callee name. A space before `<` leaves
+it available for comparison. Use `|` to compose unions and module-local aliases
+to name them.
+
+Both `identity(7)` and `forward<i32>(7)` return an `i32`. If no operand
+determines a parameter, supply all type arguments explicitly. A singleton bound
+such as `@<T: i32>` requires exactly that type. A finite bound such as
+`@<T: i8 | i32>` accepts either member individually. An unrestricted parameter
+can select the complete union with `identity<i8 | i32>(7)`. Storage and
+ownership rules apply to every concrete signature. For example, returning a
+borrowed string parameter directly as an owned string is invalid.
 
 Parentheses group a complete type in an annotation or alias and allow multiline
 layout, including unions and nested parameterized types. Continuation
@@ -180,10 +200,16 @@ fn main(
   return 0
 ````
 
-Here `T` is one concrete type, not a union-valued argument. Inferred arguments
-for the same `T` must agree in type; use explicit specialization or casts to
-choose conversions. Each concrete member of a bound must support the function
-body, so define only the numeric group that the operation actually supports.
+Here each call selects one member of `Real`. The inferred types for both
+operands must agree. Use two parameters such as `@<A: Real, B: Real>` when the
+operands vary independently. Arithmetic still checks overflow at the operand
+width before converting the result to a wider return type.
+
+The compiler checks declarations and specializes bodies on demand. A change from
+earlier releases is that an invalid operation for an unused combination can
+remain undetected until a call requests it. Exercise the combinations your API
+promises in tests. Recursive calls to an unrestricted template must preserve its
+type arguments.
 
 Untyped numeric literals and floating literal arithmetic use explicit or
 concrete sibling context first. Otherwise, inference keeps a source default

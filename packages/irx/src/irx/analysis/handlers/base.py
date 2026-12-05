@@ -462,28 +462,6 @@ class SemanticVisitorMixinTypingBase:
         """
         raise NotImplementedError
 
-    def _prepare_function_template_specializations(
-        self,
-        function: SemanticFunction,
-    ) -> None:
-        """
-        title: Prepare concrete specializations for one template function.
-        parameters:
-          function: Function to process.
-        """
-        raise NotImplementedError
-
-    def _analyze_function_template_specializations(
-        self,
-        function: SemanticFunction,
-    ) -> None:
-        """
-        title: Analyze prepared specializations for one template function.
-        parameters:
-          function: Function to process.
-        """
-        raise NotImplementedError
-
     def _set_imports(
         self,
         node: astx.AST,
@@ -1658,6 +1636,15 @@ class SemanticAnalyzerCore(BaseVisitor):
             )
             return FailedInferenceType()
 
+        if isinstance(type_, astx.UniversalTypeBound):
+            if storage_required:
+                self.context.diagnostics.add(
+                    "'Type' is only valid as a template bound",
+                    node=node,
+                    code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+                )
+            return type_
+
         if isinstance(type_, astx.IterationConstraint):
             if storage_required:
                 self.context.diagnostics.add(
@@ -1899,6 +1886,16 @@ class SemanticAnalyzerCore(BaseVisitor):
             self._set_type(type_, type_)
             return type_
         if isinstance(type_, astx.UnionType):
+            if not type_.members or any(
+                isinstance(member, astx.UniversalTypeBound)
+                for member in type_.members
+            ):
+                self.context.diagnostics.add(
+                    "union requires concrete members, use 'Type' alone "
+                    "for a universal bound",
+                    node=type_,
+                    code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+                )
             for member in type_.members:
                 self._resolve_declared_type(
                     member,
@@ -2246,7 +2243,7 @@ class SemanticAnalyzerCore(BaseVisitor):
                     self._predeclare_module_members(module)
                     prepare_templates = getattr(
                         self,
-                        "_prepare_template_specialization_skeletons",
+                        "prepare_template_declarations",
                         None,
                     )
                     if callable(prepare_templates):
@@ -2262,13 +2259,6 @@ class SemanticAnalyzerCore(BaseVisitor):
                         ),
                     ):
                         self.visit(node)
-                analyze_templates = getattr(
-                    self,
-                    "_analyze_prepared_template_specializations",
-                    None,
-                )
-                if callable(analyze_templates):
-                    analyze_templates(module)
                 for node in module.nodes:
                     if not isinstance(
                         node,

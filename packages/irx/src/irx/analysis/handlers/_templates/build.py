@@ -12,10 +12,12 @@ from dataclasses import replace
 
 import astx
 
+from irx.analysis.factories import parameter_allows_write
 from irx.analysis.handlers._templates.state import (
     _OWNER_MODULE_ATTR,
     TemplateStateVisitorMixin,
 )
+from irx.analysis.module_symbols import specialized_function_basename
 from irx.analysis.resolved_nodes import (
     SemanticFunction,
     SemanticSymbol,
@@ -53,7 +55,13 @@ class TemplateBuildVisitorMixin(TemplateStateVisitorMixin):
                 function.module_key,
                 arg_symbol.name,
                 self._substitute_type(arg_symbol.type_, bindings),
-                is_mutable=arg_symbol.is_mutable,
+                is_mutable=(
+                    arg_symbol.is_mutable
+                    if index < hidden_count
+                    else parameter_allows_write(
+                        visible_args[index - hidden_count]
+                    )
+                ),
                 declaration=(
                     definition
                     if index < hidden_count
@@ -96,15 +104,22 @@ class TemplateBuildVisitorMixin(TemplateStateVisitorMixin):
             )
 
         bindings = self._template_bindings_map(function, concrete_args)
-        clone_def = copy.deepcopy(function.definition)
+        # The declaration sidecars lead back to the specialization cache.
+        # Clone the syntax without traversing previously generated functions.
+        memo: dict[int, object] = {id(owner_module): owner_module}
+        for declaration in (
+            function.definition,
+            function.definition.prototype,
+        ):
+            if (sidecar := getattr(declaration, "semantic", None)) is not None:
+                memo[id(sidecar)] = None
+        clone_def = copy.deepcopy(function.definition, memo)
         self._clear_semantic_sidecars(clone_def)
-        specialization_name = self._template_specialization_name(
-            function,
-            concrete_args,
+        specialization_name = specialized_function_basename(
+            function.name, key.arg_type_names
         )
-        specialization_symbol_name = self._template_specialization_symbol_name(
-            function,
-            concrete_args,
+        specialization_symbol_name = specialized_function_basename(
+            function.signature.symbol_name or function.name, key.arg_type_names
         )
         clone_def.prototype.name = specialization_name
         setattr(clone_def, _OWNER_MODULE_ATTR, owner_module)

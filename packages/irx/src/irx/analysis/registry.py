@@ -385,6 +385,30 @@ class SemanticRegistry:
             for lhs_param, rhs_param in zip(lhs.parameters, rhs.parameters)
         )
 
+    def validate_parameter_borrow(self, argument: astx.Argument) -> None:
+        """
+        title: Check whether a concrete parameter admits its declared borrow.
+        parameters:
+          argument: Parameter after type substitution.
+        """
+        if argument.borrow_access is not None and (
+            not (
+                isinstance(
+                    argument.type_,
+                    (astx.ListType, astx.RuntimeSetType),
+                )
+                or is_numeric_type(argument.type_)
+                or is_boolean_type(argument.type_)
+            )
+            or argument.mutability is not astx.MutabilityKind.constant
+        ):
+            self.context.diagnostics.add(
+                "borrowed parameters require a fixed numeric, "
+                "Boolean, or list binding",
+                node=argument,
+                code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,
+            )
+
     def normalize_function_signature(
         self,
         prototype: astx.FunctionPrototype,
@@ -433,23 +457,11 @@ class SemanticRegistry:
         )
         if borrowing:
             for argument in prototype.args.nodes:
-                if argument.borrow_access is not None and (
-                    not (
-                        isinstance(
-                            argument.type_,
-                            (astx.ListType, astx.RuntimeSetType),
-                        )
-                        or is_numeric_type(argument.type_)
-                        or is_boolean_type(argument.type_)
-                    )
-                    or argument.mutability is not astx.MutabilityKind.constant
-                ):
-                    self.context.diagnostics.add(
-                        "borrowed parameters require a fixed numeric, "
-                        "Boolean, or list binding",
-                        node=argument,
-                        code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,
-                    )
+                if isinstance(
+                    argument.type_, astx.TemplateTypeVar
+                ) and astx.is_template_node(prototype):
+                    continue
+                self.validate_parameter_borrow(argument)
             if (
                 is_extern
                 or seen_default_parameter

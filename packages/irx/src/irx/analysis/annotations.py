@@ -549,6 +549,8 @@ def identity(value: object) -> object:
         ]
     if isinstance(value, astx.ClassType):
         return ["class", value.module_key, value.resolved_name or value.name]
+    if isinstance(value, astx.StructType):
+        return ["struct", value.module_key, value.resolved_name or value.name]
     if isinstance(value, astx.UnionType):
         return [
             "union",

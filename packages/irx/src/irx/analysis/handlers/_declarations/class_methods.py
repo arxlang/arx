@@ -249,8 +249,6 @@ class DeclarationClassMethodVisitorMixin(SemanticVisitorMixinBase):
                 self._analyze_parameter_defaults(function)
             return
         if function.template_params:
-            self._prepare_function_template_specializations(function)
-            self._analyze_function_template_specializations(function)
             return
 
         hidden_parameter_count = len(function.args) - len(

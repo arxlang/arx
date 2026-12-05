@@ -97,3 +97,72 @@ fn test_composed_numeric_bounds() -> none:
   assert add(cast(1, u64), cast(2, u64)) == cast(3, u64)
   assert add(cast(1.0, f32), cast(2.0, f32)) == 3.0
   assert Math.identity(cast(5, u64)) == cast(5, u64)
+
+@<T>
+fn identity(value: T) -> T:
+  ```
+  title: identity
+  summary: Return the selected type unchanged.
+  ```
+  return value
+
+@<Item: Type>
+fn forward(value: Item) -> Item:
+  ```
+  title: forward
+  summary: Forward a type argument from an explicit universal parameter.
+  ```
+  return identity<Item>(value)
+
+@<A: SignedInteger, B: SignedInteger>
+fn add_mixed(a: A, b: B) -> SignedInteger:
+  ```
+  title: add_mixed
+  summary: Add independently selected integer widths.
+  ```
+  return a + b
+
+@<T: list[i32]>
+fn first(values: &T) -> i32:
+  ```
+  title: first
+  summary: Borrow a list through a singleton type bound.
+  ```
+  return values[0]
+
+class Echo:
+  ```
+  title: Echo
+  summary: Exercise an unrestricted instance method.
+  ```
+  @<T: Type>
+  fn echo(self, value: T) -> T:
+    ```
+    title: echo
+    summary: Return the argument with its selected type.
+    ```
+    return value
+
+fn test_universal_bounds() -> none:
+  ```
+  title: test_universal_bounds
+  summary: Compare universal declarations and calls with a whole union.
+  ```
+  assert identity<bool>(true) == forward(true)
+  assert forward<i8>(127) == identity<i8>(127)
+  item: i8 | i32 = 700
+  result: i8 | i32 = identity<i32 | i8>(item)
+  assert result == 700
+  echo: Echo = Echo()
+  assert echo.echo<f64>(1.5) == 1.5
+  assert echo.echo(7) == 7
+
+fn test_independent_and_singleton_bounds() -> none:
+  ```
+  title: test_independent_and_singleton_bounds
+  summary: Select two integer widths independently and borrow a fixed list.
+  ```
+  assert add_mixed<i8, i16>(127, 1) == 128
+  assert add_mixed<i8, i8>(2, 3) == 5
+  values: list[i32] = [7, 9]
+  assert first<list[i32]>(&values) == 7

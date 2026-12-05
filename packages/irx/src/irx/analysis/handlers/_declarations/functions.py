@@ -171,11 +171,7 @@ class DeclarationFunctionVisitorMixin(SemanticVisitorMixinBase):
                 definition if definition is not None else function.definition
             ),
             template_params=tuple(
-                astx.TemplateParam(
-                    param.name,
-                    clone_type(param.bound),
-                    param.loc,
-                )
+                replace(param, bound=clone_type(param.bound))
                 for param in astx.get_template_params(prototype)
             ),
         )

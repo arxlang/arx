@@ -698,6 +698,8 @@ def display_type_name(type_: astx.DataType | None) -> str:
         return " | ".join(
             display_type_name(member) for member in type_.members
         )
+    if isinstance(type_, astx.UniversalTypeBound):
+        return "Type"
     if isinstance(type_, astx.TemplateTypeVar):
         return type_.name
     if isinstance(type_, astx.GeneratorType):
@@ -1581,12 +1583,19 @@ def substitute_type(
     if isinstance(type_, astx.GeneratorType):
         return astx.GeneratorType(substitute_type(type_.yield_type, bindings))
     if isinstance(type_, astx.UnionType):
-        return astx.UnionType(
+        union = astx.UnionType(
             tuple(
                 substitute_type(member, bindings) for member in type_.members
             ),
             alias_name=type_.alias_name,
         )
+        union.loc = type_.loc
+        setattr(
+            union,
+            "semantic",
+            SemanticInfo(numeric_storage=union_storage_type(union)),
+        )
+        return union
     if isinstance(type_, astx.PointerType):
         pointee_type = (
             substitute_type(type_.pointee_type, bindings)

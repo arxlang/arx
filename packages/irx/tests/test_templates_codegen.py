@@ -5,6 +5,7 @@ title: Tests for template-specialization LLVM lowering.
 from __future__ import annotations
 
 import astx
+import pytest
 
 from irx.analysis import analyze_modules
 from irx.analysis.module_symbols import mangle_function_name
@@ -118,9 +119,14 @@ def _int_function(name: str, *body_nodes: astx.AST) -> astx.FunctionDef:
     )
 
 
-def test_translate_modules_lowers_template_function_specialization() -> None:
+@pytest.mark.parametrize("universal", (False, True))
+def test_translate_modules_lowers_template_function_specialization(
+    universal: bool,
+) -> None:
     """
     title: Template calls lower through concrete specialized functions.
+    parameters:
+      universal: Use the default constraint in direct AST input.
     """
     add = _templated_function(
         "add",
@@ -128,6 +134,13 @@ def test_translate_modules_lowers_template_function_specialization() -> None:
         astx.Argument("lhs", _template_var()),
         astx.Argument("rhs", _template_var()),
     )
+    if universal:
+        param = astx.TemplateParam("T")
+        variable = astx.TemplateTypeVar("T", bound=param.bound)
+        astx.set_template_params(add.prototype, (param,))
+        for arg in add.prototype.args.nodes:
+            arg.type_ = variable
+        add.prototype.return_type = variable
     call = astx.FunctionCall(
         "add",
         [astx.LiteralInt32(1), astx.LiteralInt32(2)],

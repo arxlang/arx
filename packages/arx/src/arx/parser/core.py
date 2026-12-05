@@ -641,29 +641,6 @@ class ParserCore(ParserMixinBase):
             ";",
         }
 
-    def _lookahead_template_argument_call(
-        self,
-    ) -> tuple[tuple[astx.DataType, ...], Token] | None:
-        """
-        title: Speculatively parse one explicit template-argument
-          list.
-        returns: 'Result of this operation: speculatively parse one
-          explicit template-argument list.'
-        """
-        if not self._is_operator("<"):
-            return None
-
-        saved_position = self.tokens.position
-        saved_token = self.tokens.cur_tok
-        try:
-            template_args = self.parse_template_argument_list()
-            return template_args, self.tokens.cur_tok
-        except ParserException:
-            return None
-        finally:
-            self.tokens.position = saved_position
-            self.tokens.cur_tok = saved_token
-
     def _parse_template_args_for_call(
         self,
     ) -> tuple[astx.DataType, ...] | None:
@@ -671,19 +648,37 @@ class ParserCore(ParserMixinBase):
         title: Parse explicit template arguments only for call syntax.
         returns: Parsed explicit template arguments only for call syntax.
         """
-        lookahead = self._lookahead_template_argument_call()
-        if lookahead is None:
+        if not self._is_operator("<"):
             return None
-
-        _, follow_token = lookahead
-        if follow_token != Token(TokenKind.operator, "("):
-            if self._token_starts_expression(follow_token):
+        previous = self.tokens.tokens[self.tokens.position - 2]
+        opening = self.tokens.cur_tok.location
+        if (
+            previous.location.line != opening.line
+            or previous.location.col + len(str(previous.value)) != opening.col
+        ):
+            return None
+        saved_position = self.tokens.position
+        saved_token = self.tokens.cur_tok
+        committed = False
+        try:
+            try:
+                arguments = self.parse_template_argument_list()
+            except ParserException:
+                return None
+            if self._is_operator("("):
+                committed = True
+                return arguments
+            if self._token_starts_expression(self.tokens.cur_tok):
                 return None
             raise ParserException(
                 "explicit template arguments are only allowed on call "
-                "expressions"
+                "expressions",
+                saved_token.location,
             )
-        return self.parse_template_argument_list()
+        finally:
+            if not committed:
+                self.tokens.position = saved_position
+                self.tokens.cur_tok = saved_token
 
     def get_tok_precedence(self) -> int:
         """

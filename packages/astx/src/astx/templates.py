@@ -6,13 +6,13 @@ summary: Provide semantic-facing template metadata for compile-time
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Iterable
 
 import astx
 
 from astx.tools.typing import typechecked
-from astx.types import TemplateTypeVar, UnionType
+from astx.types import TemplateTypeVar, UnionType, UniversalTypeBound
 
 _TEMPLATE_PARAMS_ATTR = "astx_template_params"
 _TEMPLATE_ARGS_ATTR = "astx_template_args"
@@ -29,13 +29,27 @@ class TemplateParam:
       or method declaration.
     attributes:
       name: Name identifying this declaration.
-      bound: Names bound in the function scope.
-      loc: Source coordinates attached to this node.
+      bound: Constraint on the concrete type argument.
+      loc: Source location of the parameter name.
+      header_loc: Span from the declaration prefix through its delimiter.
+      bound_loc: Start of the written constraint, if present.
     """
 
     name: str
-    bound: astx.DataType
+    bound: astx.DataType = field(default_factory=UniversalTypeBound)
     loc: astx.SourceLocation = astx.base.NO_SOURCE_LOCATION
+    header_loc: astx.SourceLocation | None = None
+    bound_loc: astx.SourceLocation | None = None
+
+    @typechecked
+    def __post_init__(self) -> None:
+        """
+        title: Require a named parameter with a type constraint.
+        """
+        if not isinstance(self.bound, astx.DataType):
+            raise TypeError("template bound must be a type")
+        if not isinstance(self.name, str) or not self.name:
+            raise ValueError("template parameter requires a name")
 
 
 @typechecked
