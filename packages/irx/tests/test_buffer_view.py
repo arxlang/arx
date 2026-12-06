@@ -733,3 +733,85 @@ def test_buffer_runtime_owner_retain_release_harness() -> None:
         )
 
     assert result.returncode == 0, result.stderr or result.stdout
+
+
+def test_buffer_runtime_owner_retain_rejects_refcount_overflow() -> None:
+    """
+    title: Native buffer runtime should reject refcount overflow cleanly.
+    """
+    clang_binary = shutil.which("clang")
+    if clang_binary is None:
+        pytest.skip("clang is required for buffer runtime harness tests")
+
+    feature = build_buffer_runtime_feature()
+    include_dirs: list[Path] = []
+    seen_include_dirs: set[Path] = set()
+    for artifact in feature.artifacts:
+        for include_dir in artifact.include_dirs:
+            if include_dir in seen_include_dirs:
+                continue
+            seen_include_dirs.add(include_dir)
+            include_dirs.append(include_dir)
+
+    source = """
+      #include <stdint.h>
+      #include <string.h>
+      #include "irx_buffer_runtime.h"
+
+      int main(void) {
+        irx_buffer_owner_handle* owner = 0;
+        if (irx_buffer_owner_external_new(0, 0, &owner) != 0 || owner == 0) {
+          return 1;
+        }
+        *(int64_t*)owner = INT64_MAX;
+        if (irx_buffer_owner_retain(owner) == 0) return 2;
+        if (strcmp(irx_buffer_last_error(),
+                   "buffer owner refcount overflow") != 0) {
+          return 3;
+        }
+        *(int64_t*)owner = 1;
+        if (irx_buffer_owner_release(owner) != 0) return 4;
+        return 0;
+      }
+    """
+
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        tmp_path = Path(tmp_dir)
+        source_path = tmp_path / "buffer_overflow_harness.c"
+        object_path = tmp_path / "buffer_overflow_harness.o"
+        output_path = tmp_path / "buffer_overflow_harness"
+        source_path.write_text(textwrap.dedent(source), encoding="utf8")
+
+        subprocess.run(
+            [
+                clang_binary,
+                "-c",
+                str(source_path),
+                "-o",
+                str(object_path),
+                *[
+                    option
+                    for include_dir in include_dirs
+                    for option in ("-I", str(include_dir))
+                ],
+                "-std=c99",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        link_executable(
+            primary_object=object_path,
+            output_file=output_path,
+            artifacts=feature.artifacts,
+            linker_flags=feature.linker_flags,
+            clang_binary=clang_binary,
+        )
+        result = subprocess.run(
+            [str(output_path)],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+
+    assert result.returncode == 0, result.stderr or result.stdout
