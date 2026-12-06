@@ -459,6 +459,15 @@ class ExpressionClassAccessVisitorMixin(ExpressionClassSupportVisitorMixin):
         parameters:
           node: Syntax node to process.
         """
+        self.visit(node.receiver)
+        self.resolve_receiver_method(node)
+
+    def resolve_receiver_method(self, node: astx.MethodCall) -> None:
+        """
+        title: Resolve an access after its receiver has been checked.
+        parameters:
+          node: Method call with an analyzed receiver.
+        """
         if TYPE_CHECKING:
             assert isinstance(self, SemanticAnalyzer)
         info = self._semantic(node)
@@ -469,7 +478,6 @@ class ExpressionClassAccessVisitorMixin(ExpressionClassSupportVisitorMixin):
         info.resolved_text_operation = None
         info.resolved_class_construction = None
         self._semantic(node).resource_ownership = None
-        self.visit(node.receiver)
         receiver_type = self._expr_type(node.receiver)
         if isinstance(receiver_type, FailedInferenceType):
             for arg in call_evaluations(node):
@@ -979,13 +987,21 @@ class ExpressionClassAccessVisitorMixin(ExpressionClassSupportVisitorMixin):
         parameters:
           node: Syntax node to process.
         """
-        if TYPE_CHECKING:
-            assert isinstance(self, SemanticAnalyzer)
         if isinstance(node, CollectionBaseAccess):
             return
+        self.visit(node.value)
+        self.resolve_receiver_field(node)
+
+    def resolve_receiver_field(self, node: astx.FieldAccess) -> None:
+        """
+        title: Resolve an access after its receiver has been checked.
+        parameters:
+          node: Field access with an analyzed receiver.
+        """
+        if TYPE_CHECKING:
+            assert isinstance(self, SemanticAnalyzer)
         self._semantic(node).normalized_collection = None
         self._semantic(node).resource_ownership = None
-        self.visit(node.value)
         base_type = self._expr_type(node.value)
         self._semantic(node).metadata_query = None
         if (

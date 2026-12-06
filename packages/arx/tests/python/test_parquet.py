@@ -26,7 +26,7 @@ import ParquetStream from stdlib.parquet
 import CSVStream from stdlib.csv
 import (RecordBatch, Schema) from stdlib.arrow
 
-fn keep(frame: dataframe[id:i64]) -> dataframe[id:i64]:
+fn keep(frame: dataframe) -> dataframe:
   return frame
 
 fn check_mode(v: i64, r: ParquetStream, w: ParquetStream, \
@@ -68,9 +68,9 @@ fn main() -> i32:
   rows: i64 = 0
   while source.next():
     batch: RecordBatch = source.batch()
-    frame: dataframe[id:i64] = cast(batch, dataframe[id:i64])
+    frame: dataframe = dataframe(batch, schema={"id": i64})
     batch.close()
-    alias: dataframe[id:i64] = keep(frame)
+    alias: dataframe = keep(frame)
     frame = alias
     result: RecordBatch = cast(frame, RecordBatch)
     check_mode(result.get_i64(0, 0), source, output, csv, result)

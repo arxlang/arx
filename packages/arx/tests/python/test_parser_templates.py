@@ -561,3 +561,143 @@ def test_empty_positional_type_projection() -> None:
     )
     with pytest.raises(SemanticError, match="type pack index out of bounds"):
         analyze(module)
+
+
+@pytest.mark.parametrize(
+    ("body", "message"),
+    [
+        ('v: i64 = f["missing"]', "unknown column"),
+        ("v: i64 = f[key]", "literal string labels"),
+        ('f[["id", "id"]]', "duplicate column"),
+        ("f[[]]", "at least one label"),
+        ('f[["id"]]', "selected schema in order"),
+        ("f.id", "record with the selected field"),
+        ("f[1:2]", "preserve the receiver type"),
+        ("f.append(id=true, score=1.0)", "argument|overload"),
+        ("f.append(id=1)", "argument|overload"),
+    ],
+)
+def test_frame_selection_contract(body: str, message: str) -> None:
+    """
+    title: Reject invalid labels, row arguments and incorrect selection hooks.
+    parameters:
+      body: User operation against the same two-column frame.
+      message: Diagnostic expected from semantic analysis.
+    """
+    module = _parse(
+        "@<**F+>\nclass Frame:\n"
+        "  @<**S>\n  fn __project__(self) -> Frame[**F]:\n    return self\n"
+        "  @<**S>\n  fn __columns__(self) -> Frame[**F]:\n    return self\n"
+        "  fn __slice__(self, start: i64 = 0, stop: i64 = 0, "
+        "step: i64 = 1) -> bool:\n"
+        "    return true\n"
+        "  fn append(self, **row: F) -> none:\n    return\n"
+        "fn use(f: Frame[id: i64, score: f32], key: str) -> none:\n"
+        f"  {body}\n"
+    )
+    with pytest.raises(SemanticError, match=message):
+        analyze(module)
+
+
+@pytest.mark.parametrize("start", ["start: i64", "start: i32 = 0"])
+def test_slice_hook_bounds(start: str) -> None:
+    """
+    title: Reject slice hooks without three defaulted signed 64-bit bounds.
+    parameters:
+      start: Invalid first parameter supplied by the hook author.
+    """
+    module = _parse(
+        "class Window:\n"
+        f"  fn __slice__(self, {start}, stop: i64 = 0, step: i64 = 1) "
+        "-> Window:\n    return self\n"
+        "fn use(w: Window) -> Window:\n  return w[1:2]\n"
+    )
+    with pytest.raises(SemanticError, match="defaulted i64 bounds"):
+        analyze(module)
+
+
+@pytest.mark.parametrize(
+    ("storage", "message"),
+    [
+        ("Record[MapTypes[F, Binary]]", "unary type template"),
+        ("Record[MapTypes[F, Numeric]]", "bound|constraint"),
+        ("Record[MapTypes[i32, Unary]]", "named schema"),
+    ],
+)
+def test_mapped_schema_constraints(storage: str, message: str) -> None:
+    """
+    title: Check arity and each individual field against the mapped template.
+    parameters:
+      storage: Record field annotation to specialize.
+      message: Failure expected for the selected schema.
+    """
+    module = _parse(
+        "@<[**F]>\nclass Record:\n  **F\n"
+        "@<T>\nclass Unary:\n  data: T\n"
+        "@<T: i32>\nclass Numeric:\n  data: T\n"
+        "@<T, U>\nclass Binary:\n  data: T\n"
+        f"@<**F>\nclass Test:\n  data: {storage}\n"
+        "fn use(t: Test[a: i32, b: bool]) -> none:\n  return\n"
+    )
+    with pytest.raises(SemanticError, match=message):
+        analyze(module)
+
+
+@pytest.mark.parametrize(
+    ("declaration", "body", "message"),
+    [
+        ("@<**F+>\nclass Frame:\n  **F", "f: Frame[] = Frame()", "at least"),
+        ("@<T>\nclass Value:\n  **T", "return", "named schema pack"),
+        (
+            "@<**F>\nclass Record:\n  **F",
+            'r: Record[id: i32] = Record()\n  r["missing"]',
+            "known static label",
+        ),
+        (
+            "@<**F>\nclass Record:\n  **F",
+            "r: Record[id: i32] = Record()\n  r.id = true",
+            "mismatch|Cannot assign|cannot assign",
+        ),
+        (
+            "@<**F>\nclass Record:\n  **F\n"
+            "  fn __init__(self, **items: F) -> none:\n    return",
+            "r: Record[id: i32] = Record(1)",
+            "keyword-only constructor",
+        ),
+        (
+            "@<**F>\nclass Record:\n  fn read(self) -> none:\n"
+            "    while true:\n      for key in F:\n        break",
+            "r: Record[id: i32] = Record()",
+            "cannot target a static schema loop",
+        ),
+    ],
+)
+def test_record_rejections(declaration: str, body: str, message: str) -> None:
+    """
+    title: Diagnose invalid layouts, writes, constructor modes and loop exits.
+    parameters:
+      declaration: Frame or record declaration to check.
+      body: Located client code.
+      message: Expected semantic diagnostic.
+    """
+    with pytest.raises(SemanticError, match=message):
+        analyze(_parse(f"{declaration}\nfn use() -> none:\n  {body}\n"))
+
+
+@pytest.mark.parametrize("target", ["frame.score", 'frame["score"]'])
+def test_column_snapshot_is_not_assignable(target: str) -> None:
+    """
+    title: Reject assignment to the result of single-column selection.
+    parameters:
+      target: Ordinary selection of a snapshotted field.
+    """
+    module = _parse(
+        "@<[**F]>\nclass Record:\n  **F\n"
+        "@<**F>\nclass Frame:\n"
+        "  @<**S>\n  fn __columns__(self) -> Record[S]:\n"
+        "    result: Record[S] = Record()\n    return result\n"
+        "fn use(frame: Frame[score: f32]) -> none:\n"
+        f"  {target} = 1.5\n"
+    )
+    with pytest.raises(SemanticError, match="cannot assign to a column"):
+        analyze(module)

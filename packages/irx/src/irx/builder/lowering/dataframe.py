@@ -442,7 +442,10 @@ class DataFrameVisitorMixin(ClassVisitorMixin):
         owner_cleanup = self.track_native_handle(
             node, "record_batch", "irx_rb_api_builder_destroy", owner
         )
-        values = {column.name: column.values for column in node.columns}
+        storage = {
+            column.name: (index, column, ids[index])
+            for index, column in enumerate(node.type_.columns)
+        }
         append_names = {
             0: "i8",
             1: "i16",
@@ -460,11 +463,10 @@ class DataFrameVisitorMixin(ClassVisitorMixin):
             17: "timestamp",
             21: "time",
         }
-        for index, (column, type_id) in enumerate(
-            zip(node.type_.columns, ids)
-        ):
+        for literal in node.columns:
+            index, column, type_id = storage[literal.name]
             column_index = ir.Constant(ir.IntType(32), index)
-            for value_node in values[column.name]:
+            for value_node in literal.values:
                 if isinstance(value_node, astx.LiteralNone):
                     self.checked_native_call(
                         node,
@@ -606,32 +608,30 @@ class DataFrameVisitorMixin(ClassVisitorMixin):
             self.lower_extended_dataframe_literal(node)
             return
 
-        literal_by_name = {column.name: column for column in node.columns}
+        schema_by_name = {column.name: column for column in node.type_.columns}
         table_new = self.require_runtime_symbol(
-            "dataframe",
-            "irx_arrow_table_new_from_arrays",
+            "dataframe", "irx_arrow_table_new_from_arrays"
         )
-
-        array_handles: list[ir.Value] = []
+        handles: dict[str, ir.Value] = {}
         array_cleanups: list[CleanupAction] = []
-        name_pointers: list[ir.Value] = []
-        for schema_column in node.type_.columns:
-            literal_column = literal_by_name.get(schema_column.name)
-            if literal_column is None:
-                raise Exception("dataframe literal is missing a column")
-            array_handles.append(
-                self._build_arrow_array_from_column(
-                    node,
-                    schema_column.name,
-                    schema_column.type_,
-                    literal_column.values,
-                )
+        for literal in node.columns:
+            handle = self._build_arrow_array_from_column(
+                node,
+                literal.name,
+                schema_by_name[literal.name].type_,
+                literal.values,
             )
             array_cleanups.append(
                 self.track_native_handle(
-                    node, "array", "irx_arrow_array_release", array_handles[-1]
+                    node, "array", "irx_arrow_array_release", handle
                 )
             )
+            handles[literal.name] = handle
+
+        array_handles: list[ir.Value] = []
+        name_pointers: list[ir.Value] = []
+        for schema_column in node.type_.columns:
+            array_handles.append(handles[schema_column.name])
             name_pointers.append(
                 cast(Any, self)._constant_c_string_pointer(
                     schema_column.name,

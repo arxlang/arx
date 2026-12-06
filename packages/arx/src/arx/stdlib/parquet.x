@@ -269,13 +269,13 @@ class ParquetStream:
     irx_rb_api_parquet_write_options(self.handle, path, schema.native_handle(), options.native_handle())
     return none
 
-  fn frame(self) -> dataframe[...]:
+  fn frame(self) -> dataframe:
     ```
     title: Return an independently owned DataFrame for the current batch.
     ```
     return irx_rb_api_parquet_frame(self.handle)
 
-  fn write(self, frame: dataframe[...]) -> none:
+  fn write(self, frame: dataframe) -> none:
     ```
     title: Write every chunk without consuming or mutating the DataFrame.
     ```

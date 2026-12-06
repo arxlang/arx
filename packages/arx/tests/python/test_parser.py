@@ -1829,12 +1829,13 @@ def test_nullable_alias_preserves_dataframe_column_nullability() -> None:
     """
     tree = _parse_module(
         "type Label = str | none | none\n"
-        "fn read(frame: dataframe[label: Label]) -> i32:\n"
+        'fn read() -> i32:\n  frame: auto = dataframe(schema={"label": '
+        "Label})\n"
         "  return 0\n"
     )
     function = analyze_arx(tree).nodes[-1]
     assert isinstance(function, astx.FunctionDef)
-    frame = function.prototype.args.nodes[0].type_
+    frame = function.body.nodes[0].value.type_
     assert isinstance(frame, astx.DataFrameType)
     assert frame.columns is not None
     (column,) = frame.columns
@@ -1901,12 +1902,12 @@ def test_grouped_type_lookahead_preserves_column_parameters() -> None:
     title: Lookahead skips layout inside nested parameterized type groups.
     """
     tree = _parse_module(
-        "type Frame = (\n  dataframe[\n"
-        '    when: timestamp\n      ["us", "UTC"],\n'
-        "    count: i32\n  ]\n)\n"
-        "fn inspect(value: Frame) -> i32:\n  return 0\n"
+        'type When = (\n  timestamp\n    ["us", "UTC"]\n)\n'
+        "fn inspect() -> i32:\n"
+        '  frame: auto = dataframe(schema={"when": When, "count": i32})\n'
+        "  return 0\n"
     )
-    frame = analyze_arx(tree).nodes[-1].prototype.args.nodes[0].type_
+    frame = analyze_arx(tree).nodes[-1].body.nodes[0].value.type_
     assert isinstance(frame, astx.DataFrameType)
     assert frame.columns is not None
     timestamp = frame.columns[0].type_

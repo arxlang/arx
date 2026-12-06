@@ -498,7 +498,9 @@ def compute_program(tmp_path_factory: pytest.TempPathFactory) -> Path:
     )
     source = work / "main.x"
     source.write_text(
-        "```\ntitle: Native compute transport and cleanup\n```\n"
+        "```\n"
+        "title: Native compute transport and cleanup\n"
+        "```\n"
         "import (scalar, optional, series) from compute_bridge\n"
         "import (sqrt as root, exp) from stdlib.math\n"
         "calls: i32 = 0\n"
@@ -508,8 +510,8 @@ def compute_program(tmp_path_factory: pytest.TempPathFactory) -> Path:
         "fn sqrt(value: f64) -> f64:\n"
         "  return -99.0\n"
         "fn escaped() -> series[nullable[f64]]:\n"
-        "  frame: dataframe[x:f64 | none] = "
-        "dataframe({x:[0.0, none, 4.0]})\n"
+        '  frame: dataframe = dataframe({x:[0.0, none, 4.0]}, schema={"x": '
+        "f64 | none})\n"
         "  return series(frame.x)\n"
         "fn main() -> i32:\n"
         "  assert scalar(value()) == 2.0\n"
@@ -533,7 +535,7 @@ def compute_program(tmp_path_factory: pytest.TempPathFactory) -> Path:
         "  assert fill_null(flag, true) == false\n"
         "  negative: f64 = root(-1.0)\n"
         "  assert not (negative == negative)\n"
-        "  single: dataframe[x:f64] = dataframe({x:[4.0]})\n"
+        '  single: dataframe = dataframe({x:[4.0]}, schema={"x": f64})\n'
         "  assert root(single.x)[0] == scalar(4.0)\n"
         "  values: series[nullable[f64]] = escaped()\n"
         "  assert fill_null(values[0], 0.0) == exp(0.0)\n"
@@ -1956,9 +1958,10 @@ def test_nullable_dataframe_translate_uses_checked_record_batch_abi() -> None:
       dependency.
     """
     ArxIO.string_to_buffer(
-        "type Frame = dataframe[id:i64 | none, label:str | none]\n"
+        "type Frame = dataframe\n"
         "fn main() -> i32:\n"
-        '  frame: Frame = dataframe({id: [1, none], label: ["a", none]})\n'
+        '  frame: Frame = dataframe({id: [1, none], label: ["a", none]}, '
+        'schema={"id": i64 | none, "label": str | none})\n'
         "  return cast(frame.nrows(), i32)\n"
     )
     module = Parser().parse(Lexer().lex(), "nullable_translate")
@@ -2011,8 +2014,8 @@ def test_temporal_dataframe_translate_uses_semantic_epoch_values() -> None:
     """
     ArxIO.string_to_buffer(
         "fn main() -> i32:\n"
-        "  frame: dataframe[day:date, clock:time] = "
-        'dataframe({day: [date("1969-12-31")], clock: [time("01:02:03")]})\n'
+        '  frame: dataframe = dataframe({day: [date("1969-12-31")], clock: '
+        '[time("01:02:03")]}, schema={"day": date, "clock": time})\n'
         "  return cast(frame.nrows(), i32)\n"
     )
     module = Parser().parse(Lexer().lex(), "temporal_translate")
@@ -2027,8 +2030,7 @@ def test_dynamic_dataframe_cannot_silently_narrow() -> None:
     title: Runtime schemas cannot satisfy static contracts without checking.
     """
     ArxIO.string_to_buffer(
-        "fn narrow(frame: dataframe[...]) -> dataframe[id:i64]:\n"
-        "  return frame\n"
+        "fn narrow(frame: dataframe) -> series[i64]:\n  return frame.id\n"
     )
     module = Parser().parse(Lexer().lex(), "unsafe_narrow")
     with pytest.raises(SemanticError):
@@ -2041,7 +2043,8 @@ def test_nullable_series_translate_verifies() -> None:
     """
     ArxIO.string_to_buffer(
         "fn main() -> i32:\n"
-        "  frame: dataframe[x:i32 | none] = dataframe({x:[1, none]})\n"
+        '  frame: dataframe = dataframe({x:[1, none]}, schema={"x": '
+        "i32 | none})\n"
         "  value: nullable[i32] = frame.x[0] + frame.x[1]\n"
         "  assert is_null(value)\n"
         "  return fill_null(value, 0)\n"
@@ -2060,13 +2063,15 @@ def test_print_diagnostics_keep_primary_errors_and_source_locations() -> None:
     invalid_argument = '  print(df["label"][1])'
     invalid_print = '  print(df["x"][0])'
     ArxIO.string_to_buffer(
-        "```\ntitle: Print argument diagnostics\n```\n"
-        "fn main() -> i32:\n"
-        "  df: dataframe[x: i64 | none, label: str] = "
-        'dataframe({x: [10, none], label: ["a", "b"]})\n'
+        f"```\n"
+        f"title: Print argument diagnostics\n"
+        f"```\n"
+        f"fn main() -> i32:\n"
+        f'  df: dataframe = dataframe({{x: [10, none], label: ["a", "b"]}}, '
+        f'schema={{"x": i64 | none, "label": str}})\n'
         f"{invalid_argument}\n"
         f"{invalid_print}\n"
-        "  return 0\n"
+        f"  return 0\n"
     )
     with pytest.raises(SemanticError) as error:
         ArxBuilder().translate(Parser().parse(Lexer().lex()))
@@ -2125,9 +2130,11 @@ def test_nullable_semantic_errors(body: str, message: str) -> None:
       message: Diagnostic or output message.
     """
     ArxIO.string_to_buffer(
-        "fn main() -> i32:\n"
-        "  frame: dataframe[x:i32 | none] = dataframe({x:[1, none]})\n"
-        f"  {body}\n  return 0\n"
+        f"fn main() -> i32:\n"
+        f'  frame: dataframe = dataframe({{x:[1, none]}}, schema={{"x": '
+        f"i32 | none}})\n"
+        f"  {body}\n"
+        f"  return 0\n"
     )
     with pytest.raises(SemanticError, match=message):
         ArxBuilder().translate(Parser().parse(Lexer().lex()))
@@ -2147,11 +2154,11 @@ def test_table_io_translate_uses_resolved_calls(namespace: bool) -> None:
     )
     prefix = "csv." if namespace else ""
     ArxIO.string_to_buffer(
-        imports + "fn main() -> i32:\n"
-        f'  source: dataframe[...] = {prefix}read_csv("in.csv")\n'
-        "  frame: dataframe[id:i64] = cast(source, dataframe[id:i64])\n"
+        imports + f"fn main() -> i32:\n"
+        f'  source: dataframe = {prefix}read_csv("in.csv")\n'
+        f'  frame: dataframe = dataframe(source, schema={{"id": i64}})\n'
         f'  {prefix}write_csv(frame=frame, path="out.csv")\n'
-        "  return 0\n"
+        f"  return 0\n"
     )
     module = Parser().parse(Lexer().lex(), "table_io")
     builder = ArxBuilder()
@@ -3331,48 +3338,48 @@ def test_inferred_declarations_translate(binding: str) -> None:
       binding: Resolved binding for the operation.
     """
     ArxIO.string_to_buffer(
-        "limit: const :: auto = 10\n"
-        "class Box:\n"
-        "  value: auto = 3\n"
-        "  count: static const :: auto = 1\n"
-        "  fn read(self) -> i32:\n"
-        "    return self.value\n"
-        "@<T: i32 | i64>\n"
-        "fn identity(value: const :: T) -> T:\n"
-        "  result: const :: auto = value\n"
-        "  return result\n"
-        "fn optional() -> nullable[i32]:\n"
-        "  return none\n"
-        "fn frame() -> dataframe[x:i32]:\n"
-        "  return dataframe({x:[1, 2]})\n"
-        "fn tensor_value() -> tensor[i32, 2]:\n"
-        "  return [1, 2]\n"
-        "fn main() -> i32:\n"
+        f"limit: const :: auto = 10\n"
+        f"class Box:\n"
+        f"  value: auto = 3\n"
+        f"  count: static const :: auto = 1\n"
+        f"  fn read(self) -> i32:\n"
+        f"    return self.value\n"
+        f"@<T: i32 | i64>\n"
+        f"fn identity(value: const :: T) -> T:\n"
+        f"  result: const :: auto = value\n"
+        f"  return result\n"
+        f"fn optional() -> nullable[i32]:\n"
+        f"  return none\n"
+        f"fn frame() -> dataframe:\n"
+        f'  return dataframe({{x:[1, 2]}}, schema={{"x": i32}})\n'
+        f"fn tensor_value() -> tensor[i32, 2]:\n"
+        f"  return [1, 2]\n"
+        f"fn main() -> i32:\n"
         f"  value: {binding}auto = identity(1)\n"
         f"  box: {binding}auto = Box()\n"
-        "  box.value = 4\n"
+        f"  box.value = 4\n"
         f"  values: {binding}auto = [1, 2]\n"
-        "  values.append(3)\n"
+        f"  values.append(3)\n"
         f"  missing: {binding}auto = optional()\n"
-        f"  table: {binding}auto = frame()\n"
+        f'  table: {binding}auto = dataframe(frame(), schema={{"x": i32}})\n'
         f"  tensor: {binding}auto = tensor_value()\n"
-        "  assert table.nrows() == 2\n"
-        "  assert table.ncols() == 1\n"
-        "  column: const :: auto = table.x\n"
-        "  assert series_count(column) == table.nrows()\n"
-        "  assert fill_null(series_sum(table.x), 0) == 3\n"
-        '  assert fill_null(series_sum(table["x"]), 0) == 3\n'
-        "  assert tensor[1] == 2\n"
-        "  assert is_null(missing)\n"
-        "  assert box.read() == 4\n"
-        "  assert Box.count == 1\n"
-        "  assert value == 1\n"
-        "  assert identity<i64>(1) == 1\n"
-        "  assert limit == 10\n"
-        "  total: i32 = 0\n"
-        "  for i: auto = 0; i < 2; ++i:\n"
-        "    total += i\n"
-        "  return values[2] + total - 4\n"
+        f"  assert table.nrows() == 2\n"
+        f"  assert table.ncols() == 1\n"
+        f"  column: const :: auto = table.x\n"
+        f"  assert series_count(column) == table.nrows()\n"
+        f"  assert fill_null(series_sum(table.x), 0) == 3\n"
+        f'  assert fill_null(series_sum(table["x"]), 0) == 3\n'
+        f"  assert tensor[1] == 2\n"
+        f"  assert is_null(missing)\n"
+        f"  assert box.read() == 4\n"
+        f"  assert Box.count == 1\n"
+        f"  assert value == 1\n"
+        f"  assert identity<i64>(1) == 1\n"
+        f"  assert limit == 10\n"
+        f"  total: i32 = 0\n"
+        f"  for i: auto = 0; i < 2; ++i:\n"
+        f"    total += i\n"
+        f"  return values[2] + total - 4\n"
     )
     module = Parser().parse(Lexer().lex())
     text = ArxBuilder().translate(module)
@@ -3570,14 +3577,15 @@ def test_collection_access_paths_have_equivalent_semantics() -> None:
     title: Collection paths retain equivalent semantics as metadata is unified.
     """
     ArxIO.string_to_buffer(
-        "fn frame() -> dataframe[x:i32]:\n  return dataframe({x:[1, 2]})\n"
+        "fn frame() -> dataframe:\n"
+        '  return dataframe({x:[1, 2]}, schema={"x": i32})\n'
         "fn main() -> i32:\n"
         "  typed_list: list[i32] = [1]\n"
         "  inferred_list: auto = [1]\n"
         "  typed_list.append(2)\n"
         "  inferred_list.append(2)\n"
-        "  typed_frame: dataframe[x:i32] = frame()\n"
-        "  inferred_frame: auto = frame()\n"
+        '  typed_frame: dataframe = dataframe(frame(), schema={"x": i32})\n'
+        '  inferred_frame: auto = dataframe(frame(), schema={"x": i32})\n'
         "  typed_frame.x\n"
         "  inferred_frame.x\n"
         '  typed_frame["x"]\n'
@@ -3634,12 +3642,14 @@ def test_collection_metadata_arguments_fail_before_lowering(
     """
     reports: list[tuple[str, str, int, int]] = []
     method = operation.split("(", maxsplit=1)[0].split("<", maxsplit=1)[0]
-    for annotation in ("dataframe[x:i32]", "auto"):
+    for annotation in ("dataframe", "auto"):
         source = (
-            "fn frame() -> dataframe[x:i32]:\n  return dataframe({x:[1]})\n"
-            "fn main() -> i32:\n"
+            f"fn frame() -> dataframe:\n"
+            f'  return dataframe({{x:[1]}}, schema={{"x": i32}})\n'
+            f"fn main() -> i32:\n"
             f"  dátá: {annotation} = frame()\n"
-            f"  0; dátá.{operation}\n  return 0\n"
+            f"  0; dátá.{operation}\n"
+            f"  return 0\n"
         )
         ArxIO.string_to_buffer(source)
         module = Parser().parse(Lexer().lex())
@@ -3804,15 +3814,18 @@ def metadata_count_binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
     if shutil.which("clang") is None or shutil.which("c++") is None:
         pytest.skip("native Clang and C++ toolchains required")
     ArxIO.string_to_buffer(
-        "```\ntitle: Metadata receiver evaluation and lifetime\n```\n"
+        "```\n"
+        "title: Metadata receiver evaluation and lifetime\n"
+        "```\n"
         "calls: i32 = 0\n"
-        "fn frame() -> dataframe[x:i32, y:i32]:\n"
+        "fn frame() -> dataframe:\n"
         "  calls += 1\n"
-        "  return dataframe({x:[1, 2, 3], y:[4, 5, 6]})\n"
-        "fn runtime_counts(rows: dataframe[...]) -> i64:\n"
+        '  return dataframe({x:[1, 2, 3], y:[4, 5, 6]}, schema={"x": i32, '
+        '"y": i32})\n'
+        "fn runtime_counts(rows: dataframe) -> i64:\n"
         "  return rows.nrows() * 10 + rows.ncols()\n"
         "fn main() -> i32:\n"
-        "  typed: dataframe[x:i32, y:i32] = frame()\n"
+        "  typed: dataframe = frame()\n"
         "  inferred: auto = frame()\n"
         "  assert typed.nrows() == 3\n"
         "  assert inferred.nrows() == 3\n"

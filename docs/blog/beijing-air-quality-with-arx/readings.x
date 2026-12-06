@@ -5,7 +5,7 @@ title: Load hourly Beijing PM2.5 readings
 import read_csv from stdlib.csv
 
 
-fn load_readings() -> dataframe[...]:
+fn load_readings() -> dataframe:
   return read_csv(
     "beijing-pm25.csv",
     header=false,

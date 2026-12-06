@@ -17,7 +17,7 @@ fn main() -> i32:
   writer.open_write("output.csv", schema)
   while reader.next():
     batch: RecordBatch = reader.batch()
-    frame: dataframe[id: i64] = cast(batch, dataframe[id: i64])
+    frame: dataframe = dataframe(batch, schema={"id": i64})
     output: RecordBatch = cast(frame, RecordBatch)
     writer.write(output)
   writer.close()

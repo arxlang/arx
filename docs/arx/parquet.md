@@ -16,7 +16,7 @@ fn main() -> i32:
   ```
   title: Filter exact rows and finalize the destination
   ```
-  frame: dataframe[...] = read_parquet("events.parquet", columns=["name"], filters=where("id", ">", 10))
+  frame: dataframe = read_parquet("events.parquet", columns=["name"], filters=where("id", ">", 10))
   write_parquet(frame, "selected.parquet", compression="zstd", atomic=true)
   return 0
 ````

@@ -217,7 +217,12 @@ class TypeParserMixin(ParserMixinBase):
             group.arguments,
             labels=group.labels,
             label_locs=group.label_locs,
-            loc=target.loc,
+            loc=(
+                group.loc
+                if ".".join(target.parts) in self.dataframe_names
+                and target.parts[0] not in self.known_class_names
+                else target.loc
+            ),
             end_loc=group.end_loc,
         )
 
@@ -856,6 +861,13 @@ class TypeParserMixin(ParserMixinBase):
                 ):
                     type_ = copy.deepcopy(resolved_alias)
                     type_.loc = type_location
+                elif type_name in self.dataframe_names and (
+                    type_name not in self.known_class_names
+                    and type_name not in self.type_aliases
+                ):
+                    type_ = astx.AnnotationName(
+                        (type_name,), loc=type_location
+                    )
                 elif type_name in self.type_aliases:
                     type_ = self._clone_type_for_alias(type_name)
                     if isinstance(type_, astx.UnionType | astx.NoneType):

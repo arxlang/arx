@@ -7,7 +7,7 @@ fn nullable_values() -> series[i32 | none]:
   ```
   title: Return an independently owned column
   ```
-  frame: dataframe[x:i32 | none] = dataframe({x:[1, none, 3]})
+  frame: dataframe = dataframe({x:[1, none, 3]}, schema={"x": i32 | none})
   return frame.x
 
 fn test_nullable_series() -> none:
@@ -30,7 +30,7 @@ fn test_nullable_series() -> none:
   different: series[bool | none] = not total == 2
   assert is_null(different[1])
 
-  frame: dataframe[x:i32 | none, y:u32] = dataframe({x:[-1, none, 3], y:[2, 4, 6]})
+  frame: dataframe = dataframe({x:[-1, none, 3], y:[2, 4, 6]}, schema={"x": i32 | none, "y": u32})
   values = frame.x
   promoted: series[i64 | none] = values + frame.y
   assert fill_null(promoted[0], 0) == 1
@@ -65,7 +65,7 @@ fn test_nullable_series() -> none:
   except ZeroDivisionError:
     caught = caught + 1
   minimum: i32 = -2147483647 - 1
-  limits: dataframe[x:i32] = dataframe({x:[minimum]})
+  limits: dataframe = dataframe({x:[minimum]}, schema={"x": i32})
   try:
     limits.x / -1
   except OverflowError:
@@ -77,7 +77,7 @@ fn test_nullable_series() -> none:
     caught = caught + 1
   assert caught == 5
 
-  floating: dataframe[x:f64] = dataframe({x:[1.0, 0.0]})
+  floating: dataframe = dataframe({x:[1.0, 0.0]}, schema={"x": f64})
   divided: series[f64] = floating.x / 0.0
   assert divided[0] > 1.0
   assert not (divided[1] == divided[1])

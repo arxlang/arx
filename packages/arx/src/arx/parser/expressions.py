@@ -707,7 +707,7 @@ class ExpressionParserMixin(ParserMixinBase):
         candidates = sorted(
             (
                 item
-                for item in self.namespace_roots
+                for item in self.namespace_roots | self.dataframe_names
                 if item.startswith(name + ".")
             ),
             key=len,
@@ -783,8 +783,15 @@ class ExpressionParserMixin(ParserMixinBase):
           template_args: Explicit template arguments, when present.
         returns: Parsed call expression.
         """
+        alias = self.type_aliases.get(id_name)
+        constructor = id_name
+        if isinstance(alias, astx.AnnotationName):
+            constructor = ".".join(alias.parts)
+        elif isinstance(alias, astx.ClassType):
+            constructor = alias.name
         if (
-            id_name == builtins.BUILTIN_DATAFRAME
+            constructor in self.dataframe_names
+            and constructor not in self.known_class_names
             and id_name not in self.known_class_names
             and not self._name_is_shadowed(id_name)
         ):
@@ -792,7 +799,9 @@ class ExpressionParserMixin(ParserMixinBase):
                 raise ParserException(
                     f"Builtin '{id_name}' does not accept template arguments."
                 )
-            return self.parse_dataframe_constructor()
+            frame = self.parse_dataframe_constructor()
+            frame.loc = id_loc
+            return frame
 
         if id_name in {
             "series_sum",
@@ -1021,10 +1030,79 @@ class ExpressionParserMixin(ParserMixinBase):
         result.loc = subscript_loc
         return result
 
-    def parse_dataframe_constructor(self) -> astx.DataFrameLiteral:
+    def parse_dataframe_constructor(self) -> astx.DataType:
         """
-        title: Parse a builtin DataFrame constructor expression.
-        returns: Parsed a builtin DataFrame constructor expression.
+        title: Parse column data and the required ordered schema.
+        returns: A table literal or a checked table conversion.
+        """
+        columns = None
+        source = None
+        if self._is_operator(")"):
+            raise ParserException(
+                "dataframe requires schema={...}", self.tokens.cur_tok.location
+            )
+        if self._is_operator("{"):
+            columns = self.parse_dataframe_columns()
+            if not self._is_operator(","):
+                raise ParserException(
+                    "dataframe requires schema={...}",
+                    self.tokens.cur_tok.location,
+                )
+            self._consume_operator(",")
+        elif (
+            self.tokens.cur_tok.value != "schema"
+            or self._peek_token().value != "="
+        ):
+            source = self.parse_expression()
+            self._consume_operator(",")
+        if self.tokens.cur_tok.value != "schema":
+            raise ParserException(
+                "dataframe requires schema={...}", self.tokens.cur_tok.location
+            )
+        self.tokens.get_next_token()
+        self._consume_operator("=")
+        self._consume_operator("{")
+        schema: list[astx.DataFrameColumn] = []
+        seen: set[str] = set()
+        while not self._is_operator("}"):
+            token = self.tokens.cur_tok
+            if token.kind != TokenKind.string_literal:
+                raise ParserException(
+                    "expected a string column label", token.location
+                )
+            label = cast(str, token.value)
+            if label in seen or "\x00" in label:
+                raise ParserException(
+                    f"invalid or duplicate column label '{label}'",
+                    token.location,
+                )
+            seen.add(label)
+            self.tokens.get_next_token()
+            self._consume_operator(":")
+            item = self.parse_type(
+                allow_union=True, type_context=TypeUseContext.NESTED
+            )
+            schema.append(astx.DataFrameColumn(label, item))
+            if not self._is_operator(","):
+                break
+            self._consume_operator(",")
+        self._consume_operator("}")
+        if not schema:
+            raise ParserException(
+                "dataframe schema requires at least one column",
+                self.tokens.cur_tok.location,
+            )
+        target = astx.DataFrameType(schema)
+        if source is not None:
+            return astx.Cast(cast(astx.DataType, source), target)
+        if columns is None:
+            columns = [astx.DataFrameLiteralColumn(c.name, ()) for c in schema]
+        return astx.DataFrameLiteral(columns, type_=target)
+
+    def parse_dataframe_columns(self) -> list[astx.DataFrameLiteralColumn]:
+        """
+        title: Preserve the source order of populated dataframe columns.
+        returns: Named sequences of cell expressions.
         """
         self._consume_operator("{")
 
@@ -1036,9 +1114,12 @@ class ExpressionParserMixin(ParserMixinBase):
             )
 
         while True:
-            if self.tokens.cur_tok.kind != TokenKind.identifier:
+            if self.tokens.cur_tok.kind not in {
+                TokenKind.identifier,
+                TokenKind.string_literal,
+            }:
                 raise ParserException(
-                    "DataFrame constructor column names must be identifiers."
+                    "DataFrame column names must be identifiers or strings."
                 )
             column_name = cast(str, self.tokens.cur_tok.value)
             if column_name in seen:
@@ -1069,7 +1150,7 @@ class ExpressionParserMixin(ParserMixinBase):
                 break
 
         self._consume_operator("}")
-        return astx.DataFrameLiteral(columns)
+        return columns
 
     def parse_unary(self, min_precedence: int = 0) -> astx.AST:
         """

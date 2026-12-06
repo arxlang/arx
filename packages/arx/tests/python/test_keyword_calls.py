@@ -518,7 +518,7 @@ def test_file_method_keywords_use_declared_binding_errors() -> None:
     )
 
 
-@pytest.mark.parametrize("annotation", ["dataframe[value:i32]", "auto"])
+@pytest.mark.parametrize("annotation", ["dataframe", "auto"])
 def test_dataframe_metadata_keywords_fail_in_check(annotation: str) -> None:
     """
     title: ArxPy exposes metadata signature errors only at semantic checking.
@@ -526,11 +526,12 @@ def test_dataframe_metadata_keywords_fail_in_check(annotation: str) -> None:
       annotation: Annotation.
     """
     source = (
-        DOC + "fn frame() -> dataframe[value:i32]:\n"
-        "  return dataframe({value:[1]})\n"
-        "fn main() -> i32:\n"
+        DOC + f"fn frame() -> dataframe:\n"
+        f'  return dataframe({{value:[1]}}, schema={{"value": i32}})\n'
+        f"fn main() -> i32:\n"
         f"  rows: {annotation} = frame()\n"
-        "  rows.nrows(ignored=1)\n  return 0\n"
+        f"  rows.nrows(ignored=1)\n"
+        f"  return 0\n"
     )
     compiler = Compiler()
     program = compiler.parse_string(source)

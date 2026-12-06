@@ -25,10 +25,10 @@ import CSVStream from stdlib.csv
 import Schema from stdlib.arrow
 import RecordBatch as Batch from stdlib.arrow
 
-fn keep(frame: dataframe[id:i64]) -> dataframe[id:i64]:
+fn keep(frame: dataframe) -> dataframe:
   return frame
 
-fn convert(frame: dataframe[id:i64]) -> Batch:
+fn convert(frame: dataframe) -> Batch:
   return cast(frame, Batch)
 
 fn main() -> i32:
@@ -41,8 +41,9 @@ fn main() -> i32:
   rows: i64 = 0
   while reader.next():
     batch: const :: auto = reader.batch()
-    frame: auto = cast(batch, dataframe[id:i64])
-    column: const :: auto = frame.id
+    checked: auto = dataframe(batch, schema={"id": i64})
+    column: const :: auto = checked.id
+    frame: dataframe = checked
     assert series_count(column) == frame.nrows()
     assert frame.ncols() == 1
     batch.close()
@@ -149,7 +150,7 @@ class RecordBatch:
   value: i32 = 1
 fn main() -> i32:
   batch: RecordBatch = RecordBatch()
-  frame: dataframe[id:i64] = cast(batch, dataframe[id:i64])
+  frame: dataframe = dataframe(batch, schema={"id": i64})
   return 0
 """
     with pytest.raises(SemanticError):

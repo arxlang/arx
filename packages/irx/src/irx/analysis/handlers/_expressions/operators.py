@@ -785,6 +785,29 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
                 self.visit(node.lhs)
         else:
             self.visit(node.lhs)
+        if node.op_code == "=" and isinstance(
+            node.lhs, (astx.SubscriptExpr, astx.FieldAccess)
+        ):
+            access = self._semantic(node.lhs).normalized_collection
+            if (
+                isinstance(access, astx.FieldAccess)
+                and access.value is node.lhs.value
+            ):
+                node.lhs = access
+            elif (
+                isinstance(access, astx.FieldAccess)
+                and isinstance(access.value, astx.MethodCall)
+                and access.value.method_name == "__columns__"
+            ) or (
+                isinstance(access, astx.MethodCall)
+                and access.method_name in {"__project__", "__slice__"}
+            ):
+                self.context.diagnostics.add(
+                    "cannot assign to a column selection",
+                    node=node.lhs,
+                    code=DiagnosticCodes.SEMANTIC_INVALID_ASSIGNMENT_TARGET,
+                )
+                return
         target = self._expr_type(node.lhs)
         if (
             not rhs_visited

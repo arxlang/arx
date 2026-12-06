@@ -24,7 +24,7 @@ fn main() -> i32:
   output.open_write("parquet-output.parquet", schema)
   while file.next():
     batch: RecordBatch = file.batch()
-    frame: dataframe[id: i64] = cast(batch, dataframe[id: i64])
+    frame: dataframe = dataframe(batch, schema={"id": i64})
     copy: RecordBatch = cast(frame, RecordBatch)
     output.write(copy)
   file.close()

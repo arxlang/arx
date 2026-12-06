@@ -305,7 +305,7 @@ class DeclarationClassMemberVisitorMixin(DeclarationClassMethodVisitorMixin):
             )
 
         for method in class_.declaration.methods:
-            validate_hook(cast(SemanticAnalyzerCore, self), method)
+            validate_hook(cast(SemanticAnalyzerCore, self), method, class_)
             if method.name in LIFECYCLE_HOOKS and method_groups.get(
                 method.name
             ):
@@ -1132,7 +1132,9 @@ class DeclarationClassMemberVisitorMixin(DeclarationClassMethodVisitorMixin):
                                         transfer_kind=OwnershipTransferKind.MOVE,
                                     ),
                                 )
-                validate_hook(cast(SemanticAnalyzerCore, self), definition)
+                validate_hook(
+                    cast(SemanticAnalyzerCore, self), definition, class_
+                )
         with self.context.in_class(class_):
             for member in class_.declared_members:
                 if member.kind is not ClassMemberKind.METHOD:

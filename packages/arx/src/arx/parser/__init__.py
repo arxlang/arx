@@ -46,11 +46,13 @@ class Parser(
       type_aliases: Type aliases.
       value_scopes: Value scopes.
       tokens: Tokens in source order.
+      dataframe_names: Visible builtin dataframe constructor names.
     """
 
     bin_op_precedence: dict[str, int] = {}
     indent_level: int = 0
     known_class_names: set[str]
+    dataframe_names: set[str]
     imported_type_names: set[str]
     weak_type_names: set[str]
     namespace_roots: set[str]

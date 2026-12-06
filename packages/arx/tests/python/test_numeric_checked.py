@@ -900,7 +900,7 @@ def test_unsupported_collection_cast_is_a_semantic_error() -> None:
     with pytest.raises(SemanticError) as error:
         translate_numeric(
             numeric_program(
-                "frame: dataframe[x:i8] = dataframe({x:[1]})\n"
+                'frame: dataframe = dataframe({x:[1]}, schema={"x": i8})\n'
                 "target: series[i64] = cast(frame.x, series[i64])"
             )
         )
@@ -916,8 +916,8 @@ def test_unsupported_collection_cast_is_a_semantic_error() -> None:
 @pytest.mark.parametrize(
     "body",
     [
-        "frame: dataframe[x:i8] = dataframe({x:[128]})",
-        "frame: dataframe[x:f32] = dataframe({x:[16777217]})",
+        'frame: dataframe = dataframe({x:[128]}, schema={"x": i8})',
+        'frame: dataframe = dataframe({x:[16777217]}, schema={"x": f32})',
         "if true:\n  2147483647 + 1",
         "true and (2147483647 + 1 == 0)",
     ],

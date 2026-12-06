@@ -115,8 +115,8 @@ def test_installed_generic_math_literal_inference(
         "  assert fill_null(lifted, 0.0) == direct\n"
         "  missing: nullable[f64] = none\n"
         "  assert is_null(rooted(missing))\n"
-        "  frame: dataframe[x:f64, y:f64 | none] = "
-        "dataframe({x:[9.0, 4.0], y:[9.0, none]})\n"
+        "  frame: dataframe = dataframe({x:[9.0, 4.0], y:[9.0, none]}, "
+        'schema={"x": f64, "y": f64 | none})\n'
         "  roots: series[f64] = rooted(frame.x)\n"
         "  optional_roots: series[nullable[f64]] = kernels.rooted(frame.y)\n"
         "  assert roots[0] == direct\n"

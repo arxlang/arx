@@ -45,10 +45,10 @@ required argument. See the
 ## Collection annotations
 
 Runtime-shaped `tensor[T, ...]` remains parameter-only; indexed access requires
-a fixed shape. Runtime-schema `dataframe[...]` supports locals, aliases,
-parameters, and returns, but not unchecked named-column access. These are
-different restrictions. See [collections](collections.md) for storage,
-construction, exact schema casts, and nullable operations.
+a fixed shape. Runtime-schema `dataframe` supports locals, aliases, parameters,
+and returns, but not unchecked named-column access. These are different
+restrictions. See [collections](collections.md) for storage, construction, exact
+schema casts, and nullable operations.
 
 ## Type Aliases And Union Types
 

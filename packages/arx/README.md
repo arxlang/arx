@@ -15,16 +15,16 @@ runtime features, and linking to IRx.
 Arx exposes data-oriented types backed by IRx's native Arrow C++ runtime:
 
 - `tensor[T, D0, ...]` uses `arrow::Tensor`
-- `dataframe[name: T, ...]` uses `arrow::Table`
+- `dataframe` uses `arrow::Table`
 - `series[T]` uses `arrow::ChunkedArray`
 
 ```arx
 fn main() -> i32:
   grid: tensor[i32, 2, 2] = [[1, 2], [3, 4]]
-  rows: dataframe[id: i32, score: f64] = dataframe({
+  rows: dataframe = dataframe({
     id: [1, 2, 3],
     score: [0.5, 0.8, 1.0],
-  })
+  }, schema={"id": i32, "score": f64})
   return cast(rows.nrows(), i32)
 ```
 

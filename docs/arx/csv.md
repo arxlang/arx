@@ -16,7 +16,7 @@ fn main() -> i32:
   ```
   title: Read every row and finalize the output
   ```
-  frame: dataframe[...] = read_csv("input.csv")
+  frame: dataframe = read_csv("input.csv")
   write_csv(frame, "output.csv")
   return 0
 ````
@@ -63,8 +63,8 @@ import read_csv from stdlib.csv
 # Inside a function:
 schema: Schema = Schema()
 schema.add("id", "int64", nullable=false)
-loaded: dataframe[...] = read_csv("ids.csv", schema=schema)
-ids: dataframe[id:i64] = cast(loaded, dataframe[id:i64])
+loaded: dataframe = read_csv("ids.csv", schema=schema)
+ids: dataframe = dataframe(loaded, schema={"id": i64})
 ```
 
 Runtime schemas do not infer compile-time column types. The cast above asserts
@@ -89,7 +89,7 @@ import CSVStream from stdlib.csv
 source: CSVStream = CSVStream()
 source.open_read("large.csv")
 while source.next():
-  chunk: dataframe[...] = source.frame()
+  chunk: dataframe = source.frame()
   print(chunk.nrows())
 source.close()
 ```

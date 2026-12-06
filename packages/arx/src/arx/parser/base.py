@@ -39,6 +39,7 @@ class ParserMixinBase:
       in_annotation_scope: Whether unresolved names may refer to contract
         slots.
       forward_aliases: Alias names visible before their definitions.
+      dataframe_names: Visible builtin dataframe constructor names.
     """
 
     forward_aliases: set[str]
@@ -46,6 +47,7 @@ class ParserMixinBase:
     bin_op_precedence: dict[str, int]
     indent_level: int
     known_class_names: set[str]
+    dataframe_names: set[str]
     imported_type_names: set[str]
     weak_type_names: set[str]
     namespace_roots: set[str]
@@ -456,6 +458,16 @@ class ParserMixinBase:
         returns: Parsed declaration prefixes before one declaration.
         """
         del body_indent
+        raise NotImplementedError
+
+    def parse_shape_argument(self, *, angle: bool = False) -> astx.DataType:
+        """
+        title: Parse one static argument or located pack expansion.
+        parameters:
+          angle: Whether the argument belongs to an explicit call.
+        returns: Parsed type, value or pack expansion.
+        """
+        del angle
         raise NotImplementedError
 
     def parse_static_arguments(self, close: str) -> astx.AnnotationGroup:

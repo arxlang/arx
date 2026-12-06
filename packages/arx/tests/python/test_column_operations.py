@@ -46,7 +46,7 @@ fn main() -> i32:
   absent = none
   assert is_null(absent)
   assert is_null(missing())
-  frame: dataframe[x:i32 | none] = dataframe({x:[1, none, 3, 4]})
+  frame: dataframe = dataframe({x:[1, none, 3, 4]}, schema={"x": i32 | none})
   column: series[i32 | none] = frame.x
   negative: series[i32 | none] = -column
   assert fill_null(negative[2], 0) == -3
@@ -95,20 +95,20 @@ def test_rich_dataframe_literals(tmp_path: Path) -> None:
     parameters:
       tmp_path: Temporary directory for this test.
     """
-    annotation = (
-        "dataframe[amount:decimal128[8,2], items:arrow_list[nullable[i32]], "
-        "record:arrow_struct[a:i32,b:nullable[str]], bytes:binary[2], "
-        'time:timestamp["ns","UTC"], labels:dictionary[i8,str], '
-        "pairs:arrow_map[str,nullable[i32]]]"
+    schema = (
+        '{"amount": decimal128[8,2], "items": arrow_list[nullable[i32]], '
+        '"record": arrow_struct[a:i32,b:nullable[str]], "bytes": binary[2], '
+        '"time": timestamp["ns","UTC"], "labels": dictionary[i8,str], '
+        '"pairs": arrow_map[str,nullable[i32]]}'
     )
     source = """
 import (RecordBatch, IPCWriter) from stdlib.arrow
 fn main() -> i32:
-  data: ANNOTATION = dataframe({
+  data: dataframe = dataframe({
     amount:["1.25", "-2.00"], items:[[1,none],[]],
     record:[[1,"hi"],[2,none]], bytes:["ab","cd"], time:[1,2],
     labels:["x","x"], pairs:[[["a",1],["b",none]],[]]
-  })
+  }, schema=SCHEMA)
   labels: series[dictionary[i8,str]] = data.labels[::-1]
   assert series_count(labels) == 2
   assert !fill_null(series_any(is_null(labels)), true)
@@ -119,7 +119,7 @@ fn main() -> i32:
   writer.close()
   return 0
 """
-    source = source.replace("ANNOTATION", annotation)
+    source = source.replace("SCHEMA", schema)
     executable = tmp_path / "literal"
     compile_program(source, executable)
     result = subprocess.run(

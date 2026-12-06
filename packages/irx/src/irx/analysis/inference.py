@@ -6,6 +6,7 @@ import astx
 
 from public import private
 
+from irx.analysis.class_lifecycle import lifecycle_children
 from irx.analysis.handlers.base import SemanticAnalyzerCore
 from irx.analysis.numeric_literals import contextualize_literal
 from irx.analysis.resolved_nodes import FailedInferenceType
@@ -13,6 +14,59 @@ from irx.analysis.types import clone_type, is_none_type
 from irx.analysis.validation import validate_assignment
 from irx.diagnostics import DiagnosticCodes
 from irx.typecheck import typechecked
+
+
+@private
+@typechecked
+def local_dataframe_type(
+    analyzer: SemanticAnalyzerCore, name: str, value: astx.DataFrameType
+) -> astx.DataFrameType:
+    """
+    title: Retain known columns only for a binding with one definition.
+    parameters:
+      analyzer: Semantic analyzer for the function.
+      name: Local binding receiving the table.
+      value: Type and column information from its initializer.
+    returns: Value schema when stable, otherwise a plain table.
+    """
+    function = analyzer.context.current_function
+    if (
+        value.columns is None
+        or function is None
+        or function.definition is None
+    ):
+        return astx.DataFrameType()
+    writes = function.signature.metadata.get("dataframe_rebindings")
+    if writes is None:
+        writes = set()
+        pending: list[astx.AST] = [function.definition.body]
+        while pending:
+            node = pending.pop()
+            if (
+                isinstance(node, astx.BinaryOp)
+                and node.op_code == "="
+                and isinstance(node.lhs, astx.Identifier)
+            ):
+                writes.add(node.lhs.name)
+            elif isinstance(node, astx.VariableAssignment):
+                writes.add(node.name)
+            elif isinstance(node, astx.BorrowArgument | astx.BorrowRetarget):
+                if node.access == astx.BorrowAccess.exclusive and isinstance(
+                    node.source, astx.Identifier
+                ):
+                    writes.add(node.source.name)
+            elif isinstance(node, astx.BorrowDeclaration):
+                if node.access == astx.BorrowAccess.exclusive and isinstance(
+                    node.value, astx.Identifier
+                ):
+                    writes.add(node.value.name)
+            pending.extend(lifecycle_children(node))
+        function.signature.metadata["dataframe_rebindings"] = writes
+    return (
+        astx.DataFrameType()
+        if name in writes
+        else astx.DataFrameType(value.columns, row_count=value.row_count)
+    )
 
 
 @private
@@ -85,6 +139,14 @@ def resolve_initializer_type(
         value, context=f"Initializer for '{node.name}'", fallback=node
     ):
         return FailedInferenceType() if inferred else None
+    if isinstance(value_type, astx.DataFrameType) and (
+        inferred
+        or (
+            isinstance(node.type_, astx.DataFrameType)
+            and node.type_.columns is None
+        )
+    ):
+        return local_dataframe_type(analyzer, node.name, value_type)
     if inferred:
         if (
             value_type is None

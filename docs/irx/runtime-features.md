@@ -123,12 +123,12 @@ The `dataframe` feature provides:
 - row and column count queries
 - explicit retain/release operations
 
-This native layer supports the current Arx `dataframe[...]`, `dataframe({...})`,
-and `series[T]` surface. Focused checked Arrow Compute kernels implement
-numeric/Boolean nullable expressions, broadcasting, null tests/filling and
-bounds-checked scalar access. This is not a query planner. Runtime code keeps
-Arrow objects behind opaque handles; nullable language scalars carry only a
-validity bit and a fixed-width primitive value.
+This native layer supports the current Arx `dataframe`,
+`dataframe(schema={...})`, and `series[T]` surface. Focused checked Arrow
+Compute kernels implement numeric/Boolean nullable expressions, broadcasting,
+null tests/filling and bounds-checked scalar access. This is not a query
+planner. Runtime code keeps Arrow objects behind opaque handles; nullable
+language scalars carry only a validity bit and a fixed-width primitive value.
 
 ## RecordBatch runtime
 

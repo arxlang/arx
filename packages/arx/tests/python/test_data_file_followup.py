@@ -21,9 +21,9 @@ pytestmark = pytest.mark.skipif(
     not HAS_NATIVE, reason="native compiler required"
 )
 
-FRAME = (
-    "dataframe[id:u64 | none, label:str | none, "
-    "day:date | none, clock:time | none, stamp:timestamp | none]"
+SCHEMA = (
+    '{"id": u64 | none, "label": str | none, "day": date | none, '
+    '"clock": time | none, "stamp": timestamp | none}'
 )
 
 
@@ -38,7 +38,7 @@ def test_compiled_nullable_file_conversion(tmp_path: Path) -> None:
 import (ParquetStream, ParquetOptions, where) from stdlib.parquet
 import (RecordBatch, Schema) from stdlib.arrow
 
-fn keep(frame: {FRAME}) -> {FRAME}:
+fn keep(frame: dataframe) -> dataframe:
   return frame
 
 fn main() -> i32:
@@ -56,10 +56,10 @@ fn main() -> i32:
   target.open_write_options("output.parquet", schema, options)
   while source.next():
     batch: RecordBatch = source.batch()
-    frame: {FRAME} = cast(batch, {FRAME})
+    frame: dataframe = dataframe(batch, schema={SCHEMA})
     first: u64 = batch.get_u64(0, 0)
     batch.close()
-    alias: {FRAME} = keep(frame)
+    alias: dataframe = keep(frame)
     converted: RecordBatch = cast(alias, RecordBatch)
     assert converted.get_u64(0, 0) == first
     target.write(converted)
@@ -107,9 +107,10 @@ def test_compiled_nullable_literal_and_filter(tmp_path: Path) -> None:
     source = """
 import (ParquetStream, ParquetOptions, where) from stdlib.parquet
 import RecordBatch from stdlib.arrow
-type Frame = dataframe[id:i64 | none, label:str | none]
+type Frame = dataframe
 fn main() -> i32:
-  frame: Frame = dataframe({id: [1, none, 3], label: ["a", none, "c"]})
+  frame: Frame = dataframe({id: [1, none, 3], label: ["a", none, "c"]},\
+      schema={"id": i64 | none, "label": str | none})
   batch: RecordBatch = cast(frame, RecordBatch)
   target: ParquetStream = ParquetStream()
   target.open_write("literal.parquet", batch.schema())
@@ -155,8 +156,7 @@ def test_compiled_temporal_literals(tmp_path: Path) -> None:
 import ParquetStream from stdlib.parquet
 import RecordBatch from stdlib.arrow
 type Frame = (
-  dataframe[day:date | none, clock:time | none,
-    dt:datetime | none, ts:timestamp | none]
+  dataframe
 )
 fn main() -> i32:
   frame: Frame = dataframe({
@@ -164,7 +164,11 @@ fn main() -> i32:
     clock: [time("01:02:03"), none],
     dt: [datetime("1969-12-31T23:59:58"), none],
     ts: [timestamp("1969-12-31T23:59:59"), none],
-  })
+  },\
+      schema={"day": date | none,\
+          "clock": time | none,\
+          "dt": datetime | none,\
+          "ts": timestamp | none})
   batch: RecordBatch = cast(frame, RecordBatch)
   target: ParquetStream = ParquetStream()
   target.open_write("temporal.parquet", batch.schema())
@@ -281,7 +285,7 @@ def test_compiled_recursive_copy_with_encryption(tmp_path: Path) -> None:
     source = """
 import (ParquetStream, ParquetOptions, where) from stdlib.parquet
 import RecordBatch from stdlib.arrow
-fn keep_dynamic(frame: dataframe[...]) -> dataframe[...]:
+fn keep_dynamic(frame: dataframe) -> dataframe:
   return frame
 fn main() -> i32:
   reader: ParquetStream = ParquetStream()
@@ -292,9 +296,9 @@ fn main() -> i32:
   writer.open_write_options("encrypted.parquet", reader.schema(), options)
   while reader.next():
     batch: RecordBatch = reader.batch()
-    frame: dataframe[...] = cast(batch, dataframe[...])
+    frame: dataframe = cast(batch, dataframe)
     batch.close()
-    saved: dataframe[...] = keep_dynamic(frame)
+    saved: dataframe = keep_dynamic(frame)
     writer.write(cast(saved, RecordBatch))
   writer.close()
   reader.close()
