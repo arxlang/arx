@@ -39,11 +39,13 @@ class ParserCore(ParserMixinBase):
       tokens: Tokens in source order.
       headers: Shared annotation declarations for a paired module.
       forward_aliases: Alias names visible before their definitions.
+      dataframe_names: Visible builtin dataframe constructor names.
     """
 
     bin_op_precedence: dict[str, int] = {}
     indent_level: int = 0
     known_class_names: set[str]
+    dataframe_names: set[str]
     imported_type_names: set[str]
     weak_type_names: set[str]
     namespace_roots: set[str]
@@ -92,6 +94,7 @@ class ParserCore(ParserMixinBase):
         self.indent_level = 0
         self.known_class_names = set()
         self.imported_type_names = set()
+        self.dataframe_names = {"dataframe"}
         self.weak_type_names = set()
         self.namespace_roots = set()
         self.builtin_type_bindings = {}
@@ -109,6 +112,7 @@ class ParserCore(ParserMixinBase):
         self.known_class_names = set()
         self.forward_aliases.clear()
         self.imported_type_names = set()
+        self.dataframe_names = {"dataframe"}
         self.weak_type_names = set()
         self.namespace_roots = set()
         self.builtin_type_bindings = {}
@@ -382,6 +386,18 @@ class ParserCore(ParserMixinBase):
                     and alias.name == "weak"
                 ):
                     self.weak_type_names.add(local)
+                if local == "dataframe":
+                    self.dataframe_names.discard(local)
+                if (
+                    import_node.level == 0
+                    and import_node.module == "builtins.collections"
+                    and alias.name == "dataframe"
+                ):
+                    self.dataframe_names.add(local)
+            elif alias.name == "builtins.collections":
+                self.dataframe_names.add(
+                    (alias.asname or alias.name) + ".dataframe"
+                )
             self.namespace_roots.add(local)
             if isinstance(import_node, astx.ImportStmt):
                 self.namespace_roots.add(alias.asname or alias.name)

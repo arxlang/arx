@@ -3,7 +3,7 @@ title: Checked Series slicing, reductions and updates
 summary: Preserve nullable values and independent column snapshots.
 ```
 fn main() -> i32:
-  frame: dataframe[x:i32 | none] = dataframe({x:[1, none, 3]})
+  frame: dataframe = dataframe({x:[1, none, 3]}, schema={"x": i32 | none})
   column: series[i32 | none] = frame.x
   reversed: series[i32 | none] = column[::-1]
   assert fill_null(reversed[0], 0) == 3

@@ -94,13 +94,13 @@ class CSVStream:
     irx_rb_api_csv_write(self.handle, batch.native_handle())
     return none
 
-  fn frame(self) -> dataframe[...]:
+  fn frame(self) -> dataframe:
     ```
     title: Return an independently owned DataFrame for the current batch.
     ```
     return irx_rb_api_csv_frame(self.handle)
 
-  fn write(self, frame: dataframe[...]) -> none:
+  fn write(self, frame: dataframe) -> none:
     ```
     title: Write every chunk without consuming or mutating the DataFrame.
     ```

@@ -60,10 +60,10 @@ title: Native Arrow-backed collections
 
 fn main() -> i32:
   grid: tensor[i32, 2, 2] = [[1, 2], [3, 4]]
-  rows: dataframe[id: i32, score: f64] = dataframe({
+  rows: dataframe = dataframe({
     id: [1, 2, 3],
     score: [0.5, 0.8, 1.0],
-  })
+  }, schema={"id": i32, "score": f64})
   print(rows.nrows())
   return grid[1, 0]
 ````

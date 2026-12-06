@@ -59,6 +59,8 @@ def native_builtin_names(module: astx.Module) -> set[str]:
     for node in source_children(module):
         if isinstance(node, astx.AnnotationName):
             name = node.parts[0]
+        elif isinstance(node, astx.DataFrameLiteral | astx.DataFrameType):
+            name = "dataframe"
         elif isinstance(node, astx.FunctionCall):
             name = node.fn
         elif isinstance(node, astx.ClassType):

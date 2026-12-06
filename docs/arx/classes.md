@@ -281,40 +281,24 @@ fn job_priority() -> i32:
   return job.priority
 ```
 
-For a frame declared with `@<**SCHEMA+>`, the private field
-`columns: private :: Record[MapTypes[SCHEMA, MySeries]]` stores one
-`MySeries[T]` per label. The compiler checks the unary template's bound for
-every dtype. A method can use `for key in SCHEMA` to check its body once per
-label. For example, with `**row: SCHEMA`, the expressions `row[key]` and
-`self.columns[key]` have matching scalar and series element types. The frame
-prepares every replacement column before publishing the new record. A failed
-append leaves the row count and all columns intact. Schema loop iterations have
-separate local scopes. A `break` or `continue` cannot target a schema loop.
+The
+[compiled two-column example](https://github.com/arxlang/arx/blob/main/packages/arx/tests/arx/support/schema_frame.x)
+stores two independently owned series. The constructor takes their labels as
+values and rejects duplicate labels or unequal lengths. The frame prepares both
+replacement series before publishing an append. A failed append leaves both
+columns intact. The projection helper swaps their positions and element types.
 
-The compiled
-[frame example](https://github.com/arxlang/arx/blob/main/packages/arx/tests/arx/support/schema_frame.x)
-implements these selections for `frame: MyDF[id: i64, score: f32]`.
-
-| Expression                        | Result                                             |
-| --------------------------------- | -------------------------------------------------- |
-| `frame.score` or `frame["score"]` | An independent `MySeries[f32]`                     |
-| `frame[["score"]]`                | `MyDF[score: f32]`                                 |
-| `frame[["score", "id"]]`          | `MyDF[score: f32, id: i64]`                        |
-| `frame[1:3]`                      | `MyDF[id: i64, score: f32]` with the selected rows |
-| `frame.score[:1]`                 | `MySeries[f32]` with at most one value             |
-
-Frame authors opt in with instance methods. For one label, `__columns__` accepts
-the selected named template pack and returns a record containing that field. For
-a list of labels, `__project__` receives the pack in selection order and returns
-the corresponding frame specialization. Missing, repeated, dynamic and empty
-label selections fail during semantic analysis. A declared member takes
-precedence in dot syntax. Brackets can always name a column. The `__slice__`
-method declares defaulted `i64` parameters named `start`, `stop` and `step`.
-Written bounds are passed by name. An omitted bound uses the method’s own
-default, so a frame can use its row count as the stop. The result preserves the
-receiver type. This example implements unit-stride slices and rejects other
-strides. Its schema requires at least one column and can describe any number of
-rows, including zero.
+A user-defined class with a named template pack can opt in to label selection
+with instance methods. For one label, `__columns__` accepts the selected named
+template pack and returns a record containing that field. For a list of labels,
+`__project__` receives the pack in selection order and returns the corresponding
+frame specialization. Missing, repeated, dynamic and empty label selections fail
+during semantic analysis. A declared member takes precedence in dot syntax.
+Brackets can always name a column. The `__slice__` method declares defaulted
+`i64` parameters named `start`, `stop` and `step`. Written bounds are passed by
+name. An omitted bound uses the method’s own default, so a frame can use its row
+count as the stop. The result preserves the receiver type. The two-column
+example implements unit-stride slices and supports zero rows.
 
 ### Static and runtime collection layouts
 
@@ -326,9 +310,9 @@ their layout is known at compile time.
   `DTYPE` is `i32` and `DIMS` contains two extents. A function accepting
   `tensor[i32, ...]` knows the element type and reads the shape at runtime.
   `DTYPE` is required in both cases.
-- Dataframe declares `@<**COLUMNS+ | ...>`. In `dataframe[id: i64]` the column
-  name and type are known at compile time. [`read_csv`](csv.md) returns
-  `dataframe[...]` because the file determines the schema.
+- DataFrame annotations use `dataframe`. Its constructor accepts an ordered
+  schema, e.g. `dataframe(schema={"id": i64})`. File readers return the same
+  type with a schema supplied by the file.
 
 The `+` requires at least one static entry. The optional `| ...` applies only to
 that final nonempty pack. At the use site, supply the static entries or the
@@ -684,11 +668,10 @@ lowering behavior for class features belong in IRx/ASTx, not in Arx.
 This keeps Arx syntax aligned with the IRx semantic boundary while preserving
 explicit modifier intent on the same nodes that later lowering consumes.
 
-A runtime-schema `dataframe[...]` method parameter also accepts a statically
-typed DataFrame, without converting its data. An exact static-schema overload
-wins if present. This permits `CSVStream.write(frame)` and
-`ParquetStream.write(frame)` for both kinds of frame; it does not permit
-implicit narrowing or general numeric conversion-ranked overloads.
+A `dataframe` method parameter accepts frames with different schemas.
+`CSVStream.write(frame)` and `ParquetStream.write(frame)` read the schema from
+the frame. A caller can check an exact schema with
+`dataframe(frame, schema={"id": i64})`.
 
 Method overloads can share value parameters when their template bounds differ. A
 call with explicit type arguments considers only template overloads whose bounds

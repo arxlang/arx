@@ -49,10 +49,10 @@ fn main() -> i32:
   ```
   values: list[i64] = [9007199254740993, 9223372036854775807]
   tensor_values: tensor[i64, 2] = [9007199254740993, 9223372036854775807]
-  frame: dataframe[id:i64, missing:i64 | none] = dataframe({
+  frame: dataframe = dataframe({
     id: [9007199254740993, 9223372036854775807],
     missing: [none, 9223372036854775807],
-  })
+  }, schema={"id": i64, "missing": i64 | none})
   assert first(values) == 9007199254740993
   assert first<i64>(values) == first(tensor_values)
   assert first<i64>(tensor_values) == first(frame.id)

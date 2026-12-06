@@ -56,7 +56,7 @@ fn consume(value: nullable[i32]) -> i32:
 type MaybeCount = i32 | none
 
 fn values() -> series[i32 | none]:
-  frame: dataframe[x:MaybeCount,] = dataframe({x:[1, none, 3]})
+  frame: dataframe = dataframe({x:[1, none, 3]}, schema={"x": MaybeCount})
   return frame.x
 
 fn main() -> i32:
@@ -107,25 +107,24 @@ def test_rich_static_schema(tmp_path: Path) -> None:
       tmp_path: Temporary directory for this test.
     """
 
-    frame = (
-        "dataframe[amount:decimal128[12, 3] | none, "
-        'stamp:timestamp["ns", "UTC"] | none, '
-        "items:arrow_list[nullable[i32]] | none, "
-        "category:dictionary[i8, str] | none, payload:binary[4] | none, "
-        "record:arrow_struct[x:nullable[i32]] | none, "
-        "mapping:arrow_map[str, nullable[i32]] | none, "
-        "fixed:fixed_list[nullable[i32], 2] | none]"
+    schema = (
+        '{"amount": decimal128[12, 3] | none, "stamp": timestamp["ns", '
+        '"UTC"] | none, "items": arrow_list[nullable[i32]] | none, '
+        '"category": dictionary[i8, str] | none, "payload": '
+        'binary[4] | none, "record": arrow_struct[x:nullable[i32]] | none, '
+        '"mapping": arrow_map[str, nullable[i32]] | none, "fixed": '
+        "fixed_list[nullable[i32], 2] | none}"
     )
     source = f"""
 import (RecordBatch, IPCReader, IPCWriter) from stdlib.arrow
-fn identity(frame: {frame}) -> {frame}:
+fn identity(frame: dataframe) -> dataframe:
   return frame
 fn main() -> i32:
   reader: IPCReader = IPCReader()
   reader.open_file("input.arrow")
   assert reader.next()
   batch: RecordBatch = reader.batch()
-  frame: {frame} = cast(batch, {frame})
+  frame: dataframe = dataframe(batch, schema={schema})
   batch.close()
   output: RecordBatch = cast(identity(frame), RecordBatch)
   writer: IPCWriter = IPCWriter(output.schema())
@@ -196,8 +195,8 @@ def test_compiled_kernel_failures(
     """
     source = f"""
 fn main() -> i32:
-  left: dataframe[x:i32 | none] = dataframe({{x:[1, none]}})
-  right: dataframe[x:i32 | none] = dataframe({{x:[1]}})
+  left: dataframe = dataframe({{x:[1, none]}}, schema={{"x": i32 | none}})
+  right: dataframe = dataframe({{x:[1]}}, schema={{"x": i32 | none}})
   return {expression}
 """
     binary = tmp_path / "failure"

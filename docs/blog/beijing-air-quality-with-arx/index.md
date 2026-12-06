@@ -48,7 +48,7 @@ title: Load hourly Beijing PM2.5 readings
 import read_csv from stdlib.csv
 
 
-fn load_readings() -> dataframe[...]:
+fn load_readings() -> dataframe:
   return read_csv(
     "beijing-pm25.csv",
     header=false,
@@ -80,10 +80,7 @@ import load_readings from readings
 
 fn main() -> i32:
   readings: auto = load_readings()
-  table: auto = cast(readings, dataframe[
-    year: i64 | none, month: i64 | none, day: i64 | none,
-    hour: i64 | none, pm25: i64 | none
-  ])
+  table: auto = dataframe(readings, schema={"year": i64 | none, "month": i64 | none, "day": i64 | none, "hour": i64 | none, "pm25": i64 | none})
   pm25: auto = table.pm25
   count: i64 = series_count(pm25)
   assert count > 0

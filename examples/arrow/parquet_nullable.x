@@ -9,11 +9,11 @@ fn main() -> i32:
   ```
   title: Write nullable columns and select a projected result
   ```
-  frame: dataframe[id:i64 | none, label:str | none, day:date | none] = dataframe({
+  frame: dataframe = dataframe({
     id: [1, none, 3],
     label: ["alpha", none, "gamma"],
     day: [date("2026-01-01"), none, date("2026-01-03")],
-  })
+  }, schema={"id": i64 | none, "label": str | none, "day": date | none})
   batch: RecordBatch = cast(frame, RecordBatch)
   options: ParquetOptions = ParquetOptions()
   options.set_int("atomic", 1)
@@ -28,7 +28,7 @@ fn main() -> i32:
   file.open_read_options("nullable.parquet", scan)
   rows: i64 = 0
   while file.next():
-    dynamic: dataframe[...] = cast(file.batch(), dataframe[...])
+    dynamic: dataframe = cast(file.batch(), dataframe)
     rows = rows + dynamic.nrows()
   file.close()
   assert rows == 1

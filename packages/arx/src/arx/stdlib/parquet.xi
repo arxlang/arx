@@ -2,10 +2,10 @@
 title: Arrow Parquet native functions
 ```
 
-fn irx_rb_api_parquet_frame(box: ArrowParquetHandle) -> dataframe[...]
-fn irx_rb_api_parquet_write_frame(box: ArrowParquetHandle, frame: dataframe[...]) -> none
-fn read_parquet(path: str) -> dataframe[...]
-fn write_parquet(frame: dataframe[...], path: str) -> none
+fn irx_rb_api_parquet_frame(box: ArrowParquetHandle) -> dataframe
+fn irx_rb_api_parquet_write_frame(box: ArrowParquetHandle, frame: dataframe) -> none
+fn read_parquet(path: str) -> dataframe
+fn write_parquet(frame: dataframe, path: str) -> none
 
 fn irx_rb_api_parquet_new() -> ArrowParquetHandle
 fn irx_rb_api_parquet_destroy(box: ArrowParquetHandle) -> none

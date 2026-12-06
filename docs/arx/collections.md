@@ -7,7 +7,7 @@ Arx collection families have deliberately different semantics:
 | `range`          | Immutable lazy integer progressions    | Inline fixed-size value                |
 | `list[T]`        | General owned ordered values           | IRx dynamic-list runtime               |
 | `tensor[T, ...]` | Homogeneous N-dimensional numeric data | Apache Arrow C++ `arrow::Tensor`       |
-| `dataframe[...]` | Heterogeneous named columns            | Apache Arrow C++ `arrow::Table`        |
+| `dataframe`      | Heterogeneous named columns            | Apache Arrow C++ `arrow::Table`        |
 | `series[T]`      | One typed DataFrame column             | Apache Arrow C++ `arrow::ChunkedArray` |
 
 `list` is not an Arrow container. Tensor, DataFrame, and Series storage is
@@ -312,10 +312,10 @@ is overflow-checked. Rank-one tensors also support `len` and ordered iteration.
 
 ```arx
 fn main() -> i32:
-  rows: dataframe[id: i32, score: f64] = dataframe({
+  rows: dataframe = dataframe({
     id: [1, 2, 3],
     score: [0.5, 0.8, 1.0],
-  })
+  }, schema={"id": i32, "score": f64})
   scores: series[f64] = rows.score
   ids: series[i32] = rows["id"]
   print(rows.ncols())
@@ -329,12 +329,13 @@ Rules:
   through literal constructors or checked RecordBatch conversions
 - the constructor accepts list-literal columns with equal row counts; it does
   not add implicit signed-to-unsigned coercion
-- names and types must match the declared static schema
+- a `schema=` mapping defines column names, order, types and nullability.
+  `dataframe(schema={"id": i64})` creates an empty, one-column table
 - statically known columns use `rows.name` or `rows["name"]`
 - `nrows()` and `ncols()` return `i64`
-- `dataframe[...]` supports runtime-schema locals, parameters and returns,
-  preserving rich Arrow types/metadata through RecordBatch casts; its columns
-  cannot be accessed statically by name or silently narrowed
+- `dataframe` supports runtime-schema locals, parameters and returns, preserving
+  rich Arrow types/metadata through RecordBatch casts; its columns cannot be
+  accessed statically by name or silently narrowed
 
 Use `read_csv` / `write_csv` from `stdlib.csv` and `read_parquet` /
 `write_parquet` from `stdlib.parquet` for file I/O. Reads return independently
@@ -355,14 +356,20 @@ Check `is_null` before typed getters. Objects close on their last scoped
 reference; explicit `close()` is idempotent. See the
 [interoperability workflow and ownership contract](../apache-arrow.md#compiled-arx-interoperability-stdlib-arrow).
 
+Previously, `rows: dataframe[id: i64]` placed the column type in the annotation.
+Write `rows: dataframe = dataframe(schema={"id": i64})` to create a zero-row
+frame. The schema must contain at least one column. File readers and function
+signatures also use bare `dataframe`.
+
 ## Checked DataFrame conversion
 
-`cast(frame, dataframe[id:i64])` and `cast(batch, dataframe[id:i64])` assert
-exact names, order, physical types, and every chunk's reachable nullability.
-They do not project, coerce, fill nulls, or infer compile-time types. Metadata
-and independent ownership are preserved; `cast(frame, RecordBatch)` bridges back
-to batch APIs. Runtime-schema frames preserve rich Arrow data without permitting
-unchecked static column access.
+`dataframe(frame, schema={"id": i64})` and
+`dataframe(batch, schema={"id": i64})` assert exact names, order, physical
+types, and every chunk's reachable nullability. They do not project, coerce,
+fill nulls, or infer compile-time types. Metadata and independent ownership are
+preserved; `cast(frame, RecordBatch)` bridges back to batch APIs. Runtime-schema
+frames preserve rich Arrow data without permitting unchecked static column
+access.
 
 Fixed-row-count casts, owned globals, generator locals, aggregate-owned fields,
 and arbitrary DataFrame FFI are unsupported. See
@@ -395,7 +402,7 @@ out-of-range indices fail at runtime.
 title: Nullable column expressions
 ```
 fn main() -> i32:
-  frame: dataframe[x:i32 | none] = dataframe({x:[1, none, 3]})
+  frame: dataframe = dataframe({x:[1, none, 3]}, schema={"x": i32 | none})
   doubled: series[i32 | none] = frame.x + frame.x
   missing: i32 | none = doubled[1]
   assert is_null(missing)
@@ -465,16 +472,16 @@ Checked RecordBatch casts additionally accept:
 - `arrow_map[key_type, value_type]` and `arrow_struct[name:T, ...]`.
 
 For example,
-`dataframe[amount:decimal128[12, 3] | none, items:arrow_list[nullable[i32]] | none]`
+`dataframe(schema={"amount": decimal128[12, 3] | none, "items": arrow_list[nullable[i32]] | none})`
 declares nullable decimal and list columns. Nested children are non-nullable
 unless wrapped in `nullable[T]`; this wrapper models child nullability even for
 types that cannot be language scalars. Map keys cannot be nullable.
 
-Rich schemas work in aliases, parameters, returns and checked RecordBatch casts.
-Casts check names, order, exact physical parameters and nested nullability;
-non-nullable top-level columns also check actual batch null counts. They do not
-rescale decimals, change time units, or decode dictionaries implicitly. Input
-schema and field metadata are preserved.
+Use these descriptors in a constructor schema or a checked RecordBatch
+conversion. Casts check names, order, exact physical parameters and nested
+nullability; non-nullable top-level columns also check actual batch null counts.
+They do not rescale decimals, change time units, or decode dictionaries
+implicitly. Input schema and field metadata are preserved.
 
 Unparameterized `time` uses time64 microseconds. Both `timestamp` and `datetime`
 columns use timezone-naive timestamp microseconds. Preserve an explicit Arrow

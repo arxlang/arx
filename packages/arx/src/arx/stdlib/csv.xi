@@ -2,10 +2,10 @@
 title: Arrow CSV native functions
 ```
 
-fn irx_rb_api_csv_frame(box: ArrowCsvHandle) -> dataframe[...]
-fn irx_rb_api_csv_write_frame(box: ArrowCsvHandle, frame: dataframe[...]) -> none
-fn read_csv(path: str) -> dataframe[...]
-fn write_csv(frame: dataframe[...], path: str) -> none
+fn irx_rb_api_csv_frame(box: ArrowCsvHandle) -> dataframe
+fn irx_rb_api_csv_write_frame(box: ArrowCsvHandle, frame: dataframe) -> none
+fn read_csv(path: str) -> dataframe
+fn write_csv(frame: dataframe, path: str) -> none
 
 fn irx_rb_api_csv_new() -> ArrowCsvHandle
 fn irx_rb_api_csv_destroy(box: ArrowCsvHandle) -> none

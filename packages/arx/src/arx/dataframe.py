@@ -148,28 +148,23 @@ def coerce_expression(
     context: str,
 ) -> astx.Expr:
     """
-    title: Coerce one parsed expression into one declared DataFrame type.
+    title: Preserve the schema and evaluation order of a dataframe literal.
     parameters:
       expr: Expression to process.
       target_type: Destination type for the conversion.
       context: Context for the operation.
-    returns: 'Result of this operation: coerce one parsed expression into
-      one declared DataFrame type.'
+    returns: Expression carrying the schema supplied by its constructor.
     """
     del context
     if not isinstance(target_type, astx.DataFrameType):
         return expr
     if not isinstance(expr, astx.DataFrameLiteral):
         return expr
-    binding = binding_from_type(target_type)
+    binding = binding_from_type(expr.type_)
     if binding is None:
-        raise ValueError(
-            "dataframe literals require a static dataframe schema"
-        )
-    coerced = astx.DataFrameLiteral(
-        _columns_in_schema_order(expr, binding.schema),
-        type_=target_type,
-    )
+        raise ValueError("dataframe literals require schema={...}")
+    coerced = astx.DataFrameLiteral(expr.columns, type_=expr.type_)
+    coerced.loc = expr.loc
     attach_binding(coerced, binding)
     return coerced
 
@@ -187,35 +182,6 @@ def column_type(
     """
     column = binding.schema.column(column_name)
     return None if column is None else column.type_
-
-
-def _columns_in_schema_order(
-    literal: astx.DataFrameLiteral,
-    schema: DataFrameSchema,
-) -> tuple[astx.DataFrameLiteralColumn, ...]:
-    """
-    title: Return literal columns ordered by schema.
-    parameters:
-      literal: Literal.
-      schema: Declared data schema.
-    returns: Literal columns ordered by schema.
-    """
-    literal_columns = {column.name: column for column in literal.columns}
-    ordered: list[astx.DataFrameLiteralColumn] = []
-    for schema_column in schema.columns:
-        column = literal_columns.get(schema_column.name)
-        if column is None:
-            raise ValueError(
-                f"dataframe literal is missing column '{schema_column.name}'"
-            )
-        ordered.append(column)
-    schema_column_names = {column.name for column in schema.columns}
-    extra = sorted(set(literal_columns) - schema_column_names)
-    if extra:
-        raise ValueError(
-            "dataframe literal has undeclared columns: " + ", ".join(extra)
-        )
-    return tuple(ordered)
 
 
 __all__ = [

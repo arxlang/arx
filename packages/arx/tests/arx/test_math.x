@@ -26,7 +26,7 @@ fn test_arrow_math() -> none:
   assert is_null(math.exp(missing))
   negative: f64 = math.sqrt(0.0 - 1.0)
   assert not (negative == negative)
-  frame: dataframe[x:f64 | none] = dataframe({x:[0.0, none, 4.0]})
+  frame: dataframe = dataframe({x:[0.0, none, 4.0]}, schema={"x": f64 | none})
   roots: series[nullable[f64]] = math.sqrt(frame.x)
   assert fill_null(roots[2], 0.0) == math.sqrt(4.0)
   assert is_null(roots[1])

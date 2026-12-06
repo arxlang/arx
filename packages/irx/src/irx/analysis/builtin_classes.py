@@ -46,7 +46,7 @@ def signature_type(type_: astx.DataType, family: str, element: str) -> str:
 @typechecked
 def validate_collection_interface(
     binding: BuiltinClassBinding,
-    contract: astx.AnnotationContractDecl,
+    contract: astx.AnnotationContractDecl | None,
     context: SemanticContext,
     module: str,
 ) -> bool:
@@ -60,15 +60,12 @@ def validate_collection_interface(
     returns: Whether the complete operation table matches the interface.
     """
     cls = binding.declaration
-    slots = (
-        contract.alternatives[0].slots
-        if len(contract.alternatives) == 1
-        else ()
-    )
+    alternatives = contract.alternatives if contract else ()
+    slots = alternatives[0].slots if len(alternatives) == 1 else ()
     if any(
         s.bound is not None
         and not isinstance(s.bound, astx.UniversalTypeBound)
-        for pattern in contract.alternatives
+        for pattern in alternatives
         for s in pattern.slots
     ):
         context.diagnostics.add(
@@ -87,14 +84,14 @@ def validate_collection_interface(
                 )
                 for s in p.slots
             )
-            for p in contract.alternatives
+            for p in alternatives
         )
         dtype = ("Any", "required", None)
         dynamic = ("...", "required", None)
         expected_shapes = (
             ((dtype, ("Value", "+", astx.Int64)), (dtype, dynamic))
             if binding.family == "tensor"
-            else ((("Field", "+", None),), (dynamic,))
+            else ()
         )
         if shapes != expected_shapes:
             context.diagnostics.add(

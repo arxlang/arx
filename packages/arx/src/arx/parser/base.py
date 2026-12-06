@@ -39,6 +39,7 @@ class ParserMixinBase:
       in_annotation_scope: Whether unresolved names may refer to contract
         slots.
       forward_aliases: Alias names visible before their definitions.
+      dataframe_names: Visible builtin dataframe constructor names.
     """
 
     forward_aliases: set[str]
@@ -46,6 +47,7 @@ class ParserMixinBase:
     bin_op_precedence: dict[str, int]
     indent_level: int
     known_class_names: set[str]
+    dataframe_names: set[str]
     imported_type_names: set[str]
     weak_type_names: set[str]
     namespace_roots: set[str]

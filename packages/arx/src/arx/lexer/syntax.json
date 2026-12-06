@@ -296,15 +296,7 @@
       "leading_dot_tokens": true
     },
     "dataframe_type": {
-      "static_schema": "dataframe[name: type, ...]",
-      "runtime_schema_parameter": "dataframe[...]",
-      "runtime_schema_contexts": [
-        "parameter",
-        "return",
-        "local",
-        "type_alias",
-        "cast"
-      ]
+      "form": "dataframe"
     },
     "series_type": {
       "form": "series[type] or series[type | none]",
@@ -343,9 +335,10 @@
       "allows_keyword_arguments": true
     },
     "dataframe_constructor": {
-      "form": "dataframe({name: [literal, ...], ...})",
+      "form": "dataframe(schema={\"name\": type, ...})",
+      "with_data": "dataframe(data, schema={\"name\": type, ...})",
       "column_access": ["value.name", "value[\"name\"]"],
-      "nullable_column_type": "dataframe[name: type | none]"
+      "nullable_column_type": "type | none"
     }
   },
 

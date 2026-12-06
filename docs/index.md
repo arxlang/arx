@@ -54,10 +54,10 @@ support</a>
 title: Arrow-backed rows
 ```
 fn main() -> i32:
-  rows: dataframe[id: i32, score: f64] = dataframe({
+  rows: dataframe = dataframe({
     id: [1, 2, 3],
     score: [0.5, 0.8, 1.0],
-  })
+  }, schema={"id": i32, "score": f64})
   return cast(rows.nrows(), i32)
 ````
 

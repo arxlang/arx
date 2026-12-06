@@ -132,7 +132,7 @@ fn sqrt(value: f64) -> f64:
   return -1.0
 
 fn escaped() -> series[f64]:
-  frame: dataframe[value: f64] = dataframe({value: [0.0, 1.0, 4.0]})
+  frame: dataframe = dataframe({value: [0.0, 1.0, 4.0]}, schema={"value": f64})
   return package_sqrt(frame.value)
 
 fn append_value(builder: BatchBuilder, col: i32, value: nullable[f64]) -> none:
@@ -147,7 +147,8 @@ fn main() -> i32:
   assert package_sqrt(value=value) == direct_sqrt(value)
   assert sqrt(value) == -1.0
   assert exponentiated(cast(0.0, f64)) == 1.0
-  integers: dataframe[value:i32 | none] = dataframe({value:[1, none, 3]})
+  integers: dataframe = dataframe({value:[1, none, 3]},\
+      schema={"value": i32 | none})
   offset: i64 = 2147483647
   shifted_values: series[i64 | none] = shifted(integers.value, offset)
   assert fill_null(shifted_values[0], 0) == cast(2147483647, i64) + 1
@@ -169,8 +170,8 @@ fn main() -> i32:
   reader: IPCReader = IPCReader()
   reader.open_stream("math-input.arrow")
   while reader.next():
-    frame: dataframe[root:f64 | none, exponent:f64 | none] = cast(\
-      reader.batch(), dataframe[root:f64 | none, exponent:f64 | none]\
+    frame: dataframe = dataframe(\
+      reader.batch(), schema={"root": f64 | none, "exponent": f64 | none}\
     )
     roots: series[nullable[f64]] = package_sqrt(frame.root)
     exponents: series[nullable[f64]] = exponentiated(frame.exponent)
@@ -367,7 +368,7 @@ fn main() -> i32:
   writer.open_write("compiled.csv", schema)
   while reader.next():
     batch: RecordBatch = reader.batch()
-    frame: dataframe[id: i64] = cast(batch, dataframe[id: i64])
+    frame: dataframe = dataframe(batch, schema={"id": i64})
     output: RecordBatch = cast(frame, RecordBatch)
     writer.write(output)
   writer.close()
@@ -393,7 +394,7 @@ fn main() -> i32:
   writer.open_write("compiled.parquet", schema, row_group_size=2)
   while reader.next():
     batch: RecordBatch = reader.batch()
-    frame: dataframe[id: i64] = cast(batch, dataframe[id: i64])
+    frame: dataframe = dataframe(batch, schema={"id": i64})
     copy: RecordBatch = cast(frame, RecordBatch)
     writer.write(copy)
   writer.close()
@@ -405,7 +406,7 @@ NULLABLE_MODULE = """```
 title: Installed wheel nullable Series smoke
 ```
 fn main() -> i32:
-  frame: dataframe[x:i32 | none] = dataframe({x:[1, none]})
+  frame: dataframe = dataframe({x:[1, none]}, schema={"x": i32 | none})
   values: series[i32 | none] = frame.x + frame.x
   assert is_null(values[1])
   assert fill_null(values[0], 0) == 2
@@ -416,7 +417,8 @@ fn main() -> i32:
   assert fill_null(values[1], 0) == 4
   absent: nullable[i32] = none
   assert is_null(absent)
-  rich: dataframe[amount:decimal128[8,2]] = dataframe({amount:["1.25"]})
+  rich: dataframe = dataframe({amount:["1.25"]},\
+      schema={"amount": decimal128[8,2]})
   assert rich.nrows() == 1
   return 0
 """
@@ -432,15 +434,15 @@ fn main() -> i32:
   ```
   title: Read chunked data and filter through canonical imports
   ```
-  frame: dataframe[...] = read_csv("input.csv")
+  frame: dataframe = read_csv("input.csv")
   write_parquet(\
     frame, "tables.parquet",\
     options=ParquetOptions(atomic=true), row_group_size=1\
   )
-  result: dataframe[...] = read_parquet(\
+  result: dataframe = read_parquet(\
     "tables.parquet", filters=where("id", ">", 1)\
   )
-  typed: dataframe[id:i64] = cast(result, dataframe[id:i64])
+  typed: dataframe = dataframe(result, schema={"id": i64})
   assert typed.nrows() == 2
   write_csv(typed, "tables.csv")
   schema: Schema = Schema()

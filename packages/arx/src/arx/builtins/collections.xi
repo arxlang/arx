@@ -32,7 +32,6 @@ class set:
 class tensor:
   ...
 
-@<**COLUMNS+ | ...>
 class dataframe:
   fn nrows(self) -> i64
   fn ncols(self) -> i64

@@ -36,10 +36,10 @@ def test_parse_dataframe_type_constructor_and_column_access() -> None:
     tree = _parse_module(
         """
         fn main() -> i32:
-          rows: dataframe[id: i32, score: f64] = dataframe({
+          rows: dataframe = dataframe({
             id: [1, 2, 3],
             score: [0.5, 0.8, 1.0],
-          })
+          }, schema={"id": i32, "score": f64})
           score: series[f64] = rows.score
           ids: series[i32] = rows["id"]
           return cast(rows.nrows(), i32)
@@ -50,9 +50,9 @@ def test_parse_dataframe_type_constructor_and_column_access() -> None:
     assert isinstance(function, astx.FunctionDef)
     rows = function.body.nodes[0]
     assert isinstance(rows, astx.VariableDeclaration)
-    assert isinstance(rows.type_, astx.AnnotationApply)
-    assert rows.type_.labels == ("id", "score")
+    assert isinstance(rows.type_, astx.AnnotationName)
     assert isinstance(rows.value, astx.DataFrameLiteral)
+    assert [col.name for col in rows.value.type_.columns] == ["id", "score"]
 
     score = function.body.nodes[1]
     assert isinstance(score, astx.VariableDeclaration)
@@ -89,12 +89,14 @@ def test_metadata_calls_preserve_generic_syntax(
       templated: Whether to use templated.
     """
     source = (
-        "fn frame() -> dataframe[x:i32]:\n  return dataframe({x:[1]})\n"
-        "fn main() -> i32:\n"
-        "  typed: dataframe[x:i32] = frame()\n"
-        "  inferred: auto = frame()\n"
-        f"  typed.{operation}\n  inferred.{operation}\n"
-        "  return 0\n"
+        f"fn frame() -> dataframe:\n"
+        f'  return dataframe({{x:[1]}}, schema={{"x": i32}})\n'
+        f"fn main() -> i32:\n"
+        f"  typed: dataframe = frame()\n"
+        f"  inferred: auto = frame()\n"
+        f"  typed.{operation}\n"
+        f"  inferred.{operation}\n"
+        f"  return 0\n"
     )
     module = _parse_module(source)
     function = module.nodes[-1]
@@ -135,9 +137,9 @@ def test_parse_runtime_schema_dataframe_annotations() -> None:
     """
     tree = _parse_module(
         """
-        extern sink(rows: dataframe[...]) -> none
+        extern sink(rows: dataframe) -> none
 
-        fn accept(rows: dataframe[...]) -> i32:
+        fn accept(rows: dataframe) -> i32:
           return cast(rows.nrows(), i32)
         """
     )
@@ -145,14 +147,14 @@ def test_parse_runtime_schema_dataframe_annotations() -> None:
     extern = tree.nodes[0]
     assert isinstance(extern, astx.FunctionPrototype)
     extern_type = extern.args.nodes[0].type_
-    assert isinstance(extern_type, astx.AnnotationApply)
-    assert isinstance(extern_type.arguments[0], astx.AnnotationEllipsis)
+    assert isinstance(extern_type, astx.AnnotationName)
+    assert extern_type.parts == ("dataframe",)
 
     function = tree.nodes[1]
     assert isinstance(function, astx.FunctionDef)
     arg_type = function.prototype.args.nodes[0].type_
-    assert isinstance(arg_type, astx.AnnotationApply)
-    assert isinstance(arg_type.arguments[0], astx.AnnotationEllipsis)
+    assert isinstance(arg_type, astx.AnnotationName)
+    assert arg_type.parts == ("dataframe",)
     returned = function.body.nodes[0]
     assert isinstance(returned, astx.FunctionReturn)
     assert isinstance(returned.value, astx.Cast)
@@ -166,9 +168,12 @@ def test_metadata_names_remain_columns_when_not_called() -> None:
     """
     module = _parse_module(
         "fn main() -> i32:\n"
-        "  frame: dataframe[nrows:i32, ncols:i32] = "
-        "dataframe({nrows:[1], ncols:[2]})\n"
-        "  frame.nrows\n  frame.ncols\n  frame.nrows()\n  return 0\n"
+        "  frame: dataframe = dataframe({nrows:[1], ncols:[2]}, "
+        'schema={"nrows": i32, "ncols": i32})\n'
+        "  frame.nrows\n"
+        "  frame.ncols\n"
+        "  frame.nrows()\n"
+        "  return 0\n"
     )
     main = module.nodes[0]
     assert isinstance(main, astx.FunctionDef)
@@ -192,9 +197,10 @@ def test_malformed_metadata_call_syntax_still_fails_in_parser(
     """
     with pytest.raises(ParserException):
         _parse_module(
-            "fn main() -> i32:\n"
-            "  frame: dataframe[x:i32] = dataframe({x:[1]})\n"
-            f"  {call}\n  return 0\n"
+            f"fn main() -> i32:\n"
+            f'  frame: dataframe = dataframe({{x:[1]}}, schema={{"x": i32}})\n'
+            f"  {call}\n"
+            f"  return 0\n"
         )
 
 
@@ -226,12 +232,12 @@ def test_reject_untyped_dataframe_literal() -> None:
     title: A runtime schema does not infer heterogeneous literal columns.
     """
 
-    with pytest.raises(SemanticError, match="static DataFrame type"):
+    with pytest.raises(ParserException, match="requires schema"):
         analyze_arx(
             _parse_module(
                 """
             fn bad() -> none:
-              rows: dataframe[...] = dataframe({id: [1]})
+              rows: dataframe = dataframe({id: [1]})
               return none
             """
             )
@@ -247,9 +253,9 @@ def test_dataframe_constructor_requires_declared_columns() -> None:
             _parse_module(
                 """
             fn bad() -> none:
-              rows: dataframe[id: i32, score: f64] = dataframe({
+              rows: dataframe = dataframe({
                 id: [1, 2, 3],
-              })
+              }, schema={"id": i32, "score": f64})
               return none
             """
             )
@@ -263,7 +269,7 @@ def test_dataframe_name_tracking_respects_inner_scope_shadowing() -> None:
     tree = _parse_module(
         """
         fn main() -> i32:
-          rows: dataframe[id: i32] = dataframe({id: [1]})
+          rows: dataframe = dataframe({id: [1]}, schema={"id": i32})
           if true:
             rows: i32 = 1
             return rows.nrows()
@@ -288,7 +294,8 @@ def test_dataframe_string_and_nullable_columns() -> None:
     tree = _parse_module(
         """
         fn good() -> none:
-          rows: dataframe[name:str | none] = dataframe({name: [none]})
+          rows: dataframe = dataframe({name: [none]},\
+              schema={"name": str | none})
           return none
         """
     )
@@ -311,7 +318,8 @@ def test_dataframe_invalid_nullable_union() -> None:
     with pytest.raises(SemanticError, match=r"type \| none"):
         analyze_arx(
             _parse_module(
-                "fn bad(value: dataframe[x:i64 | str]) -> none:\n  return none"
+                'fn bad() -> none:\n  rows: auto = dataframe(schema={"x": '
+                "i64 | str})\n  return none"
             )
         )
 
@@ -341,12 +349,13 @@ def test_parse_parameterized_columns(annotation: str) -> None:
       annotation: Annotation.
     """
     tree = _parse_module(
-        f"fn accept(frame: dataframe[x:{annotation} | none]) -> i32:\n"
+        "fn accept() -> i32:\n"
+        f'  frame: auto = dataframe(schema={{"x": {annotation} | none}})\n'
         "  return 0\n"
     )
     function = analyze_arx(tree).nodes[-1]
     assert isinstance(function, astx.FunctionDef)
-    frame = function.prototype.args.nodes[0].type_
+    frame = function.body.nodes[0].value.type_
     assert isinstance(frame, astx.DataFrameType) and frame.columns is not None
     assert isinstance(frame.columns[0].type_, astx.ColumnType)
     assert frame.columns[0].nullable
@@ -374,7 +383,8 @@ def test_reject_invalid_column_parameters(annotation: str) -> None:
     """
     with pytest.raises(ParserException):
         _parse_module(
-            f"fn accept(frame: dataframe[x:{annotation}]) -> i32:\n"
+            "fn accept() -> i32:\n"
+            f'  frame: auto = dataframe(schema={{"x": {annotation}}})\n'
             "  return 0\n"
         )
 
@@ -390,7 +400,7 @@ def test_native_and_nominal_schema_specializations() -> None:
     class dataframe:
       count: i32 = 1
     type Label = str | none
-    fn schemas(a: Frame[id:i64, label:Label,],
+    fn schemas(a: Frame,
                b: dataframe[id:i64, label:Label],
                c: dataframe[label:Label, id:i64]) -> i32:
       other: dataframe[id:i64] = dataframe()
@@ -399,13 +409,7 @@ def test_native_and_nominal_schema_specializations() -> None:
     module = analyze_arx(_parse_module(source))
     function = next(n for n in module.nodes if isinstance(n, astx.FunctionDef))
     native, first, reordered = (arg.type_ for arg in function.prototype.args)
-    assert (
-        isinstance(native, astx.DataFrameType) and native.columns is not None
-    )
-    assert [(c.name, c.nullable) for c in native.columns] == [
-        ("id", False),
-        ("label", True),
-    ]
+    assert isinstance(native, astx.DataFrameType) and native.columns is None
     assert isinstance(first, astx.ClassType) and isinstance(
         reordered, astx.ClassType
     )
@@ -425,10 +429,13 @@ def test_native_and_nominal_schema_specializations() -> None:
             "every alternative",
         ),
         (
-            "fn f(x: dataframe[a:i32, a:i64]) -> none:\n  return none",
-            "duplicate keyword",
+            "fn f(x: dataframe[a:i32]) -> none:\n  return none",
+            "use bare dataframe",
         ),
-        ("fn f(x: dataframe[i32]) -> none:\n  return none", "expected Field"),
+        (
+            "fn f(x: dataframe[...]) -> none:\n  return none",
+            "use bare dataframe",
+        ),
     ],
 )
 def test_invalid_schema_contracts(declaration: str, message: str) -> None:
@@ -440,3 +447,76 @@ def test_invalid_schema_contracts(declaration: str, message: str) -> None:
     """
     with pytest.raises(SemanticError, match=message):
         analyze_arx(_parse_module(declaration))
+
+
+@pytest.mark.parametrize(
+    "imports, name",
+    [
+        ("import dataframe as Frame from builtins.collections", "Frame"),
+        ("type Frame = dataframe", "Frame"),
+        ("import builtins.collections as tables", "tables.dataframe"),
+    ],
+)
+def test_imported_dataframe_constructor(imports: str, name: str) -> None:
+    """
+    title: Resolve annotations and schema constructors through the same import.
+    parameters:
+      imports: Arx import statement.
+      name: Imported spelling of the builtin.
+    """
+    source = (
+        f"{imports}\nfn empty() -> {name}:\n"
+        f'  return {name}(schema={{"id": i64}})\n'
+    )
+    function = analyze_arx(_parse_module(source)).nodes[-1]
+    assert isinstance(function.prototype.return_type, astx.DataFrameType)
+    assert function.prototype.return_type.columns is None
+
+
+@pytest.mark.parametrize("old", ["dataframe[id: i64]", "dataframe[...]"])
+def test_dataframe_migration_location(old: str) -> None:
+    """
+    title: Report the rejected annotation at the bracket.
+    parameters:
+      old: Legacy dataframe annotation.
+    """
+    source = f"fn identity(rows: {old}) -> dataframe:\n  return rows\n"
+    with pytest.raises(SemanticError) as error:
+        analyze_arx(_parse_module(source))
+    diagnostic = error.value.diagnostics.diagnostics[0]
+    assert "dataframe(schema={...})" in diagnostic.message
+    location = diagnostic.resolved_source()
+    assert location is not None and location.col == source.index("[") + 1
+
+
+def test_reassigned_frame_discards_original_column_information() -> None:
+    """
+    title: A conditional replacement cannot reuse the original column ordinal.
+    """
+    with pytest.raises(SemanticError, match="requires a static schema"):
+        analyze_arx(
+            _parse_module(
+                "fn get(flag: bool) -> i32:\n"
+                '  rows: dataframe = dataframe(schema={"x": i32})\n'
+                "  if flag:\n"
+                '    rows = dataframe(schema={"y": i64})\n'
+                "  return rows.x[0]\n"
+            )
+        )
+
+
+@pytest.mark.parametrize(
+    "schema, message",
+    [('{"id": i64, "id": f32}', "duplicate"), ("{}", "at least one")],
+)
+def test_dataframe_schema_labels(schema: str, message: str) -> None:
+    """
+    title: Reject duplicate labels and empty schemas during construction.
+    parameters:
+      schema: Constructor schema.
+      message: Expected parser diagnostic.
+    """
+    with pytest.raises(ParserException, match=message):
+        _parse_module(
+            f"fn empty() -> dataframe:\n  return dataframe(schema={schema})"
+        )

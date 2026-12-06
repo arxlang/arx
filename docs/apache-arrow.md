@@ -56,10 +56,10 @@ fn first(grid: tensor[i32, 2, 2]) -> i32:
   return grid[0, 0]
 
 fn rows() -> i32:
-  frame: dataframe[id: i32, score: f64] = dataframe({
+  frame: dataframe = dataframe({
     id: [1, 2, 3],
     score: [0.5, 0.8, 1.0],
-  })
+  }, schema={"id": i32, "score": f64})
   scores: series[f64] = frame.score
   return cast(frame.nrows(), i32)
 ```
@@ -80,7 +80,7 @@ Current DataFrame constraints:
 - constructor input: equal-length list-literal columns matching a static schema
 - access: `frame.name` or `frame["name"]` when the schema is statically known
 - metadata: `nrows()` and `ncols()`
-- runtime-schema `dataframe[...]` locals, parameters and returns preserve
+- runtime-schema `dataframe` locals, parameters and returns preserve
   RecordBatch-supported Arrow types/metadata through checked RecordBatch
   conversion; they do not provide unchecked static column access
 
@@ -384,11 +384,11 @@ is not sanitizer-instrumented by this command.
 
 `CSVStream` in `stdlib.csv` and Python `irx.record_batch` reuses Arrow C++
 streaming readers and writers. Python generic stream factories remain supported.
-Both `cast(batch, dataframe[name:T, ...])` and `cast(frame, RecordBatch)`
-support exact static scalar schemas, including nullable columns.
-Literal-ellipsis `dataframe[...]` preserves runtime schemas with rich types and
-metadata. Conversion results own their references independently;
-DataFrame-to-RecordBatch export combines **all** chunks and may allocate. See
+Both `dataframe(batch, schema={"name": T})` and `cast(frame, RecordBatch)`
+support exact static scalar schemas, including nullable columns. Bare
+`dataframe` preserves runtime schemas with rich types and metadata. Conversion
+results own their references independently; DataFrame-to-RecordBatch export
+combines **all** chunks and may allocate. See
 [CSV files and DataFrames](arx/csv.md) for schemas, null rules, lifetime,
 streaming failure semantics and the intentionally restricted DataFrame subset.
 

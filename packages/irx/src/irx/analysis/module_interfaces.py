@@ -250,7 +250,10 @@ def validate_table_io_registration(
         pending_frame = (
             allow_application
             and isinstance(type_, astx.DataFrameType)
-            and isinstance(argument.type_, astx.AnnotationApply)
+            and isinstance(
+                argument.type_,
+                (astx.AnnotationApply, astx.AnnotationName, astx.ClassType),
+            )
         )
         if argument.name != name or not (
             pending_frame or isinstance(argument.type_, type(type_))
@@ -278,7 +281,13 @@ def validate_table_io_registration(
             isinstance(result, astx.DataFrameType)
             and result.columns is None
             and result.row_count is None
-        ) or (allow_application and isinstance(result, astx.AnnotationApply))
+        ) or (
+            allow_application
+            and isinstance(
+                result,
+                (astx.AnnotationApply, astx.AnnotationName, astx.ClassType),
+            )
+        )
     if not valid:
         raise ValueError("invalid table I/O capability result")
 

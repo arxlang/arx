@@ -660,6 +660,14 @@ def resolve_annotation(
     module = context.current_module_key
     assert resolver is not None and module is not None
     key = target or resolver.lookup(module, use.target.parts)
+    builtin = resolver.builtins.get(key)
+    if builtin is not None and builtin.family == "dataframe":
+        context.diagnostics.add(
+            "use bare dataframe and specify column types with "
+            "dataframe(schema={...})",
+            node=use,
+        )
+        return None
     if key not in resolver.contracts_for_class:
         context.diagnostics.add(
             f"'{'.'.join(use.target.parts)}' requires a class with an "
@@ -729,21 +737,6 @@ def native_collection_type(
                 str(error), node=use.arguments[error.position]
             )
             return None
-    elif builtin.family == "dataframe":
-        if isinstance(element, astx.AnnotationGroup):
-            columns = []
-            for label, item in zip(
-                element.labels, element.arguments, strict=True
-            ):
-                assert label is not None
-                try:
-                    columns.append(checked_dataframe_column(label, item))
-                except ValueError as error:
-                    context.diagnostics.add(str(error), node=item)
-                    return None
-            normalized = astx.DataFrameType(tuple(columns))
-        else:
-            normalized = astx.DataFrameType()
     elif builtin.family == "list":
         normalized = astx.ListType([element])
     elif supports_set_key(element):
@@ -2340,6 +2333,9 @@ class AnnotationTree:
                 result_type.loc = value.loc
                 return result_type
             key = self.resolver.lookup(self.module, value.parts)
+            builtin = self.resolver.builtins.get(key)
+            if builtin is not None and builtin.family == "dataframe":
+                return astx.DataFrameType()
             alias = self.resolver.type_aliases.get(key)
             if alias is not None:
                 if key in self.resolver.resolving_aliases:
@@ -2367,6 +2363,13 @@ class AnnotationTree:
                 module_key=key[0],
                 qualified_name=qualified_class_name(*key),
             )
+        if isinstance(value, astx.ClassType):
+            key = self.resolver.lookup(
+                self.module, tuple(value.name.split("."))
+            )
+            builtin = self.resolver.builtins.get(key)
+            if builtin is not None and builtin.family == "dataframe":
+                return astx.DataFrameType()
         if isinstance(value, astx.ClassType) and argument:
             key = (
                 (value.module_key, value.name)
@@ -2399,11 +2402,15 @@ class AnnotationTree:
             return tuple(items) if isinstance(value, tuple) else items
         if isinstance(value, astx.DataFrameColumn):
             item = self.rewrite(value.type_, argument=argument)
-            return (
-                value
-                if item is value.type_
-                else replace(value, type_=cast(astx.DataType, item))
-            )
+            try:
+                column = checked_dataframe_column(
+                    value.name,
+                    normalize_nullable_shorthand(cast(astx.DataType, item)),
+                )
+            except ValueError as error:
+                context.diagnostics.add(str(error), node=value.type_)
+                return value
+            return replace(column, nullable=value.nullable or column.nullable)
         if isinstance(value, astx.TemplateParam):
             bound = self.rewrite(value.bound, site=AnnotationSite.TEMPLATE)
             return (
@@ -2782,6 +2789,20 @@ def prepare_annotations(
     for key, builtin in resolver.builtins.items():
         cls = builtin.declaration
         contract = cls.annotation_contract
+        if contract is None and builtin.family == "dataframe":
+            if validate_collection_interface(builtin, None, context, key[0]):
+                bindings.bind(
+                    cls.name,
+                    SemanticBinding(
+                        "annotation_class",
+                        key[0],
+                        qualified_class_name(*key),
+                        builtin_class=builtin,
+                    ),
+                    node=cls,
+                    module_key=key[0],
+                )
+            continue
         if not isinstance(contract, astx.AnnotationContractDecl):
             context.diagnostics.add(
                 "native collection requires local parameters",
