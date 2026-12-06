@@ -861,7 +861,7 @@ class TypeParserMixin(ParserMixinBase):
                 ):
                     type_ = copy.deepcopy(resolved_alias)
                     type_.loc = type_location
-                elif type_name == builtins.BUILTIN_DATAFRAME and (
+                elif type_name in self.dataframe_names and (
                     type_name not in self.known_class_names
                     and type_name not in self.type_aliases
                 ):

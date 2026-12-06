@@ -54,7 +54,8 @@ def invalidate_facts(root: astx.AST) -> bool:
         elif isinstance(value, astx.TemplateParam):
             pending.append(value.bound)
         elif isinstance(value, astx.DataFrameColumn):
-            annotations = True
+            if isinstance(value.type_, astx.UnionType | astx.NullableType):
+                annotations = True
             pending.append(value.type_)
         elif isinstance(value, (tuple, list, set, frozenset)):
             pending.extend(value)

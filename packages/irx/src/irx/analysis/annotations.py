@@ -2402,6 +2402,10 @@ class AnnotationTree:
             return tuple(items) if isinstance(value, tuple) else items
         if isinstance(value, astx.DataFrameColumn):
             item = self.rewrite(value.type_, argument=argument)
+            if item is value.type_ and not isinstance(
+                item, astx.UnionType | astx.NullableType
+            ):
+                return value
             try:
                 column = checked_dataframe_column(
                     value.name,
