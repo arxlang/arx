@@ -35,6 +35,7 @@ from irx.analysis.resolved_nodes import (
     ResourceOwnership,
     SemanticClass,
     SemanticClassInitialization,
+    SemanticInfo,
     SemanticSymbol,
 )
 from irx.analysis.types import (
@@ -237,6 +238,8 @@ def contains_class(type_: astx.DataType | None) -> bool:
     returns: 'Result of this operation: detect class references hidden in
       unsupported aggregate types.'
     """
+    if isinstance(type_, astx.CallableType):
+        return False
     if class_resource_kind(type_) is not None:
         return True
     for name in (
@@ -732,6 +735,24 @@ def validate_class_graph(analyzer: SemanticAnalyzerCore) -> None:
 
 @private
 @typechecked
+def is_plain_function_reference(value: astx.AST | None) -> bool:
+    """
+    title: Prove that a callable stored in an object has no receiver edge.
+    parameters:
+      value: Source value being captured or stored.
+    returns: Whether the expression names a free function without captures.
+    """
+    info = getattr(value, "semantic", None)
+    return (
+        isinstance(value, (astx.Identifier, astx.FieldAccess))
+        and isinstance(info, SemanticInfo)
+        and info.resolved_function is not None
+        and info.resolved_call is None
+    )
+
+
+@private
+@typechecked
 def resolve_store(
     analyzer: SemanticAnalyzerCore, node: astx.BinaryOp, symbol: SemanticSymbol
 ) -> bool:
@@ -756,6 +777,16 @@ def resolve_store(
         # Named moves and fresh transfers share the list assignment plan.
         return False
     if field is not None and kind is not None:
+        if kind is ResourceKind.CALLABLE and not is_plain_function_reference(
+            node.rhs
+        ):
+            lifecycle_error(
+                analyzer,
+                node.rhs,
+                "storing a captured callable in a class field can create "
+                "an ownership cycle",
+            )
+            return True
         analyzer._semantic(node).lifecycle_field_store = True
         value_info = resource_ownership(node.rhs)
         operation = OwnershipTransferKind.COPY
@@ -894,6 +925,16 @@ def validate_file_fields(
                 "file fields require a fresh open initializer",
             )
         if item.value is not None:
+            if (
+                item.field.resource_kind is ResourceKind.CALLABLE
+                and not is_plain_function_reference(item.value)
+            ):
+                lifecycle_error(
+                    analyzer,
+                    item.value,
+                    "a callable field initializer requires a plain function "
+                    "to prevent ownership cycles",
+                )
             initial_reads(item.value)
         if (
             item.value is not None

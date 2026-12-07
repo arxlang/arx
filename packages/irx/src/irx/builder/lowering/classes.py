@@ -160,6 +160,8 @@ class ClassVisitorMixin(FileVisitorMixin):
             if resource is not None
             else (None if ownership is None else ownership.resource_kind)
         )
+        if kind is ResourceKind.CALLABLE:
+            value = self._llvm.ir_builder.extract_value(value, 1)
         if kind is ResourceKind.WEAK_CLASS:
             function = self.require_runtime_symbol(
                 "class", f"irx_class_weak_{operation}"
@@ -435,6 +437,9 @@ class ClassVisitorMixin(FileVisitorMixin):
                         )
                         continue
                     stored = self._llvm.ir_builder.load(address)
+                    field_type = stored.type
+                    if kind is ResourceKind.CALLABLE:
+                        stored = self._llvm.ir_builder.extract_value(stored, 1)
                     raw = self.class_raw(stored)
                     if kind is ResourceKind.WEAK_CLASS:
                         self._llvm.ir_builder.call(
@@ -481,7 +486,7 @@ class ClassVisitorMixin(FileVisitorMixin):
                             "cleanup_leave", [context, token]
                         )
                     self._llvm.ir_builder.store(
-                        ir.Constant(stored.type, None), address
+                        ir.Constant(field_type, None), address
                     )
             self._llvm.ir_builder.ret(self._llvm.ir_builder.load(first))
         finally:

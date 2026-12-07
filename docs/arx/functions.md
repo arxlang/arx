@@ -243,8 +243,15 @@ fn main() -> i32:
   return 0
 ````
 
-Function values can be passed, returned, and stored in lists. Call through a
-value with positional arguments. Names and defaults belong to direct calls.
+A class instance with one compatible public `__call__` method can be passed,
+returned, or stored in a list through a `Callable` type. The callable retains
+the instance. Copies share its state until the last owner releases it.
+
+Each entry in a fixed callable signature is required. For example, a value
+`check: Callable[[i32, strict: bool], bool]` accepts `check(3, strict=true)`. An
+unlabeled entry takes a positional argument. A labeled entry takes a keyword
+argument and can be supplied in any keyword order. Direct calls to the
+declaration retain its ordinary default arguments.
 
 Signatures can use numeric scalars, Booleans, strings, bytes, classes, and
 function values. A function can also return `none`.

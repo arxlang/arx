@@ -45,6 +45,17 @@ int32_t irx_list_at(const irx_list* list, int64_t index, void** out);
 int32_t irx_list_sequence_read(const void* source, int64_t index, int32_t size,
                               uint64_t* bits, int32_t* valid);
 void irx_list_destroy(irx_list* list);
+/* Checked variants for lists whose leaves are {entry, receiver, signature}.
+ * Each live element owns one receiver reference. The caller supplies the
+ * registered class operations, exception context and a 256-byte error buffer. */
+#define IRX_LIST_ERROR_CAPACITY 256
+typedef int32_t (*irx_list_retain)(void*, char*);
+typedef int32_t (*irx_list_release)(void*, void*, char*);
+int32_t irx_list_callable_append(irx_list*, const void*, void*, char*,
+                                 irx_list_retain, irx_list_release);
+int32_t irx_list_callable_clone(const irx_list*, irx_list*, void*, char*,
+                                irx_list_retain, irx_list_release);
+int32_t irx_list_callable_destroy(irx_list*, void*, char*, irx_list_release);
 const char* irx_list_status_message(int32_t status);
 
 #ifdef __cplusplus

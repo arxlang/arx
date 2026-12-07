@@ -27,10 +27,17 @@ from irx.analysis.resolved_nodes import (
     ResolvedMethodCall,
     ResourceKind,
     ReturnResolution,
+    SemanticClass,
+    SemanticClassMember,
     SemanticFunction,
     SemanticInfo,
 )
-from irx.analysis.types import CLASS_RESOURCES, display_type_name
+from irx.analysis.types import (
+    CLASS_RESOURCES,
+    callable_method_signature,
+    callable_type_identity,
+    display_type_name,
+)
 from irx.builder.core import (
     VisitorCore,
     callable_signature_address,
@@ -47,6 +54,7 @@ from irx.builder.extensions.calls import (
     CallLoweringVisitor,
     LoweringCall,
 )
+from irx.builder.list_storage import list_storage_call
 from irx.builder.lowering.classes import ClassVisitorMixin
 from irx.builder.lowering.collection_access import lower_collection_access
 from irx.builder.lowering.materialization import lower_materialization
@@ -68,7 +76,6 @@ from irx.builder.text_cache import bind_text_query_cache
 from irx.builder.types import is_int_type
 from irx.builtins.collections.list import (
     LIST_DESTROY_SYMBOL,
-    LIST_RUNTIME_FEATURE,
 )
 from irx.diagnostics import DiagnosticCodes
 from irx.typecheck import typechecked
@@ -470,7 +477,32 @@ class FunctionVisitorMixin(ClassVisitorMixin):
           receiver_value: Receiver value.
         returns: Lowered one dispatch-table lookup for an instance method.
         """
-        receiver_class = method_resolution.receiver_class
+        return self.virtual_method_pointer(
+            node,
+            method_resolution.receiver_class,
+            method_resolution.member,
+            receiver_value,
+            method_resolution.function,
+        )
+
+    def virtual_method_pointer(
+        self,
+        node: astx.AST,
+        receiver_class: SemanticClass | None,
+        member: SemanticClassMember,
+        receiver_value: ir.Value,
+        function: SemanticFunction,
+    ) -> ir.Value:
+        """
+        title: Read the effective method pointer from an evaluated receiver.
+        parameters:
+          node: Source expression for diagnostics.
+          receiver_class: Static class providing the dispatch layout.
+          member: Selected class method declaration.
+          receiver_value: Source value being captured or stored.
+          function: Resolved target function.
+        returns: The function pointer in the effective dispatch slot.
+        """
         if receiver_class is None or receiver_class.layout is None:
             raise_lowering_internal_error(
                 "method call is missing receiver class layout metadata",
@@ -484,7 +516,7 @@ class FunctionVisitorMixin(ClassVisitorMixin):
             ),
             None,
         )
-        if dispatch_header is None or method_resolution.slot_index is None:
+        if dispatch_header is None or member.dispatch_slot is None:
             raise_lowering_internal_error(
                 "method call is missing dispatch slot metadata",
                 node=node,
@@ -499,11 +531,11 @@ class FunctionVisitorMixin(ClassVisitorMixin):
                 ),
             ],
             inbounds=True,
-            name=f"{method_resolution.member.name}_dispatch_addr",
+            name=f"{member.name}_dispatch_addr",
         )
         dispatch_raw = self._llvm.ir_builder.load(
             dispatch_addr,
-            f"{method_resolution.member.name}_dispatch",
+            f"{member.name}_dispatch",
         )
         dispatch_type = ir.ArrayType(
             self._llvm.OPAQUE_POINTER_TYPE,
@@ -512,7 +544,7 @@ class FunctionVisitorMixin(ClassVisitorMixin):
         dispatch_ptr = self._llvm.ir_builder.bitcast(
             dispatch_raw,
             dispatch_type.as_pointer(),
-            name=f"{method_resolution.member.name}_dispatch_ptr",
+            name=f"{member.name}_dispatch_ptr",
         )
         callee_addr = self._llvm.ir_builder.gep(
             dispatch_ptr,
@@ -520,24 +552,122 @@ class FunctionVisitorMixin(ClassVisitorMixin):
                 ir.Constant(self._llvm.INT32_TYPE, 0),
                 ir.Constant(
                     self._llvm.INT32_TYPE,
-                    method_resolution.slot_index,
+                    member.dispatch_slot,
                 ),
             ],
             inbounds=True,
-            name=f"{method_resolution.member.name}_slot",
+            name=f"{member.name}_slot",
         )
         callee_raw = self._llvm.ir_builder.load(
             callee_addr,
-            f"{method_resolution.member.name}_raw",
+            f"{member.name}_raw",
         )
         function_ptr_type = self._llvm_function_type_for_signature(
-            method_resolution.function.signature
+            function.signature
         ).as_pointer()
         return self._llvm.ir_builder.bitcast(
             callee_raw,
             function_ptr_type,
-            name=f"{method_resolution.member.name}_callee",
+            name=f"{member.name}_callee",
         )
+
+    def bound_callable_value(
+        self,
+        value: ir.Value,
+        source: astx.ClassType,
+        target: astx.CallableType,
+    ) -> ir.Value:
+        """
+        title: Capture a checked call hook and its receiver in one callable
+          value.
+        parameters:
+          value: Source value being captured or stored.
+          source: Resolved class of the captured receiver.
+          target: Required callable signature.
+        returns: The bound callable using the selected method.
+        """
+        info = getattr(source, "semantic", None)
+        assert isinstance(info, SemanticInfo)
+        member = info.bound_callables[callable_type_identity(target)]
+        function = member.lowered_function
+        assert function is not None
+        self.class_operation(
+            source, "require", value, resource=ResourceKind.CLASS
+        )
+        address = (
+            self.virtual_method_pointer(
+                source, info.resolved_class, member, value, function
+            )
+            if member.dispatch_slot is not None
+            else self._declare_semantic_function(function)
+        )
+        signature = (
+            target
+            if target.parameter_types is not None
+            else callable_method_signature(member)
+        )
+        assert signature is not None
+        return self.pack_callable(signature, address, value)
+
+    def pack_callable(
+        self,
+        signature: astx.CallableType,
+        code: ir.Value,
+        receiver: ir.Value,
+    ) -> ir.Value:
+        """
+        title: Assemble a checked entry point, receiver, and signature marker.
+        parameters:
+          signature: Concrete signature to check after erasure.
+          code: Entry point using the receiver-aware ABI.
+          receiver: Captured receiver or a null pointer for a free function.
+        returns: The internal callable aggregate.
+        """
+        opaque = self._llvm.OPAQUE_POINTER_TYPE
+        builder = self._llvm.ir_builder
+        marker = callable_signature_address(
+            self._llvm.module, callable_type_identity(signature)
+        )
+        value = ir.Constant(
+            ir.LiteralStructType([opaque, opaque, opaque]), None
+        )
+        packed = builder.insert_value(value, builder.bitcast(code, opaque), 0)
+        packed = builder.insert_value(
+            packed, builder.bitcast(receiver, opaque), 1
+        )
+        return builder.insert_value(packed, marker, 2)
+
+    def plain_callable_value(
+        self, function: SemanticFunction, type_: astx.CallableType
+    ) -> ir.Value:
+        """
+        title: Adapt a plain function to the internal receiver-aware calling
+          convention.
+        parameters:
+          function: Resolved target function.
+          type_: Resolved type of the value.
+        returns: A callable with a null receiver and a checked adapter.
+        """
+        target = self._declare_semantic_function(function)
+        name = "irx.callable." + target.name
+        adapter = self._llvm.module.globals.get(name)
+        opaque = self._llvm.OPAQUE_POINTER_TYPE
+        if adapter is None:
+            signature = target.function_type
+            context, *arguments = signature.args
+            adapter = ir.Function(
+                self._llvm.module,
+                ir.FunctionType(
+                    signature.return_type, [context, opaque, *arguments]
+                ),
+                name,
+            )
+            adapter.linkage = "internal"
+            builder = ir.IRBuilder(adapter.append_basic_block("entry"))
+            builder.ret(
+                builder.call(target, [adapter.args[0], *adapter.args[2:]])
+            )
+        return self.pack_callable(type_, adapter, ir.Constant(opaque, None))
 
     def _semantic_return_resolution(
         self,
@@ -764,7 +894,7 @@ class FunctionVisitorMixin(ClassVisitorMixin):
         returns: Function pointer available on the successful path.
         """
         builder = self._llvm.ir_builder
-        actual = builder.extract_value(value, 1)
+        actual = builder.extract_value(value, 2)
         expected = callable_signature_address(self._llvm.module, signature)
         self._guard_runtime_condition(
             node,
@@ -898,11 +1028,14 @@ class FunctionVisitorMixin(ClassVisitorMixin):
         cast(VisitorCore, self).end_collection_loans(depth)
 
     @private
-    def lower_function_call(self, node: astx.FunctionCall) -> None:
+    def lower_function_call(
+        self, node: astx.FunctionCall, result_node: astx.AST | None = None
+    ) -> None:
         """
         title: Emit a resolved call with any projected collection loans live.
         parameters:
           node: Analyzed call.
+          result_node: Original expression owning a projected field call.
         """
         if lower_set_operation(cast(VisitorCore, self), node):
             return
@@ -935,7 +1068,7 @@ class FunctionVisitorMixin(ClassVisitorMixin):
                 receiver = next(iter(node.args))
             result = self.lower_instance_method(node, receiver, method)
             if result is not None:
-                self._register_call_result_cleanup(node, result)
+                self._register_call_result_cleanup(result_node or node, result)
                 self.result_stack.append(result)
             return
         if self.emit_operation(node):
@@ -963,6 +1096,7 @@ class FunctionVisitorMixin(ClassVisitorMixin):
             value = require_lowered_value(
                 safe_pop(self.result_stack), node=target, context="callee"
             )
+            self.class_pin(target, value)
             plan = require_semantic_metadata(
                 resolution.arguments,
                 node=node,
@@ -974,14 +1108,27 @@ class FunctionVisitorMixin(ClassVisitorMixin):
                 resolution=resolution,
                 label="indirect call",
             )
+            llvm_args = [
+                value
+                for _, value in sorted(
+                    zip(plan.indices, llvm_args), key=lambda item: item[0]
+                )
+            ]
             if resolution.indirect_signature is not None:
-                value = self.check_indirect_signature(
+                code = self.check_indirect_signature(
                     node, value, resolution.indirect_signature
                 )
-            pointer_type = self._llvm_function_type_for_signature(
-                resolution.signature
+            else:
+                code = self._llvm.ir_builder.extract_value(value, 0)
+            receiver = self._llvm.ir_builder.extract_value(value, 1)
+            abi = self._llvm_function_type_for_signature(resolution.signature)
+            context, *arguments = abi.args
+            pointer_type = ir.FunctionType(
+                abi.return_type,
+                [context, self._llvm.OPAQUE_POINTER_TYPE, *arguments],
             ).as_pointer()
-            callee_f = self._llvm.ir_builder.bitcast(value, pointer_type)
+            callee_f = self._llvm.ir_builder.bitcast(code, pointer_type)
+            llvm_args.insert(0, receiver)
         else:
             callee = require_semantic_metadata(
                 resolution.callee,
@@ -997,7 +1144,7 @@ class FunctionVisitorMixin(ClassVisitorMixin):
         )
         if result is None:
             return
-        self._register_call_result_cleanup(node, result)
+        self._register_call_result_cleanup(result_node or node, result)
         self.result_stack.append(result)
 
     @VisitorCore.visit.dispatch
@@ -1039,6 +1186,12 @@ class FunctionVisitorMixin(ClassVisitorMixin):
         if lower_set_operation(cast(VisitorCore, self), node):
             return
         info = getattr(node, "semantic", None)
+        if (
+            isinstance(info, SemanticInfo)
+            and info.field_invocation is not None
+        ):
+            self.lower_function_call(info.field_invocation, node)
+            return
         if isinstance(info, SemanticInfo) and info.materialization is not None:
             lower_materialization(
                 cast(VisitorCore, self), node, info.materialization
@@ -1631,15 +1784,18 @@ class FunctionVisitorMixin(ClassVisitorMixin):
                     "return.list", retval.type
                 )
                 self._llvm.ir_builder.store(retval, returned_list)
-                destroy = self.require_runtime_symbol(
-                    LIST_RUNTIME_FEATURE, LIST_DESTROY_SYMBOL
-                )
 
                 def abandon_list() -> None:
                     """
                     title: Destroy a moved list whose return was replaced.
                     """
-                    self._llvm.ir_builder.call(destroy, [returned_list])
+                    list_storage_call(
+                        self,
+                        node,
+                        return_resolution.expected_type,
+                        LIST_DESTROY_SYMBOL,
+                        [returned_list],
+                    )
 
                 actions.append(abandon_list)
         restore_depth = None

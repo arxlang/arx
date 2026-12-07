@@ -50,6 +50,7 @@ from irx.analysis.handlers._expressions.class_support import (
 from irx.analysis.handlers.base import SemanticAnalyzerCore
 from irx.analysis.numeric_literals import default_numeric_literal_type
 from irx.analysis.resolved_nodes import (
+    ClassMemberKind,
     FailedInferenceType,
     MethodDispatchKind,
     OwnershipKind,
@@ -422,6 +423,7 @@ class ExpressionClassAccessVisitorMixin(ExpressionClassSupportVisitorMixin):
                 ancestor.qualified_name for ancestor in class_.mro[1:]
             ),
         )
+        self._set_class(resolved_type, class_)
         self._set_class(node, class_)
         initializer = class_.declared_member_table.get(INITIALIZER_HOOK.name)
         if (
@@ -513,9 +515,7 @@ class ExpressionClassAccessVisitorMixin(ExpressionClassSupportVisitorMixin):
                 f"{node.method_name} requires a text receiver",
             )
             return
-        arg_types = self.analyze_method_operands(
-            node, allow_borrow=isinstance(receiver_type, astx.ClassType)
-        )
+
         if not self._require_value_expression(
             node.receiver,
             context="Method call receiver",
@@ -524,6 +524,7 @@ class ExpressionClassAccessVisitorMixin(ExpressionClassSupportVisitorMixin):
             return
         receiver_type = self._expr_type(node.receiver)
         if isinstance(receiver_type, astx.FileType):
+            self.analyze_method_operands(node, allow_borrow=False)
             for arg in call_evaluations(node):
                 if is_numeric_literal_argument(arg):
                     self.visit(arg)
@@ -548,7 +549,43 @@ class ExpressionClassAccessVisitorMixin(ExpressionClassSupportVisitorMixin):
             cast(SemanticAnalyzerCore, self), node, node.method_name
         ):
             return
-        self.bind_instance_method(node, class_, receiver_type, arg_types)
+        member = class_.member_table.get(node.method_name)
+        if (
+            member is not None
+            and member.kind is ClassMemberKind.ATTRIBUTE
+            and isinstance(member.type_, (astx.ClassType, astx.CallableType))
+        ):
+            field = astx.FieldAccess(node.receiver, node.method_name)
+            field.loc = node.loc
+            self.resolve_receiver_field(field)
+            if self._expr_type(field) is None or isinstance(
+                self._expr_type(field), FailedInferenceType
+            ):
+                self._set_type(node, FailedInferenceType())
+                return
+            call = astx.FunctionCall(
+                node.method_name,
+                list(node.args),
+                keywords=node.keywords,
+                loc=node.loc,
+            )
+            call.callee = field
+            if (arguments := astx.get_template_args(node)) is not None:
+                astx.set_template_args(call, arguments)
+            field_type = self._expr_type(field)
+            if isinstance(field_type, astx.CallableType):
+                self.resolve_indirect_call(call, field_type)
+            else:
+                self.resolve_instance_call(call, field)
+            info = self._semantic(call)
+            self._set_type(node, info.resolved_type)
+            self._set_call(node, info.resolved_call)
+            self._semantic(node).resource_ownership = info.resource_ownership
+            self._semantic(node).field_invocation = call
+            return
+        self.bind_instance_method(
+            node, class_, receiver_type, self.analyze_method_operands(node)
+        )
 
     @private
     def resolve_instance_call(
@@ -647,7 +684,8 @@ class ExpressionClassAccessVisitorMixin(ExpressionClassSupportVisitorMixin):
         native_file_primitive = (
             isinstance(node, astx.MethodCall)
             and is_native_file_class(cast(SemanticAnalyzerCore, self), class_)
-            and method_name not in {
+            and method_name
+            not in {
                 CONTEXT_ENTER_HOOK.name,
                 CONTEXT_EXIT_HOOK.name,
             }

@@ -30,6 +30,7 @@ from irx.builder.diagnostics import (
     require_lowered_value,
     require_semantic_metadata,
 )
+from irx.builder.list_storage import list_storage_call, owns_receivers
 from irx.builder.lowering.cursors import LoweredCursor
 from irx.builder.protocols import VisitorMixinBase
 from irx.builder.runtime import safe_pop
@@ -553,9 +554,14 @@ class ListVisitorMixin(VisitorMixinBase):
             output = self.create_entry_block_alloca(
                 "list.store.copy", self._llvm_list_type()
             )
-            self.clone_list_into(node, original, output)
+            self.clone_list_into(
+                node, original, output, list_type=plan.element_type
+            )
             return builder.load(output), self.track_list_construction(
-                output, keep_during_temporary_cleanup=True
+                output,
+                node=node,
+                list_type=plan.element_type,
+                keep_during_temporary_cleanup=True,
             )
 
         self.visit(node.rhs)
@@ -568,6 +574,25 @@ class ListVisitorMixin(VisitorMixinBase):
             source_type=self._resolved_ast_type(node.rhs),
             target_type=plan.element_type,
         )
+        if plan.resource_kind is ResourceKind.CALLABLE:
+            from irx.builder.lowering.classes import ClassVisitorMixin  # noqa: PLC0415
+
+            classes = cast(ClassVisitorMixin, self)
+            classes.class_operation(
+                node, "retain", value, resource=ResourceKind.CALLABLE
+            )
+
+            def discard() -> None:
+                """
+                title: Release the replacement if index evaluation fails.
+                """
+                classes.class_operation(
+                    node, "release", value, resource=ResourceKind.CALLABLE
+                )
+
+            cleanup = CleanupAction(discard, lexical=True)
+            self.cleanup_stack.append(cleanup)
+            return value, cleanup
         if plan.resource_kind is not ResourceKind.STRING:
             return value, None
         owned = self._copy_string_to_heap(node, value)
@@ -624,11 +649,21 @@ class ListVisitorMixin(VisitorMixinBase):
             self._emit_temporary_cleanups(depth)
 
         builder = self._llvm.ir_builder
-        if plan.resource_kind is ResourceKind.LIST:
-            destroy = self.require_runtime_symbol(
-                LIST_RUNTIME_FEATURE, LIST_DESTROY_SYMBOL
+        if plan.resource_kind is ResourceKind.CALLABLE:
+            from irx.builder.lowering.classes import ClassVisitorMixin  # noqa: PLC0415
+
+            previous = builder.load(address)
+            builder.store(value, address)
+            assert rollback is not None
+            self.cleanup_stack.remove(rollback)
+            cast(ClassVisitorMixin, self).class_operation(
+                node, "release", previous, resource=ResourceKind.CALLABLE
             )
-            builder.call(destroy, [address])
+            return
+        if plan.resource_kind is ResourceKind.LIST:
+            list_storage_call(
+                self, node, plan.element_type, LIST_DESTROY_SYMBOL, [address]
+            )
         elif plan.resource_kind is ResourceKind.STRING:
             free = self.require_runtime_symbol("libc", "free")
             builder.call(free, [builder.load(address)])
@@ -733,7 +768,12 @@ class ListVisitorMixin(VisitorMixinBase):
 
     @private
     def track_list_construction(
-        self, output: ir.Value, *, keep_during_temporary_cleanup: bool = False
+        self,
+        output: ir.Value,
+        *,
+        node: astx.AST | None = None,
+        list_type: astx.DataType | None = None,
+        keep_during_temporary_cleanup: bool = False,
     ) -> CleanupAction:
         """
         title: Roll back initialized elements even for a pending move.
@@ -741,6 +781,8 @@ class ListVisitorMixin(VisitorMixinBase):
           output: Output destination or generated result.
           keep_during_temporary_cleanup: Keep rollback active while source
             temporaries are cleaned up.
+          node: Source expression for diagnostics.
+          list_type: Resolved list type describing element ownership.
         returns: 'Result of this operation: roll back initialized elements
           even for a pending move.'
         """
@@ -752,17 +794,29 @@ class ListVisitorMixin(VisitorMixinBase):
             """
             title: Drop the partially constructed list through its native ABI.
             """
-            self._llvm.ir_builder.call(destroy, [output])
+            if node is not None and owns_receivers(list_type):
+                list_storage_call(
+                    self, node, list_type, LIST_DESTROY_SYMBOL, [output]
+                )
+            else:
+                self._llvm.ir_builder.call(destroy, [output])
 
         action = CleanupAction(
-            release, fallible=False, lexical=keep_during_temporary_cleanup
+            release,
+            fallible=owns_receivers(list_type),
+            lexical=keep_during_temporary_cleanup,
         )
         self.cleanup_stack.append(action)
         return action
 
     @private
     def clone_list_into(
-        self, node: astx.AST, source: ir.Value, output: ir.Value
+        self,
+        node: astx.AST,
+        source: ir.Value,
+        output: ir.Value,
+        *,
+        list_type: astx.DataType | None = None,
     ) -> None:
         """
         title: Construct an independent list in a fresh descriptor slot.
@@ -770,16 +824,17 @@ class ListVisitorMixin(VisitorMixinBase):
           node: Syntax used for native failure diagnostics.
           source: Address of the original dynamic list.
           output: Destination address, with no live owner.
+          list_type: Resolved list type describing element ownership.
         """
         builder = self._llvm.ir_builder
         builder.store(ir.Constant(self._llvm_list_type(), None), output)
-        status = builder.call(
-            self.require_runtime_symbol(
-                LIST_RUNTIME_FEATURE, LIST_CLONE_SYMBOL
-            ),
+        list_storage_call(
+            self,
+            node,
+            list_type or self._resolved_ast_type(node),
+            LIST_CLONE_SYMBOL,
             [source, output],
         )
-        self.check_list_status(node, status)
 
     @private
     def lower_list_clone(self, node: astx.AST, source: astx.DataType) -> None:
@@ -808,7 +863,10 @@ class ListVisitorMixin(VisitorMixinBase):
         output = self.create_entry_block_alloca("list.clone.output", list_type)
         self.clone_list_into(node, original, output)
         rollback = self.track_list_construction(
-            output, keep_during_temporary_cleanup=True
+            output,
+            node=node,
+            list_type=self._resolved_ast_type(node),
+            keep_during_temporary_cleanup=True,
         )
         self._emit_temporary_cleanups(depth)
         self.cleanup_stack.remove(rollback)
@@ -846,12 +904,11 @@ class ListVisitorMixin(VisitorMixinBase):
             "list.expression", self._llvm_list_type()
         )
         self._llvm.ir_builder.store(self._empty_list_value(node), output)
-        cleanup = self.track_list_construction(output)
+        cleanup = self.track_list_construction(
+            output, node=node, list_type=self._resolved_ast_type(node)
+        )
         slot = self.create_entry_block_alloca(
             "list.expression.item", self._list_element_llvm_type(node)
-        )
-        append = self.require_runtime_symbol(
-            LIST_RUNTIME_FEATURE, LIST_APPEND_SYMBOL
         )
         for item in node.elements:
             element_depth = len(self.cleanup_stack)
@@ -872,8 +929,13 @@ class ListVisitorMixin(VisitorMixinBase):
             raw = self._llvm.ir_builder.bitcast(
                 slot, self._llvm.INT8_TYPE.as_pointer()
             )
-            status = self._llvm.ir_builder.call(append, [output, raw])
-            self.check_list_status(item, status)
+            list_storage_call(
+                self,
+                item,
+                self._resolved_ast_type(node),
+                LIST_APPEND_SYMBOL,
+                [output, raw],
+            )
             self._emit_temporary_cleanups(element_depth)
         self.cleanup_stack.remove(cleanup)
         self._register_owned_list_temporary(node, output)
@@ -1242,15 +1304,13 @@ class ListVisitorMixin(VisitorMixinBase):
             self._llvm.INT8_TYPE.as_pointer(),
             name="irx_list_comprehension_bytes",
         )
-        append_status = self._llvm.ir_builder.call(
-            self.require_runtime_symbol(
-                LIST_RUNTIME_FEATURE,
-                LIST_APPEND_SYMBOL,
-            ),
+        list_storage_call(
+            self,
+            node,
+            self._resolved_ast_type(node),
+            LIST_APPEND_SYMBOL,
             [output_ptr, raw_value_ptr],
-            name="irx_list_comprehension_append_status",
         )
-        self.check_list_status(node, append_status)
         self._emit_temporary_cleanups(element_depth)
 
     def _lower_list_comprehension_filters(
@@ -1575,7 +1635,9 @@ class ListVisitorMixin(VisitorMixinBase):
             self._empty_list_value_for_type(result_type),
             output_ptr,
         )
-        cleanup = self.track_list_construction(output_ptr)
+        cleanup = self.track_list_construction(
+            output_ptr, node=node, list_type=self._resolved_ast_type(node)
+        )
         clauses = list(node.generators.nodes)
         if clauses:
             self._lower_list_comprehension_clause(
@@ -1703,10 +1765,6 @@ class ListVisitorMixin(VisitorMixinBase):
         parameters:
           node: Syntax node to process.
         """
-        append_fn = self.require_runtime_symbol(
-            LIST_RUNTIME_FEATURE,
-            LIST_APPEND_SYMBOL,
-        )
         list_ptr = self._lvalue_address(node.base)
 
         self.visit(node.value)
@@ -1736,10 +1794,11 @@ class ListVisitorMixin(VisitorMixinBase):
             name="irx_list_append_bytes",
         )
 
-        result = self._llvm.ir_builder.call(
-            append_fn,
+        result = list_storage_call(
+            self,
+            node,
+            self._resolved_ast_type(node.base),
+            LIST_APPEND_SYMBOL,
             [list_ptr, raw_value_ptr],
-            name="irx_list_append_status",
         )
-        self.check_list_status(node, result)
         self.result_stack.append(result)

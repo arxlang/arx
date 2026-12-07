@@ -229,3 +229,105 @@ const char* irx_list_status_message(int32_t status) {
     default: return "dynamic list operation returned an unknown status";
   }
 }
+
+/* Only callable lists enter this path. Nested descriptors own independent
+ * buffers through the normal list ABI; each copied leaf also owns a receiver. */
+static int irx_callable_list_valid(const irx_list* list) {
+  if (irx_list_validate(list) != IRX_LIST_OK) return 0;
+  if (list->element_kind == IRX_LIST_TRIVIAL_ELEMENT)
+    return list->element_size == (int64_t)(3 * sizeof(void*));
+  if (list->element_kind != IRX_LIST_LIST_ELEMENT) return 0;
+  const irx_list* children = (const irx_list*)list->data;
+  for (int64_t i = 0; i < list->length; ++i)
+    if (!irx_callable_list_valid(&children[i])) return 0;
+  return 1;
+}
+
+static int32_t irx_list_receiver_refs(const irx_list* list, int64_t count,
+                                      void* context, char* error,
+                                      irx_list_retain retain,
+                                      irx_list_release release) {
+  int32_t first = 0;
+  char later[IRX_LIST_ERROR_CAPACITY];
+  for (int64_t i = 0; i < count; ++i) {
+    const void* item = list->data + (size_t)i * (size_t)list->element_size;
+    char* message = first ? later : error;
+    int32_t status;
+    if (list->element_kind == IRX_LIST_LIST_ELEMENT) {
+      const irx_list* child = (const irx_list*)item;
+      status = irx_list_receiver_refs(child, child->length, context, message,
+                                      retain, release);
+    } else {
+      void* receiver;
+      memcpy(&receiver, (const uint8_t*)item + sizeof(void*), sizeof(receiver));
+      status = retain ? retain(receiver, message)
+                      : release(context, receiver, message);
+    }
+    if (status && retain) {
+      irx_list_receiver_refs(list, i, context, later, NULL, release);
+      return status;
+    }
+    if (status && !first) first = status;
+  }
+  return first;
+}
+
+static int32_t irx_list_error(char* error, int32_t status) {
+  if (error) snprintf(error, IRX_LIST_ERROR_CAPACITY, "%s", irx_list_status_message(status));
+  return status;
+}
+
+int32_t irx_list_callable_append(irx_list* list, const void* value,
+                                 void* context, char* error,
+                                 irx_list_retain retain, irx_list_release release) {
+  if (!value || !retain || !release || irx_list_validate(list) != IRX_LIST_OK)
+    return irx_list_error(error, IRX_LIST_INVALID_ARGUMENT);
+  void* leaf[3];
+  if (list->element_kind == IRX_LIST_TRIVIAL_ELEMENT) {
+    if (list->element_size != sizeof(leaf)) return irx_list_error(error, IRX_LIST_INVALID_ARGUMENT);
+    memcpy(leaf, value, sizeof(leaf));
+    value = leaf;
+  } else if (list->element_kind != IRX_LIST_LIST_ELEMENT ||
+             !irx_callable_list_valid((const irx_list*)value)) {
+    return irx_list_error(error, IRX_LIST_INVALID_ARGUMENT);
+  }
+  irx_list one = {(uint8_t*)value, 1, 1, list->element_size, list->element_kind};
+  int32_t status = irx_list_receiver_refs(&one, 1, context, error, retain, release);
+  if (status) return status;
+  status = irx_list_append(list, value);
+  if (status) {
+    irx_list_receiver_refs(&one, 1, context, error, NULL, release);
+    return irx_list_error(error, status);
+  }
+  return status;
+}
+
+int32_t irx_list_callable_clone(const irx_list* source, irx_list* out,
+                                void* context, char* error,
+                                irx_list_retain retain, irx_list_release release) {
+  if (!retain || !release || !irx_callable_list_valid(source))
+    return irx_list_error(error, IRX_LIST_INVALID_ARGUMENT);
+  if (!out || out == source || out->data || out->length || out->capacity)
+    return irx_list_error(error, IRX_LIST_INVALID_ARGUMENT);
+  irx_list copy = {0};
+  int32_t status = irx_list_clone(source, &copy);
+  if (status) return irx_list_error(error, status);
+  status = irx_list_receiver_refs(&copy, copy.length, context, error, retain, release);
+  if (status) irx_list_destroy(&copy);
+  else *out = copy;
+  return status;
+}
+
+int32_t irx_list_callable_destroy(irx_list* list, void* context, char* error,
+                                  irx_list_release release) {
+  if (!list || !release) return irx_list_error(error, IRX_LIST_INVALID_ARGUMENT);
+  if (!list->data && !list->length && !list->capacity) return IRX_LIST_OK;
+  if (!irx_callable_list_valid(list)) return irx_list_error(error, IRX_LIST_INVALID_ARGUMENT);
+  /* Detach before running user finalizers, which may reenter the caller. */
+  irx_list owned = *list;
+  list->data = NULL;
+  list->length = list->capacity = 0;
+  int32_t status = irx_list_receiver_refs(&owned, owned.length, context, error, NULL, release);
+  irx_list_destroy(&owned);
+  return status;
+}

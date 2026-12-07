@@ -237,6 +237,7 @@ def main() -> None:
                 "test_const_field_borrows",
                 "test_weak_class_handles",
                 "test_weak_downgrade_cleanup",
+                "test_callable_unwind",
             ),
             work,
             flags,

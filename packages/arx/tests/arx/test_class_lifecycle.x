@@ -352,3 +352,44 @@ fn test_owned_shape_boundaries() -> none:
     assert false
   except IndexError:
     assert matrix.get(5) == 6
+
+
+class FallibleHandler:
+  ```
+  title: Count final releases after a checked indirect call fails
+  ```
+  drops: static var :: i32 = 0
+
+  fn __call__(self) -> i32:
+    ```
+    title: Raise an exception through an empty known signature
+    ```
+    raise ValueError("callback failed")
+
+  fn __del__(self) -> none:
+    ```
+    title: Record the final release
+    ```
+    FallibleHandler.drops = FallibleHandler.drops + 1
+
+
+fn call_fallible_handler() -> i32:
+  ```
+  title: Unwind both list and local owners of the same receiver
+  ```
+  handler: Callable[[], i32] = FallibleHandler()
+  callbacks: list[Callable[[], i32]] = [handler]
+  return callbacks[0]()
+
+
+fn test_callable_unwind() -> none:
+  ```
+  title: Preserve the raised error and drop the receiver exactly once
+  ```
+  before: i32 = FallibleHandler.drops
+  try:
+    call_fallible_handler()
+    assert false
+  except ValueError as error:
+    assert error.message == "callback failed"
+  assert FallibleHandler.drops == before + 1

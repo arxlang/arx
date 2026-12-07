@@ -21,7 +21,12 @@ from irx.analysis.numeric_policy import (
     is_lossless_numeric_conversion,
     lossless_common_numeric_type,
 )
-from irx.analysis.resolved_nodes import ResourceKind, SemanticInfo
+from irx.analysis.resolved_nodes import (
+    ParameterPassingKind,
+    ResourceKind,
+    SemanticClassMember,
+    SemanticInfo,
+)
 from irx.typecheck import copy_type, typechecked
 
 INT_TYPES = (astx.Int8, astx.Int16, astx.Int32, astx.Int64)
@@ -51,7 +56,9 @@ _BIT_WIDTHS: dict[type[astx.DataType], int] = {
 }
 
 
-CLASS_RESOURCES = frozenset({ResourceKind.CLASS, ResourceKind.WEAK_CLASS})
+CLASS_RESOURCES = frozenset(
+    {ResourceKind.CLASS, ResourceKind.WEAK_CLASS, ResourceKind.CALLABLE}
+)
 
 
 @public
@@ -101,6 +108,8 @@ def class_resource_kind(type_: astx.DataType | None) -> ResourceKind | None:
       type_: Resolved type to examine.
     returns: Strong or weak resource category, if applicable.
     """
+    if isinstance(type_, astx.CallableType):
+        return ResourceKind.CALLABLE
     if isinstance(type_, astx.WeakClassType):
         return ResourceKind.WEAK_CLASS
     if (
@@ -253,7 +262,7 @@ def callable_type_identity(type_: astx.DataType) -> tuple[object, ...]:
             else tuple(map(callable_type_identity, type_.parameter_types))
         )
         result = callable_type_identity(type_.return_type)
-        return ("callable", parameters, result)
+        return ("callable", parameters, type_.keyword_labels, result)
     if isinstance(type_, astx.ClassType):
         return ("class", type_.qualified_name or type_.name)
     return ("type", type(type_).__name__)
@@ -503,6 +512,7 @@ def clone_type(type_: astx.DataType) -> astx.DataType:
                 else tuple(map(clone_type, type_.parameter_types)),
                 clone_type(type_.return_type),
                 loc=type_.loc,
+                keyword_labels=type_.keyword_labels,
             )
         )
     if isinstance(type_, astx.NullableType):
@@ -693,7 +703,14 @@ def display_type_name(type_: astx.DataType | None) -> str:
         result = display_type_name(type_.return_type)
         if type_.parameter_types is None:
             return f"Callable[..., {result}]"
-        parameters = ", ".join(map(display_type_name, type_.parameter_types))
+        parameters = ", ".join(
+            f"{label}: {display_type_name(param)}"
+            if label
+            else display_type_name(param)
+            for label, param in zip(
+                type_.keyword_labels, type_.parameter_types, strict=True
+            )
+        )
         return f"Callable[[{parameters}], {result}]"
     if isinstance(type_, astx.IterationConstraint):
         kind = "iterator" if type_.requires_iterator else "iterable"
@@ -824,7 +841,8 @@ def same_type(lhs: astx.DataType | None, rhs: astx.DataType | None) -> bool:
                 lhs.return_type, rhs.return_type
             )
         return (
-            len(lhs.parameter_types) == len(rhs.parameter_types)
+            lhs.keyword_labels == rhs.keyword_labels
+            and len(lhs.parameter_types) == len(rhs.parameter_types)
             and all(
                 same_type(left, right)
                 for left, right in zip(
@@ -1294,6 +1312,115 @@ def is_explicitly_castable(
     return False
 
 
+@private
+@typechecked
+def callable_method_signature(
+    member: SemanticClassMember,
+) -> astx.CallableType | None:
+    """
+    title: Describe an ordinary public bound method with a checked ABI.
+    parameters:
+      member: Selected class method declaration.
+    returns: The visible signature, or none for an unsupported method.
+    """
+    signature = member.signature
+    declaration = member.declaration
+    if (
+        signature is None
+        or member.is_static
+        or member.visibility != astx.VisibilityKind.public
+        or not isinstance(declaration, astx.FunctionDef)
+        or astx.is_template_node(declaration.prototype)
+        or member.lowered_function is None
+        or not member.lowered_function.signature.exception_abi
+        or any(
+            p.passing_kind is not ParameterPassingKind.BY_VALUE
+            or not supports_function_value_type(p.type_)
+            for p in signature.parameters
+        )
+    ):
+        return None
+    return astx.CallableType(
+        tuple(p.type_ for p in signature.parameters),
+        signature.return_type,
+        keyword_labels=tuple(
+            (p.keyword_label or p.name) if p.keyword_only else None
+            for p in declaration.prototype.args.nodes
+        ),
+    )
+
+
+@private
+@typechecked
+def accepts_callable_parameters(
+    target: astx.CallableType, prototype: astx.FunctionPrototype
+) -> bool:
+    """
+    title: Check required positional and named slots against a declaration.
+    parameters:
+      target: Callable contract selected by the receiving expression.
+      prototype: Declaration providing the actual parameter modes and labels.
+    returns: Whether the declaration accepts every call allowed by the target.
+    """
+    if target.parameter_types is None:
+        return True
+    params = prototype.args.nodes
+    return len(params) == len(target.parameter_types) and all(
+        same_type(expected, param.type_)
+        and (
+            not param.keyword_only
+            if label is None
+            else not param.positional_only
+            and (param.keyword_label or param.name) == label
+        )
+        for expected, label, param in zip(
+            target.parameter_types, target.keyword_labels, params, strict=True
+        )
+    )
+
+
+@private
+@typechecked
+def callable_binding_error(
+    target: astx.CallableType, source: astx.ClassType
+) -> str | None:
+    """
+    title: Resolve a compatible call hook or explain the failed conversion.
+    parameters:
+      target: Callable signature required by the caller.
+      source: Receiver type carrying its resolved class.
+    returns: A diagnostic note when the conversion has no unique target.
+    """
+    info = getattr(source, "semantic", None)
+    if not isinstance(info, SemanticInfo) or info.resolved_class is None:
+        return "callable conversion requires a resolved class"
+    members = info.resolved_class.method_groups.get("__call__", ())
+    matches = [
+        member
+        for member in members
+        if (signature := callable_method_signature(member)) is not None
+        and same_type(target.return_type, signature.return_type)
+        and accepts_callable_parameters(
+            target, cast(astx.FunctionDef, member.declaration).prototype
+        )
+    ]
+    if len(matches) > 1:
+        return "ambiguous __call__ overloads match the callable signature"
+    if not matches:
+        if any(
+            isinstance(member.declaration, astx.FunctionDef)
+            and astx.is_template_node(member.declaration.prototype)
+            for member in members
+        ):
+            return "a generic __call__ requires a concrete specialization"
+        return (
+            "no public by-value __call__ matches the parameter "
+            "and result types"
+        )
+    info.bound_callables[callable_type_identity(target)] = matches[0]
+    return None
+
+
 @public
 @typechecked
 def is_assignable(
@@ -1334,8 +1461,22 @@ def is_assignable(
             )
             for value_member in value.members
         )
+    if isinstance(target, astx.CallableType) and isinstance(
+        value, astx.ClassType
+    ):
+        return callable_binding_error(target, value) is None
     if same_type(target, value):
         return True
+    if isinstance(target, astx.CallableType) and isinstance(
+        value, astx.CallableType
+    ):
+        info = getattr(value, "semantic", None)
+        if isinstance(info, SemanticInfo) and info.resolved_function:
+            return same_type(
+                target.return_type, value.return_type
+            ) and accepts_callable_parameters(
+                target, info.resolved_function.prototype
+            )
     if (
         isinstance(target, astx.CallableType)
         and isinstance(value, astx.CallableType)

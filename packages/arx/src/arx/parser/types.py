@@ -538,7 +538,7 @@ class TypeParserMixin(ParserMixinBase):
         self, *, allow_template_vars: bool
     ) -> astx.CallableType:
         """
-        title: Parse a positional function signature.
+        title: Parse a positional, keyword-only or erased callable signature.
         parameters:
           allow_template_vars: Whether to permit enclosing type variables.
         returns: The function type annotation.
@@ -548,6 +548,7 @@ class TypeParserMixin(ParserMixinBase):
         previous_layout = self.tokens.ignore_indentation
         self.tokens.ignore_indentation = True
         parameters: tuple[astx.DataType, ...] | None = None
+        labels: list[str | None] = []
         try:
             self._consume_operator("[")
             if self._is_operator("."):
@@ -556,6 +557,24 @@ class TypeParserMixin(ParserMixinBase):
                 self._consume_operator("[")
                 items: list[astx.DataType] = []
                 while not self._is_operator("]"):
+                    label = None
+                    if (
+                        self.tokens.cur_tok.kind == TokenKind.identifier
+                        and self._peek_token().value == ":"
+                    ):
+                        label = str(self.tokens.cur_tok.value)
+                        if label in labels:
+                            raise ParserException(
+                                f"duplicate callable keyword '{label}'"
+                            )
+                        self.tokens.get_next_token()
+                        self._consume_operator(":")
+                    elif any(labels):
+                        raise ParserException(
+                            "positional parameters must precede "
+                            "named parameters"
+                        )
+                    labels.append(label)
                     items.append(
                         self.parse_type(
                             allow_template_vars=allow_template_vars,
@@ -577,7 +596,9 @@ class TypeParserMixin(ParserMixinBase):
         finally:
             self.tokens.ignore_indentation = previous_layout
         self._consume_operator("]")
-        return astx.CallableType(parameters, result, loc=location)
+        return astx.CallableType(
+            parameters, result, loc=location, keyword_labels=tuple(labels)
+        )
 
     def parse_type(
         self,

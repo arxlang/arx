@@ -1009,6 +1009,12 @@ class SemanticAnalyzerCore(BaseVisitor):
         """
         info = self._semantic(node)
         info.resolved_type = type_
+        if isinstance(type_, astx.ClassType) and type_.module_key is not None:
+            class_ = self.context.get_class(
+                type_.module_key, type_.resolved_name or type_.name
+            )
+            if class_ is not None:
+                self._set_class(type_, class_)
         if (
             type_ is not None
             and not isinstance(type_, FailedInferenceType)

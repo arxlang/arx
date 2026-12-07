@@ -58,7 +58,34 @@ def argument_slots(
     returns: 'Result of this operation: bind against visible declaration
       names, optionally diagnosing errors.'
     """
-    params = tuple(function.prototype.args.nodes)
+    return bind_parameter_slots(
+        tuple(function.prototype.args.nodes),
+        function.name,
+        function.signature.is_variadic,
+        node,
+        diagnostics,
+    )
+
+
+@private
+@typechecked
+def bind_parameter_slots(
+    params: tuple[astx.Argument, ...],
+    name: str,
+    variadic: bool,
+    node: astx.AST,
+    diagnostics: DiagnosticBag | None,
+) -> tuple[int, ...] | None:
+    """
+    title: Map written operands to the required and optional parameter slots.
+    parameters:
+      params: Ordered parameter declarations.
+      name: Name used in diagnostics or symbol lookup.
+      variadic: Whether extra positional arguments are accepted.
+      node: Source expression for diagnostics.
+      diagnostics: Optional destination for binding errors.
+    returns: Destination indices in source evaluation order, or none on error.
+    """
     count = len(tuple(getattr(node, "args", ())))
     keywords = cast(
         tuple[astx.KeywordArgument, ...], getattr(node, "keywords", ())
@@ -80,9 +107,9 @@ def argument_slots(
 
     valid = True
     indices = list(range(count))
-    if count > len(params) and not function.signature.is_variadic:
+    if count > len(params) and not variadic:
         error(
-            f"call to '{function.name}' expects {len(params)} arguments "
+            f"call to '{name}' expects {len(params)} arguments "
             f"but got {count}",
             node,
         )
@@ -99,14 +126,14 @@ def argument_slots(
         index = names.get(keyword.name)
         if index is None:
             error(
-                f"unknown argument '{keyword.name}' to '{function.name}'",
+                f"unknown argument '{keyword.name}' to '{name}'",
                 keyword,
             )
             valid = False
             continue
         if index in indices:
             error(
-                f"duplicate argument '{keyword.name}' to '{function.name}'",
+                f"duplicate argument '{keyword.name}' to '{name}'",
                 keyword,
             )
             valid = False
@@ -118,13 +145,9 @@ def argument_slots(
     ]
     if missing:
         required = sum(isinstance(p.default, astx.Undefined) for p in params)
-        qualifier = (
-            "at least "
-            if function.signature.is_variadic or required != len(params)
-            else ""
-        )
+        qualifier = "at least " if variadic or required != len(params) else ""
         error(
-            f"call to '{function.name}' expects {qualifier}{required} "
+            f"call to '{name}' expects {qualifier}{required} "
             f"arguments but got {count + len(keywords)}; "
             f"missing required argument(s): {', '.join(missing)}",
             node,

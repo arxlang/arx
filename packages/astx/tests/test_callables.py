@@ -70,6 +70,26 @@ def test_argument_binding_policy_is_language_independent() -> None:
         assert argument.mutability is policy
 
 
+def test_callable_parameter_modes() -> None:
+    """
+    title: Preserve positional construction and validate keyword-only slots.
+    """
+    positional = astx.CallableType((Int32(),), Int32())
+    assert positional.binding_parameters()[0].positional_only
+    mixed = astx.CallableType(
+        (Int32(), Int32()), Int32(), keyword_labels=(None, "limit")
+    )
+    first, second = mixed.binding_parameters()
+    assert first.positional_only and second.keyword_only
+    assert second.name == "limit"
+    assert isinstance(second.default, astx.Undefined)
+    for labels in [("limit", None), ("limit", "limit"), ("", None), ()]:
+        with pytest.raises(ValueError):
+            astx.CallableType(
+                (Int32(), Int32()), Int32(), keyword_labels=labels
+            )
+
+
 def test_functiondef_creation_with_modifiers() -> None:
     """
     title: Test function creation with modifiers.

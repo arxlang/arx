@@ -252,6 +252,7 @@ class ResourceKind(str, Enum):
     FILE = "file"
     CLASS = "class"
     WEAK_CLASS = "weak_class"
+    CALLABLE = "callable"
     DATAFRAME = "dataframe"
     SERIES = "series"
 
@@ -2335,6 +2336,8 @@ class SemanticInfo:
       semantic_flags: Semantic flags.
       facts: Facts.
       extras: Extras.
+      bound_callables: Call hooks selected for each target signature.
+      field_invocation: Resolved call through a projected field.
     """
 
     range_construction: ResolvedRangeConstruction | None = None
@@ -2358,6 +2361,10 @@ class SemanticInfo:
     resolved_symbol: SemanticSymbol | None = None
     resolved_function: SemanticFunction | None = None
     resolved_callable: CallableResolution | None = None
+    bound_callables: dict[tuple[object, ...], SemanticClassMember] = field(
+        default_factory=dict
+    )
+    field_invocation: astx.FunctionCall | None = None
     resolved_struct: SemanticStruct | None = None
     resolved_class: SemanticClass | None = None
     resolved_module: SemanticModule | None = None

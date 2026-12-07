@@ -300,6 +300,8 @@ def resolve_list_store(
         kind = ResourceKind.LIST
         validate_nested_list_element(context.diagnostics, value)
         borrow_list_projection(value)
+    elif isinstance(element_type, astx.CallableType):
+        kind = ResourceKind.CALLABLE
     elif is_string_type(element_type):
         kind = ResourceKind.STRING
     function = context.current_function

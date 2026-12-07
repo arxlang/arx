@@ -36,6 +36,7 @@ from irx.analysis.resolved_nodes import (
 from irx.analysis.sequences import resolve_sequence_access
 from irx.analysis.types import (
     bit_width,
+    callable_binding_error,
     callable_type_identity,
     contains_file_type,
     display_type_name,
@@ -82,6 +83,26 @@ def _implicit_conversion_note(
         f"{display_type_name(source_type)} to "
         f"{display_type_name(target_type)} in this context",
     )
+
+
+@typechecked
+def _callable_mismatch(
+    source: astx.DataType | None, target: astx.DataType | None
+) -> str:
+    """
+    title: Explain a rejected conversion to a callable in the primary error.
+    parameters:
+      source: Value type offered by the expression.
+      target: Destination type of the binding, return or argument.
+    returns: A diagnostic suffix for a class with incompatible call hooks.
+    """
+    if isinstance(source, astx.ClassType) and isinstance(
+        target, astx.CallableType
+    ):
+        reason = callable_binding_error(target, source)
+        if reason:
+            return f" ({reason})"
+    return ""
 
 
 @typechecked
@@ -190,7 +211,8 @@ def validate_assignment(
         diagnostics.add(
             "cannot assign "
             f"{display_type_name(value_type)} to '{target_name}' of type "
-            f"{display_type_name(target_type)}",
+            f"{display_type_name(target_type)}"
+            + _callable_mismatch(value_type, target_type),
             node=node,
             code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
             notes=_implicit_conversion_note(value_type, target_type),
@@ -353,7 +375,8 @@ def validate_call_arguments(
                     f"argument {source_index + 1} of call to "
                     f"'{name}' expects "
                     f"{display_type_name(target)} but got "
-                    f"{display_type_name(arg_type)}",
+                    f"{display_type_name(arg_type)}"
+                    + _callable_mismatch(arg_type, target),
                     node=evaluations[source_index],
                     code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
                     notes=_implicit_conversion_note(arg_type, target),
@@ -403,6 +426,7 @@ def validate_indirect_call(
     callee: astx.DataType,
     type_: astx.CallableType,
     arg_types: list[astx.DataType | None],
+    slots: tuple[int, ...],
 ) -> CallResolution | None:
     """
     title: Validate a positional call through a typed value.
@@ -412,9 +436,12 @@ def validate_indirect_call(
       callee: Resolved expression supplying the function value.
       type_: Declared function type.
       arg_types: Resolved source argument types.
+      slots: Destination slot for each operand in evaluation order.
     returns: The indirect call plan when arity and call form are valid.
     """
-    if node.keywords or astx.get_template_args(node):
+    if (
+        node.keywords and not any(type_.keyword_labels)
+    ) or astx.get_template_args(node):
         diagnostics.add(
             "function values accept only positional arguments",
             node=node,
@@ -460,7 +487,6 @@ def validate_indirect_call(
         calling_convention=CallingConvention.IRX_DEFAULT,
     )
     check_call_borrows(diagnostics, (callee, *evaluations))
-    slots = tuple(range(len(evaluations)))
     types, conversions, sequence_arguments = validate_call_arguments(
         diagnostics, signature, evaluations, slots, arg_types, name=node.fn
     )
@@ -553,7 +579,8 @@ def resolve_return(
         diagnostics.add(
             f"return in '{function.name}' expects "
             f"{display_type_name(expected_type)} but got "
-            f"{display_type_name(value_type)}",
+            f"{display_type_name(value_type)}"
+            + _callable_mismatch(value_type, expected_type),
             node=node,
             code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
             notes=_implicit_conversion_note(value_type, expected_type),
