@@ -929,9 +929,11 @@ class FunctionVisitorMixin(ClassVisitorMixin):
             self.visit(info.collection_length)
             return
         if isinstance(info, SemanticInfo) and info.resolved_method_call:
-            result = self.lower_instance_method(
-                node, next(iter(node.args)), info.resolved_method_call
-            )
+            method = info.resolved_method_call
+            receiver = method.receiver
+            if receiver is None:
+                receiver = next(iter(node.args))
+            result = self.lower_instance_method(node, receiver, method)
             if result is not None:
                 self._register_call_result_cleanup(node, result)
                 self.result_stack.append(result)

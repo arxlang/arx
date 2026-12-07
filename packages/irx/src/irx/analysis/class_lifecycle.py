@@ -118,6 +118,7 @@ CLASS_HOOKS: Final[Mapping[str, ClassHookSpec]] = MappingProxyType(
             ClassHookSpec("__columns__", False, is_lifecycle=False),
             ClassHookSpec("__project__", False, is_lifecycle=False),
             ClassHookSpec("__slice__", True, is_lifecycle=False),
+            ClassHookSpec("__call__", True, is_lifecycle=False),
         )
     }
 )
@@ -597,6 +598,15 @@ def validate_hook(
                 code=DiagnosticCodes.SEMANTIC_INVALID_FIELD_ACCESS,
             )
         return
+    # A call hook is an instance protocol, not a lifecycle entry point.
+    if hook.name == "__call__" and getattr(
+        declaration.prototype, "is_static", False
+    ):
+        analyzer.context.diagnostics.add(
+            "__call__ requires an instance method",
+            node=declaration,
+            code=DiagnosticCodes.SEMANTIC_INVALID_FIELD_ACCESS,
+        )
     # Each ordinary protocol validates its own signature.
     if not hook.is_lifecycle:
         return

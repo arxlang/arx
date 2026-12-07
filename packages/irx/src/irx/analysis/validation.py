@@ -211,6 +211,7 @@ def validate_call(
         | astx.WithStmt
     ),
     binding_function: SemanticFunction | None = None,
+    receiver: astx.DataType | None = None,
 ) -> CallResolution:
     """
     title: Validate a function call.
@@ -222,13 +223,16 @@ def validate_call(
       arg_types: Types of arg.
       node: Syntax node to process.
       binding_function: Binding function.
+      receiver: Analyzed receiver for an implicit instance invocation.
     returns: 'Result of this operation: validate a function call.'
     """
     signature = function.signature
     slots = argument_slots(function, node, diagnostics)
     evaluations = call_evaluations(node)
     operands: tuple[astx.AST, ...] = evaluations
-    if isinstance(node, (astx.MethodCall, astx.BaseMethodCall)):
+    if receiver is not None:
+        operands = (receiver, *evaluations)
+    elif isinstance(node, (astx.MethodCall, astx.BaseMethodCall)):
         operands = (node.receiver, *evaluations)
     check_call_borrows(diagnostics, operands)
     if signature.is_extern:

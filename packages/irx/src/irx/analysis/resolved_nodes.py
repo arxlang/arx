@@ -1890,6 +1890,7 @@ class ResolvedMethodCall:
       receiver_type: Type of receiver.
       receiver_class: Receiver class.
       slot_index: Index selecting slot.
+      receiver: Analyzed callee for an implicit instance invocation.
     """
 
     class_: SemanticClass
@@ -1902,6 +1903,7 @@ class ResolvedMethodCall:
     receiver_type: astx.DataType | None = None
     receiver_class: SemanticClass | None = None
     slot_index: int | None = None
+    receiver: astx.DataType | None = None
 
 
 @public

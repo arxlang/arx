@@ -958,6 +958,10 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
             callee_type = self._expr_type(node.callee)
             if isinstance(callee_type, astx.CallableType):
                 self.resolve_indirect_call(node, callee_type)
+            elif isinstance(callee_type, astx.ClassType):
+                cast(
+                    ExpressionClassAccessVisitorMixin, self
+                ).resolve_instance_call(node, node.callee)
             else:
                 self.context.diagnostics.add(
                     "expression does not produce a callable", node=node.callee
@@ -970,6 +974,16 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
         ):
             info.resolved_function = None
             self.resolve_indirect_call(node, local_callee.type_)
+            return
+        if local_callee is not None and isinstance(
+            local_callee.type_, astx.ClassType
+        ):
+            info.resolved_function = None
+            receiver = astx.Identifier(node.fn, loc=node.loc)
+            self.visit(receiver)
+            cast(
+                ExpressionClassAccessVisitorMixin, self
+            ).resolve_instance_call(node, receiver)
             return
         if (
             node.fn in {"iter", "next"}

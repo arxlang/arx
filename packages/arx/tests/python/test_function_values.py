@@ -134,3 +134,42 @@ def test_callable_requires_parameter_list() -> None:
   assert false
 """
         )
+
+
+def test_direct_callable_object(tmp_path: Path) -> None:
+    """
+    title: Invoke an inherited call hook on the same mutable receiver.
+    parameters:
+      tmp_path: Temporary directory for the compiled executable.
+    """
+    compiler = Compiler()
+    parsed = compiler.parse_string(
+        DOC
+        + """class Counter:
+  value: i32 = 10
+
+  fn __call__(self, step: i32) -> i32:
+    self.value = self.value + step
+    return self.value
+
+
+class Derived(Counter):
+  tag: i32 = 0
+
+
+fn main() -> i32:
+  counter: Derived = Derived()
+  assert counter(2) == 12
+  assert counter(step=3) == 15
+  assert counter.__call__(1) == 16
+  return 0
+"""
+    )
+    artifact = compiler.compile(parsed, kind=ArtifactKind.LLVM_IR)
+    assert artifact.llvm_ir is not None
+    llvm.parse_assembly(artifact.llvm_ir).verify()
+    if shutil.which("clang") is None:
+        pytest.skip("native function-value tests require clang")
+    artifact = compiler.compile(parsed, output=tmp_path / "program")
+    result = compiler.run(artifact, cwd=tmp_path, timeout=10)
+    assert result.exit_code == 0, result.stderr

@@ -48,6 +48,7 @@ def test_hook_registry_and_phase_metadata() -> None:
         "__columns__",
         "__project__",
         "__slice__",
+        "__call__",
     }
     assert set(LIFECYCLE_HOOKS) == {"__init__", "__del__"}
     initializer = hook_method("__init__")
@@ -158,10 +159,10 @@ def test_hook_spec_rejects_invalid_runtime_types() -> None:
         ClassHookSpec("__init__", True, is_lifecycle="yes")  # type: ignore[arg-type]
 
 
-@pytest.mark.parametrize("name", ["__enter__", "__exit__"])
+@pytest.mark.parametrize("name", ["__enter__", "__exit__", "__call__"])
 def test_context_hooks_remain_callable_and_dispatchable(name: str) -> None:
     """
-    title: Existing context protocols do not acquire lifecycle restrictions.
+    title: Ordinary class protocols do not acquire lifecycle restrictions.
     parameters:
       name: Name identifying the declaration or operation.
     """
