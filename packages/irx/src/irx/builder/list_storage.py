@@ -11,15 +11,17 @@ import astx
 from llvmlite import ir
 from public import private
 
+from irx.builder.base import BuilderVisitor
+from irx.builder.protocols import VisitorMixinBase
 from irx.builtins.collections.list import list_element_type
+from irx.typecheck import typechecked
 
 if TYPE_CHECKING:
     from irx.builder.backend import Visitor
-    from irx.builder.core import VisitorCore
-    from irx.builder.protocols import VisitorMixinBase
 
 
 @private
+@typechecked
 def owns_receivers(type_: astx.DataType | None) -> bool:
     """
     title: Identify a list with callable leaves at any nesting depth.
@@ -35,8 +37,9 @@ def owns_receivers(type_: astx.DataType | None) -> bool:
 
 
 @private
+@typechecked
 def list_storage_call(
-    owner: VisitorCore | VisitorMixinBase,
+    owner: BuilderVisitor | VisitorMixinBase,
     node: astx.AST,
     type_: astx.DataType | None,
     symbol: str,

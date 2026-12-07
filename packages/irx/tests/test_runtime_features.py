@@ -298,6 +298,9 @@ def test_list_runtime_exposes_status_and_destroy_contract() -> None:
     assert set(feature.symbols) == {
         "irx_list_append",
         "irx_list_at",
+        "irx_list_callable_append",
+        "irx_list_callable_clone",
+        "irx_list_callable_destroy",
         "irx_list_clone",
         "irx_list_destroy",
         "irx_list_status_message",
