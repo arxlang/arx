@@ -179,3 +179,110 @@ fn test_callable_ellipsis() -> none:
     assert error.message == mismatch
 
   assert handler(9) == 10
+
+
+@<[*ARGS, **KWARGS], R>
+fn invoke(
+  target: Callable[[*@{ARGS}, **@{KWARGS}], @{R}],
+  *args: @{ARGS},
+  **kwargs: @{KWARGS}
+) -> @{R}:
+  return target(*args, **kwargs)
+
+
+@<[*A, **K], R>
+fn keep(
+  target: Callable[[*@{A}, **@{K}], @{R}]
+) -> Callable[[*@{A}, **@{K}], @{R}]:
+  return target
+
+
+@<[*ARGS, **KWARGS], R>
+fn choose_handler(
+  first: Callable[[*@{ARGS}, **@{KWARGS}], @{R}],
+  second: Callable[[*@{ARGS}, **@{KWARGS}], @{R}],
+  use_second: bool
+) -> Callable[[*@{ARGS}, **@{KWARGS}], @{R}]:
+  if use_second:
+    return second
+  return first
+
+
+class Counter:
+  n: static var :: i32 = 0
+
+  fn tick() -> static :: i32:
+    Counter.n = Counter.n + 1
+    return Counter.n
+
+
+fn search(query: str, limit: i32 = 10) -> i32:
+  return limit
+
+
+fn another(query: str, limit: i32 = 20) -> i32:
+  return limit
+
+
+fn count(x: i32, n: i32 = x + Counter.tick()) -> i32:
+  return n
+
+
+fn named_match(text: str = "arx", expected: str = text) -> bool:
+  return text == expected
+
+
+fn nullable_arg(n: nullable[i32] = cast(7, nullable[i32])) -> bool:
+  return is_null(n)
+
+
+@<T, R>
+fn fixed(callback: Callable[[@{T}], @{R}], value: @{T}) -> @{R}:
+  return callback(value)
+
+
+class Selector:
+  fn __call__(self, value: i32) -> i32:
+    return value + 1
+
+  fn __call__(self, value: bool) -> i32:
+    return 0
+
+
+fn test_captured_parameters() -> none:
+  assert invoke(search, "arx") == 10
+  assert invoke(search, "arx", 5) == 5
+  assert invoke(search, "arx", limit=6) == 6
+  assert invoke<[str, limit: i32], i32>(search, "arx", limit=7) == 7
+  assert invoke(another, "arx") == 20
+  assert choose_handler(search, another, true)("a") == 20
+  assert choose_handler(search, another, false)("a") == 10
+  handler: var :: auto = keep(search)
+  assert handler("a") == 10
+  handler = keep(another)
+  assert handler("b") == 20
+  assert invoke(handler, "a", limit=4) == 4
+  assert invoke(count, Counter.tick()) == 3
+  assert Counter.n == 2
+  assert invoke(count, n=Counter.tick(), x=Counter.tick()) == 3
+  assert Counter.n == 4
+  assert invoke(named_match)
+  assert invoke(named_match, "x")
+  assert not invoke(named_match, expected="other")
+  assert not invoke(nullable_arg)
+  assert invoke(nullable_arg, none)
+  assert invoke(nullable_arg, n=none)
+  assert invoke(keep(another), "arx") == 20
+  assert keep(nullable_arg)(n=none)
+  selected: Callable[[i32], i32] = Selector()
+  assert invoke(selected, 9) == 10
+  assert fixed(selected, 4) == 5
+  configured: Callable[[str, i32], i32] = handler
+  assert configured("a", 7) == 7
+  erased: Callable[..., i32] = handler
+  assert erased("a", 1) == 1
+  try:
+    erased("a")
+    assert false
+  except TypeError:
+    assert true

@@ -52,7 +52,6 @@ from irx.analysis.resolved_nodes import (
 )
 from irx.analysis.types import (
     bit_width,
-    callable_type_identity,
     float_promotion_width_for_integer_width,
     is_boolean_type,
     is_float_type,
@@ -2036,24 +2035,17 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
         if source_type is None or target_type is None:
             return value
 
-        if isinstance(source_type, astx.ClassType) and isinstance(
-            target_type, astx.CallableType
+        if isinstance(target_type, astx.CallableType) and isinstance(
+            source_type, (astx.ClassType, astx.CallableType)
         ):
             from irx.builder.lowering.functions import FunctionVisitorMixin  # noqa: PLC0415
 
-            return cast(FunctionVisitorMixin, self).bound_callable_value(
-                value, source_type, target_type
-            )
-        if (
-            isinstance(target_type, astx.CallableType)
-            and isinstance(source_type, astx.CallableType)
-            and target_type.parameter_types is not None
-            and source_type.keyword_labels != target_type.keyword_labels
-        ):
-            marker = callable_signature_address(
-                self._llvm.module, callable_type_identity(target_type)
-            )
-            return self._llvm.ir_builder.insert_value(value, marker, 2)
+            functions = cast(FunctionVisitorMixin, self)
+            if isinstance(source_type, astx.ClassType):
+                return functions.bound_callable_value(
+                    value, source_type, target_type
+                )
+            return functions.convert_callable(value, source_type, target_type)
         if (payload := nullable_class_type(target_type)) is not None:
             return self._cast_ast_value(
                 value,

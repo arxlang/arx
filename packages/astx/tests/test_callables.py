@@ -89,6 +89,18 @@ def test_callable_parameter_modes() -> None:
                 (Int32(), Int32()), Int32(), keyword_labels=labels
             )
 
+    captured = astx.CallableType(
+        (Int32(), Int32()),
+        Int32(),
+        captured_slots=(("x", "either", True), ("limit", "keyword", False)),
+    )
+    x, limit = captured.binding_parameters()
+    assert not x.positional_only and not x.keyword_only
+    assert limit.keyword_only and not isinstance(limit.default, astx.Undefined)
+    for slot in [("", "either", True), ("x", "unknown", True)]:
+        with pytest.raises(ValueError, match="name or mode"):
+            astx.CallableType((Int32(),), Int32(), captured_slots=(slot,))
+
 
 def test_functiondef_creation_with_modifiers() -> None:
     """

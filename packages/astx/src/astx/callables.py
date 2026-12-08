@@ -253,11 +253,15 @@ class CallableType(AnyType):
       parameter_types: Ordered parameter types or none for an ellipsis.
       return_type: The result type.
       keyword_labels: Public keyword labels, with none for positional slots.
+      parameter_packs: Positional and named binders for one parameter list.
+      captured_slots: Concrete names, binding modes and requiredness in order.
     """
 
     kind: ASTKind
     parameter_types: tuple[DataType, ...] | None
     keyword_labels: tuple[str | None, ...]
+    parameter_packs: tuple[str, str] | None
+    captured_slots: tuple[tuple[str, str, bool], ...] | None
     return_type: DataType
 
     def __init__(
@@ -267,6 +271,8 @@ class CallableType(AnyType):
         loc: SourceLocation = NO_SOURCE_LOCATION,
         *,
         keyword_labels: tuple[str | None, ...] | None = None,
+        parameter_packs: tuple[str, str] | None = None,
+        captured_slots: tuple[tuple[str, str, bool], ...] | None = None,
     ) -> None:
         """
         title: Construct a function type.
@@ -276,6 +282,9 @@ class CallableType(AnyType):
           loc: Source coordinates associated with the type.
           keyword_labels: Public keyword labels, with none for positional
             slots.
+          parameter_packs: Unresolved positional and named pack binders.
+          captured_slots: Ordered public name, mode and requiredness per
+            slot.
         """
         super().__init__(loc=loc)
         self.kind = ASTKind.CallableTypeKind
@@ -297,6 +306,35 @@ class CallableType(AnyType):
             raise ValueError(
                 "positional callable parameters must precede named ones"
             )
+        if parameter_packs is not None and (
+            parameter_types is not None or captured_slots is not None
+        ):
+            raise ValueError("an unresolved parameter list has no fixed slots")
+        if captured_slots is not None and (
+            parameter_types is None
+            or len(captured_slots) != len(parameter_types)
+        ):
+            raise ValueError(
+                "captured parameter metadata must match its types"
+            )
+        if captured_slots is not None:
+            if any(labels):
+                raise ValueError(
+                    "captured slots supply their own binding modes"
+                )
+            visible = set()
+            previous = 0
+            modes = {"positional": 0, "either": 1, "keyword": 2}
+            for name, mode, _ in captured_slots:
+                if not name or mode not in modes or modes[mode] < previous:
+                    raise ValueError("invalid captured parameter name or mode")
+                if mode != "positional" and name in visible:
+                    raise ValueError("duplicate captured parameter label")
+                previous = modes[mode]
+                if mode != "positional":
+                    visible.add(name)
+        self.parameter_packs = parameter_packs
+        self.captured_slots = captured_slots
         self.keyword_labels = labels
         self.parameter_types = parameter_types
         self.return_type = return_type
@@ -313,6 +351,14 @@ class CallableType(AnyType):
             parameter = Argument(label or str(index + 1), type_)
             parameter.positional_only = label is None
             parameter.keyword_only = label is not None
+            if self.captured_slots is not None:
+                name, mode, required = self.captured_slots[index]
+                parameter.name = name
+                parameter.positional_only = mode == "positional"
+                parameter.keyword_only = mode == "keyword"
+                if not required:
+                    # Presence only. The target owns the executable default.
+                    parameter.default = NoneType()
             parameters.append(parameter)
         return tuple(parameters)
 
@@ -341,6 +387,16 @@ class CallableType(AnyType):
                         ]
                     }
                     if any(self.keyword_labels)
+                    else {}
+                ),
+                **(
+                    {"parameter_packs": list(self.parameter_packs)}
+                    if self.parameter_packs
+                    else {}
+                ),
+                **(
+                    {"captured_slots": list(self.captured_slots)}
+                    if self.captured_slots is not None
                     else {}
                 ),
                 "return_type": self.return_type.get_struct(simplified),

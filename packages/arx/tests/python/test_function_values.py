@@ -34,6 +34,13 @@ fn health(request: Request) -> Response:
 
 fn unavailable(request: Request) -> Response:
   raise ValueError("service unavailable")
+
+
+code: const :: i32 = 207
+
+
+fn status(code: i32 = code) -> i32:
+  return code
 """
     )
     source = tmp_path / "main.x"
@@ -44,6 +51,13 @@ import handlers
 
 type Handler = Callable[[Request], Response]
 
+
+@<[*ARGS, **KWARGS], R>
+fn capture(
+  target: Callable[[*@{ARGS}, **@{KWARGS}], @{R}]
+) -> Callable[[*@{ARGS}, **@{KWARGS}], @{R}]:
+  return target
+
 fn register(handler: Handler, routes: &&list[Handler]) -> none:
   routes.append(handler)
 
@@ -51,6 +65,9 @@ fn lookup(routes: &list[Handler], index: i32) -> Handler:
   return routes[index]
 
 fn main() -> i32:
+  status: auto = capture(handlers.status)
+  assert status() == 207
+  assert status(code=201) == 201
   routes: list[Handler]
   register(health, &&routes)
   register(handlers.unavailable, &&routes)
@@ -327,3 +344,139 @@ fn main() -> i32:
     with pytest.raises(CompileError) as error:
         compiler.check(program)
     assert any(note in item.message for item in error.value.diagnostics)
+
+
+@pytest.mark.parametrize(
+    ("statement", "diagnostic"),
+    [
+        ('invoke(search, "q", 5, limit=6)', "duplicate argument 'limit'"),
+        ("invoke(search, limit=5)", "missing required argument"),
+        ('invoke(search, "q", extra=1)', "unknown argument 'extra'"),
+        ("invoke(collides)", "collides"),
+        ("invoke(erased, 1)", "unspecified callable"),
+        ("invoke(fixed, key=1)", "unknown argument 'key'"),
+        ("invoke(keywords, 1)", "keyword-only parameter"),
+        ("invoke(Object())", "known signature"),
+        ("restricted(truth)", "does not satisfy bound"),
+        ("integers(search)", "does not satisfy bound for 'A'"),
+        ("invoke<i32, i32>(identity, 1)", "expected Group"),
+        ('invoke<[str, limit: i32], i32>(search, "q")', "missing required"),
+        ('invoke<[str, limit: i32], i32>(search, "q", 5)', "keyword-only"),
+    ],
+)
+def test_capture_binding_diagnostics(statement: str, diagnostic: str) -> None:
+    """
+    title: Diagnose invalid captures and supplied operands before lowering.
+    parameters:
+      statement: Invocation to analyze.
+      diagnostic: Expected binding diagnostic.
+    """
+    compiler = Compiler()
+    program = compiler.parse_string(
+        DOC
+        + f"""@<[*ARGS, **KWARGS], R>
+fn invoke(
+  target: Callable[[*@{{ARGS}}, **@{{KWARGS}}], @{{R}}],
+  *args: @{{ARGS}},
+  **kwargs: @{{KWARGS}}
+) -> @{{R}}:
+  return target(*args, **kwargs)
+
+
+@<[*ARGS, **KWARGS], R: i32>
+fn restricted(target: Callable[[*@{{ARGS}}, **@{{KWARGS}}], @{{R}}]) -> @{{R}}:
+  return target()
+
+
+@<[*A: i32, **K], R>
+fn integers(
+  target: Callable[[*@{{A}}, **@{{K}}], @{{R}}]
+) -> Callable[[*@{{A}}, **@{{K}}], @{{R}}]:
+  return target
+
+
+fn truth() -> bool:
+  return true
+
+
+class Object:
+  fn __call__(self, value: i32) -> i32:
+    return value
+
+
+fn search(query: str, limit: i32 = 10) -> i32:
+  return limit
+
+
+fn collides(target: i32 = 1) -> i32:
+  return target
+
+
+fn identity(key: i32) -> i32:
+  return key
+
+
+fn main() -> i32:
+  fixed: Callable[[i32], i32] = identity
+  keywords: Callable[[key: i32], i32] = identity
+  erased: Callable[..., i32] = fixed
+  {statement}
+  return 0
+"""
+    )
+    with pytest.raises(CompileError) as error:
+        compiler.check(program)
+    messages = [item.message for item in error.value.diagnostics]
+    assert any(diagnostic in message for message in messages), messages
+
+
+@pytest.mark.parametrize(
+    "header", ["@<R, *A, **K>", "@<[*A, **B], [*C, **K], R>"]
+)
+def test_capture_requires_one_declared_group(header: str) -> None:
+    """
+    title: Reject unrelated packs in a callable annotation at declaration.
+    parameters:
+      header: Template header with independently declared pack names.
+    """
+    compiler = Compiler()
+    program = compiler.parse_string(
+        DOC
+        + header
+        + "\n"
+        + """fn keep(
+  f: Callable[[*@{A}, **@{K}], @{R}]
+) -> Callable[[*@{A}, **@{K}], @{R}]:
+  return f
+"""
+    )
+    with pytest.raises(CompileError) as error:
+        compiler.check(program)
+    messages = [d.message for d in error.value.diagnostics]
+    assert any("same declared group" in message for message in messages), (
+        messages
+    )
+
+
+def test_capture_rejects_mixed_projection_owners() -> None:
+    """
+    title: Reject independently sourced positional and keyword projections.
+    """
+    compiler = Compiler()
+    program = compiler.parse_string(
+        DOC
+        + """@<[*ARGS, **KWARGS], [*OTHER, **OPTIONS], R>
+fn mixed(
+  a: Callable[[*@{ARGS}, **@{KWARGS}], @{R}],
+  b: Callable[[*@{OTHER}, **@{OPTIONS}], @{R}],
+  *args: @{ARGS},
+  **kwargs: @{OPTIONS}
+) -> @{R}:
+  return a(*args, **kwargs)
+"""
+    )
+    with pytest.raises(CompileError) as error:
+        compiler.check(program)
+    assert any(
+        "same parameter list" in d.message for d in error.value.diagnostics
+    )

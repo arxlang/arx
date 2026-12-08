@@ -243,6 +243,10 @@ def supports_function_value_type(type_: astx.DataType) -> bool:
         or is_boolean_type(type_)
         or is_string_type(type_)
         or isinstance(type_, astx.Bytes | astx.ClassType | astx.CallableType)
+        or (
+            isinstance(type_, astx.NullableType)
+            and supports_function_value_type(type_.value_type)
+        )
     )
 
 
@@ -262,7 +266,15 @@ def callable_type_identity(type_: astx.DataType) -> tuple[object, ...]:
             else tuple(map(callable_type_identity, type_.parameter_types))
         )
         result = callable_type_identity(type_.return_type)
-        return ("callable", parameters, type_.keyword_labels, result)
+        return (
+            "callable",
+            parameters,
+            type_.keyword_labels,
+            result,
+            type_.captured_slots,
+        )
+    if isinstance(type_, astx.NullableType):
+        return ("nullable", callable_type_identity(type_.value_type))
     if isinstance(type_, astx.ClassType):
         return ("class", type_.qualified_name or type_.name)
     return ("type", type(type_).__name__)
@@ -513,6 +525,8 @@ def clone_type(type_: astx.DataType) -> astx.DataType:
                 clone_type(type_.return_type),
                 loc=type_.loc,
                 keyword_labels=type_.keyword_labels,
+                parameter_packs=type_.parameter_packs,
+                captured_slots=type_.captured_slots,
             )
         )
     if isinstance(type_, astx.NullableType):
@@ -837,11 +851,14 @@ def same_type(lhs: astx.DataType | None, rhs: astx.DataType | None) -> bool:
         rhs, astx.CallableType
     ):
         if lhs.parameter_types is None or rhs.parameter_types is None:
-            return lhs.parameter_types is rhs.parameter_types and same_type(
-                lhs.return_type, rhs.return_type
+            return (
+                lhs.parameter_packs == rhs.parameter_packs
+                and lhs.parameter_types is rhs.parameter_types
+                and same_type(lhs.return_type, rhs.return_type)
             )
         return (
-            lhs.keyword_labels == rhs.keyword_labels
+            lhs.captured_slots == rhs.captured_slots
+            and lhs.keyword_labels == rhs.keyword_labels
             and len(lhs.parameter_types) == len(rhs.parameter_types)
             and all(
                 same_type(left, right)
@@ -1353,18 +1370,28 @@ def callable_method_signature(
 @private
 @typechecked
 def accepts_callable_parameters(
-    target: astx.CallableType, prototype: astx.FunctionPrototype
+    target: astx.CallableType, params: tuple[astx.Argument, ...]
 ) -> bool:
     """
     title: Check required positional and named slots against a declaration.
     parameters:
       target: Callable contract selected by the receiving expression.
-      prototype: Declaration providing the actual parameter modes and labels.
+      params: Parameters providing the actual parameter modes and labels.
     returns: Whether the declaration accepts every call allowed by the target.
     """
     if target.parameter_types is None:
         return True
-    params = prototype.args.nodes
+    if target.captured_slots is not None:
+        from irx.analysis.parameter_capture import slot_contract  # noqa: PLC0415
+
+        return (
+            target.captured_slots == slot_contract(tuple(params))
+            and len(params) == len(target.parameter_types)
+            and all(
+                same_type(p.type_, t)
+                for p, t in zip(params, target.parameter_types, strict=True)
+            )
+        )
     return len(params) == len(target.parameter_types) and all(
         same_type(expected, param.type_)
         and (
@@ -1391,6 +1418,10 @@ def callable_binding_error(
       source: Receiver type carrying its resolved class.
     returns: A diagnostic note when the conversion has no unique target.
     """
+    if target.captured_slots is not None and any(
+        not required for _, _, required in target.captured_slots
+    ):
+        return "capturing defaults from a bound method is unsupported"
     info = getattr(source, "semantic", None)
     if not isinstance(info, SemanticInfo) or info.resolved_class is None:
         return "callable conversion requires a resolved class"
@@ -1401,7 +1432,8 @@ def callable_binding_error(
         if (signature := callable_method_signature(member)) is not None
         and same_type(target.return_type, signature.return_type)
         and accepts_callable_parameters(
-            target, cast(astx.FunctionDef, member.declaration).prototype
+            target,
+            tuple(cast(astx.FunctionDef, member.declaration).prototype.args),
         )
     ]
     if len(matches) > 1:
@@ -1470,19 +1502,23 @@ def is_assignable(
     if isinstance(target, astx.CallableType) and isinstance(
         value, astx.CallableType
     ):
+        if not same_type(target.return_type, value.return_type):
+            return False
+        if target.parameter_types is None:
+            return target.parameter_packs is None
         info = getattr(value, "semantic", None)
         if isinstance(info, SemanticInfo) and info.resolved_function:
-            return same_type(
-                target.return_type, value.return_type
-            ) and accepts_callable_parameters(
-                target, info.resolved_function.prototype
+            return accepts_callable_parameters(
+                target, tuple(info.resolved_function.prototype.args)
             )
-    if (
-        isinstance(target, astx.CallableType)
-        and isinstance(value, astx.CallableType)
-        and target.parameter_types is None
-    ):
-        return same_type(target.return_type, value.return_type)
+        if value.parameter_types is not None and (
+            value.captured_slots is not None
+            or target.captured_slots is not None
+        ):
+            return accepts_callable_parameters(
+                target, value.binding_parameters()
+            )
+        return False
     if isinstance(target, astx.UnionType):
         return any(is_assignable(member, value) for member in target.members)
     if isinstance(value, astx.UnionType):
@@ -1717,6 +1753,19 @@ def substitute_type(
             substitute_type(t, bindings) for t in type_.arguments
         )
         return application
+    if isinstance(type_, astx.CallableType):
+        return astx.CallableType(
+            None
+            if type_.parameter_types is None
+            else tuple(
+                substitute_type(t, bindings) for t in type_.parameter_types
+            ),
+            substitute_type(type_.return_type, bindings),
+            loc=type_.loc,
+            keyword_labels=type_.keyword_labels,
+            parameter_packs=type_.parameter_packs,
+            captured_slots=type_.captured_slots,
+        )
     if isinstance(type_, astx.TemplateTypeVar):
         return clone_type(bindings.get(type_.name, type_))
     if isinstance(type_, astx.ListType):

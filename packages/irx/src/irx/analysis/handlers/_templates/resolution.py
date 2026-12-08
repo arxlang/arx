@@ -11,7 +11,11 @@ from typing import cast
 
 import astx
 
-from irx.analysis.annotations import AnnotationTree, match_slots
+from irx.analysis.annotations import (
+    AnnotationTree,
+    match_slots,
+    parameter_leaves,
+)
 from irx.analysis.call_arguments import (
     argument_slots,
     call_evaluations,
@@ -23,8 +27,14 @@ from irx.analysis.handlers._templates.build import (
 from irx.analysis.handlers._templates.state import (
     _SPECIALIZATION_ANALYZED_ATTR,
 )
+from irx.analysis.handlers._templates.support import type_argument_name
 from irx.analysis.handlers.base import SemanticAnalyzerCore
-from irx.analysis.resolved_nodes import SemanticFunction
+from irx.analysis.parameter_capture import (
+    CapturedPack,
+    bind_capture,
+    default_adapter_definitions,
+)
+from irx.analysis.resolved_nodes import SemanticFunction, SemanticInfo
 from irx.analysis.type_bounds import check_type_bound
 from irx.analysis.types import (
     clone_type,
@@ -132,6 +142,29 @@ class TemplateResolutionVisitorMixin(TemplateBuildVisitorMixin):
                     code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
                 )
             return False
+        if isinstance(expected_type, astx.CallableType) and isinstance(
+            actual_type, astx.CallableType
+        ):
+            expected = expected_type.parameter_types or ()
+            actual = actual_type.parameter_types or ()
+            if expected_type.parameter_types is not None and len(
+                expected
+            ) != len(actual):
+                return False
+            return all(
+                self._collect_inferred_template_bindings(
+                    e,
+                    a,
+                    inferred,
+                    function=function,
+                    node=node,
+                    diagnose=diagnose,
+                )
+                for e, a in [
+                    *zip(expected, actual),
+                    (expected_type.return_type, actual_type.return_type),
+                ]
+            )
         if isinstance(expected_type, astx.ListType) and isinstance(
             actual_type, astx.ListType
         ):
@@ -272,6 +305,14 @@ class TemplateResolutionVisitorMixin(TemplateBuildVisitorMixin):
         group = astx.get_template_group(node)
         contract = function.prototype.template_contract
         if contract is not None:
+            if group is None and any(
+                isinstance(p.type_, astx.CallableType)
+                and p.type_.parameter_packs
+                for p in function.prototype.args.nodes
+            ):
+                return self.infer_callable_parameters(
+                    function, node, diagnose=diagnose
+                )
             if group is None:
                 if diagnose:
                     self.context.diagnostics.add(
@@ -439,6 +480,153 @@ class TemplateResolutionVisitorMixin(TemplateBuildVisitorMixin):
                 )
             return None
         return concrete_args
+
+    def infer_callable_parameters(
+        self, function: SemanticFunction, node: astx.AST, *, diagnose: bool
+    ) -> tuple[astx.DataType, ...] | None:
+        """
+        title: Infer complete signatures before binding forwarding operands.
+        parameters:
+          function: Template accepting a grouped callable signature.
+          node: Call site supplying its concrete callable.
+          diagnose: Report failures for a selected overload.
+        returns: Concrete bindings in declaration order.
+        """
+        diagnostics = self.context.diagnostics if diagnose else None
+        operands = tuple(getattr(node, "args", ()))
+        keywords = {k.name: k.value for k in getattr(node, "keywords", ())}
+        analyzer = cast(SemanticAnalyzerCore, self)
+        inferred: dict[str, astx.DataType] = {}
+        for index, parameter in enumerate(function.prototype.args.nodes):
+            if parameter.pack:
+                break
+            operand = (
+                operands[index]
+                if index < len(operands)
+                else keywords.get(parameter.name)
+            )
+            if operand is None:
+                continue
+            analyzer.visit(operand)
+            actual = analyzer._expr_type(operand)
+            expected = parameter.type_
+            if (
+                isinstance(expected, astx.CallableType)
+                and expected.parameter_packs
+            ):
+                if not isinstance(actual, astx.CallableType):
+                    if diagnostics is not None:
+                        diagnostics.add(
+                            "capture requires a function or callable "
+                            "with a known signature",
+                            node=operand,
+                        )
+                    return None
+                info = getattr(actual, "semantic", None)
+                origin = (
+                    info.resolved_function
+                    if isinstance(info, SemanticInfo)
+                    else None
+                )
+                pair = expected.parameter_packs
+                bound = bind_capture(
+                    function, node, pair, actual, origin, diagnostics
+                )
+                if bound is None:
+                    return None
+                for name, named in zip(pair, (False, True), strict=True):
+                    projection = bound.projection(named)
+                    previous = inferred.get(name)
+                    if previous is not None and type_argument_name(
+                        previous
+                    ) != type_argument_name(projection):
+                        if diagnostics is not None:
+                            diagnostics.add(
+                                f"conflicting parameter lists for '{name}'",
+                                node=operand,
+                            )
+                        return None
+                    inferred[name] = projection
+                expected, actual = expected.return_type, actual.return_type
+            if not self._collect_inferred_template_bindings(
+                expected,
+                actual,
+                inferred,
+                function=function,
+                node=operand,
+                diagnose=diagnose,
+            ):
+                return None
+        contract = function.prototype.template_contract
+        assert contract is not None
+        result = []
+        for slot in parameter_leaves(contract.alternatives[0].slots):
+            value = inferred.get(slot.name or "")
+            if value is None:
+                if diagnostics is not None:
+                    diagnostics.add(
+                        f"cannot infer template parameter '{slot.name}'",
+                        node=node,
+                    )
+                return None
+            entries = (value,)
+            if isinstance(value, CapturedPack):
+                excluded = "positional" if slot.kind == "Field" else "keyword"
+                entries = tuple(
+                    item
+                    for item, (_, mode, _) in zip(
+                        value.capture.arguments,
+                        value.capture.slots,
+                        strict=True,
+                    )
+                    if mode != excluded
+                )
+            if slot.bound is not None and any(
+                not check_type_bound(slot.bound, entry, analyzer)
+                for entry in entries
+            ):
+                if diagnostics is not None:
+                    diagnostics.add(
+                        "inferred type does not satisfy bound "
+                        f"for '{slot.name}'",
+                        node=node,
+                    )
+                return None
+            result.append(value)
+        return tuple(result)
+
+    def prepare_default_adapter(self, origin: SemanticFunction) -> None:
+        """
+        title: Publish the checked presence entry in the default owner's
+          module.
+        parameters:
+          origin: Named function being captured.
+        """
+        owner = self._function_owner_module(origin)
+        assert owner is not None
+        analyzer = cast(SemanticAnalyzerCore, self)
+        with self.context.specialization_scope(origin):
+            entry = self.context.get_function(
+                origin.module_key, f"{origin.name}$defaults"
+            )
+            if entry is None:
+                definitions = default_adapter_definitions(origin)
+                for definition in definitions:
+                    registered = self.registry.register_function(
+                        definition.prototype, definition=definition
+                    )
+                    self.bindings.bind_function(
+                        definition.name, registered, node=definition
+                    )
+                    astx.add_generated_template_node(owner, definition)
+                entry = self.context.get_function(
+                    origin.module_key, definitions[0].name
+                )
+                assert entry is not None
+                analyzer._semantic(origin.prototype).default_adapter = entry
+                for definition in reversed(definitions):
+                    analyzer.visit(definition)
+            analyzer._semantic(origin.prototype).default_adapter = entry
 
     def _resolve_template_call_target(
         self,
