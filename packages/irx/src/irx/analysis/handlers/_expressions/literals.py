@@ -60,6 +60,8 @@ from irx.analysis.resolved_nodes import (
     OwnershipKind,
     ResolvedCollectionMethod,
     ResolvedGeneratorFunction,
+    ResourceKind,
+    ResourceOwnership,
     StaticMetadata,
     StaticValueSequence,
     TextOperationKind,
@@ -1096,6 +1098,14 @@ class ExpressionLiteralVisitorMixin(SemanticVisitorMixinBase):
                 constants.append(value)
             else:
                 info.constant_list_elements = tuple(constants)
+        if isinstance(element_type, astx.CallableType):
+            self._set_resource_ownership(
+                node,
+                ResourceOwnership(
+                    ResourceKind.CALLABLE, OwnershipKind.BORROWED
+                ),
+            )
+            return
         list_result = isinstance(element_type, astx.ListType)
         if not list_result and not is_string_type(element_type):
             return
@@ -1208,7 +1218,8 @@ class ExpressionLiteralVisitorMixin(SemanticVisitorMixinBase):
             else None,
         )
         self.visit(node.value)
-        self.reject_class_element(node.value)
+        if not isinstance(list_element_type(base_type), astx.CallableType):
+            self.reject_class_element(node.value)
 
         resolved_target = self._resolve_mutation_target(
             node.base,

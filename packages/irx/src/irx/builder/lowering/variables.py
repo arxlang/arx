@@ -27,6 +27,7 @@ from irx.builder.diagnostics import (
     raise_lowering_internal_error,
     require_semantic_metadata,
 )
+from irx.builder.list_storage import list_storage_call, owns_receivers
 from irx.builder.lowering.classes import ClassVisitorMixin
 from irx.builder.lowering.collection_access import lower_collection_access
 from irx.builder.lowering.metadata import lower_metadata_query
@@ -38,7 +39,6 @@ from irx.builder.text_cache import (
 )
 from irx.builtins.collections.list import (
     LIST_DESTROY_SYMBOL,
-    LIST_RUNTIME_FEATURE,
 )
 from irx.diagnostics import DiagnosticCodes
 from irx.typecheck import typechecked
@@ -144,22 +144,21 @@ class VariableVisitorMixin(ClassVisitorMixin):
                 node=node,
             )
 
-        destroy_fn = self.require_runtime_symbol(
-            LIST_RUNTIME_FEATURE,
-            LIST_DESTROY_SYMBOL,
-        )
+        list_type = self._resolved_ast_type(node)
 
         def destroy_list() -> None:
             """
             title: Destroy the captured list storage.
             """
-            self._llvm.ir_builder.call(destroy_fn, [list_ptr])
+            list_storage_call(
+                self, node, list_type, LIST_DESTROY_SYMBOL, [list_ptr]
+            )
 
         self.cleanup_stack.append(
             CleanupAction(
                 destroy_list,
                 owner_symbol_id=ownership.owner_symbol_id,
-                fallible=False,
+                fallible=owns_receivers(list_type),
             )
         )
 
@@ -289,10 +288,28 @@ class VariableVisitorMixin(ClassVisitorMixin):
                 return value
             if store.resource_kind is ResourceKind.LIST:
                 self.clear_moved_list(node, value, store.source_symbol_id)
-                destroy = self.require_runtime_symbol(
-                    LIST_RUNTIME_FEATURE, LIST_DESTROY_SYMBOL
+                list_type = self._resolved_ast_type(node)
+                if not owns_receivers(list_type):
+                    list_storage_call(
+                        self, node, list_type, LIST_DESTROY_SYMBOL, [address]
+                    )
+                    self._llvm.ir_builder.store(value, address)
+                    return value
+                previous = self.create_entry_block_alloca(
+                    "replaced.list", value.type
                 )
-                self._llvm.ir_builder.call(destroy, [address])
+                self._llvm.ir_builder.store(
+                    self._llvm.ir_builder.load(address), previous
+                )
+                self._llvm.ir_builder.store(value, address)
+                list_storage_call(
+                    self,
+                    node,
+                    list_type,
+                    LIST_DESTROY_SYMBOL,
+                    [previous],
+                )
+                return value
             else:
                 if store.transfer_kind is OwnershipTransferKind.COPY:
                     value = self._copy_string_to_heap(node, value)
@@ -384,10 +401,11 @@ class VariableVisitorMixin(ClassVisitorMixin):
             return False
         if info.resolved_function is None:
             return False
-        target = self._declare_semantic_function(info.resolved_function)
+        from irx.builder.lowering.functions import FunctionVisitorMixin  # noqa: PLC0415
+
         self.result_stack.append(
-            self._llvm.ir_builder.bitcast(
-                target, self._llvm.OPAQUE_POINTER_TYPE
+            cast(FunctionVisitorMixin, self).plain_callable_value(
+                info.resolved_function, info.resolved_type
             )
         )
         return True

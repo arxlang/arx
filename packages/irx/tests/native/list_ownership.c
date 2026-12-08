@@ -68,7 +68,69 @@ static void* checked_realloc(void* value, size_t size) {
 #undef free
 #undef strlen
 
+static int retain_budget = -1;
+static int fail_release = 0;
+
+static int32_t retain_receiver(void* receiver, char* error) {
+  if (!receiver) return 0;
+  if (!retain_budget) {
+    strcpy(error, "retain failed");
+    return 1;
+  }
+  if (retain_budget > 0) --retain_budget;
+  ++*(int*)receiver;
+  return 0;
+}
+
+static int32_t release_receiver(void* context, void* receiver, char* error) {
+  (void)context;
+  if (!receiver) return 0;
+  assert(*(int*)receiver > 0);
+  --*(int*)receiver;
+  if (fail_release) strcpy(error, "release failed");
+  return fail_release;
+}
+
+static void check_callable_lists(void) {
+  int owners = 0;
+  void* leaf[3] = {NULL, &owners, NULL};
+  irx_list callbacks = {NULL, 0, 0, sizeof(leaf), IRX_LIST_TRIVIAL_ELEMENT};
+  irx_list nested = {NULL, 0, 0, sizeof(irx_list), IRX_LIST_LIST_ELEMENT};
+  irx_list clone = {0};
+  char error[IRX_LIST_ERROR_CAPACITY];
+  assert(irx_list_callable_append(&callbacks, leaf, NULL, error,
+                                  retain_receiver, release_receiver) == 0);
+  assert(irx_list_callable_append(&callbacks, leaf, NULL, error,
+                                  retain_receiver, release_receiver) == 0);
+  fail_after = 0;
+  assert(irx_list_callable_append(&nested, &callbacks, NULL, error,
+                                  retain_receiver, release_receiver) != 0);
+  fail_after = -1;
+  assert(owners == 2 && !nested.length);
+  assert(irx_list_callable_append(&nested, &callbacks, NULL, error,
+                                  retain_receiver, release_receiver) == 0);
+  assert(owners == 4);
+  retain_budget = 1;
+  assert(irx_list_callable_clone(&nested, &clone, NULL, error,
+                                 retain_receiver, release_receiver) != 0);
+  assert(owners == 4 && !clone.data && !clone.element_size);
+  assert(strcmp(error, "retain failed") == 0);
+  retain_budget = -1;
+  assert(irx_list_callable_clone(&nested, &clone, NULL, error,
+                                 retain_receiver, release_receiver) == 0);
+  assert(owners == 6);
+  assert(irx_list_callable_destroy(&callbacks, NULL, error, release_receiver) == 0);
+  assert(irx_list_callable_destroy(&nested, NULL, error, release_receiver) == 0);
+  fail_release = 1;
+  assert(irx_list_callable_destroy(&clone, NULL, error, release_receiver) != 0);
+  assert(strcmp(error, "release failed") == 0);
+  assert(irx_list_callable_destroy(&clone, NULL, error, release_receiver) == 0);
+  fail_release = 0;
+  assert(!owners && !live);
+}
+
 int main(void) {
+  check_callable_lists();
   irx_list numbers = {0};
   int32_t number = 7;
   numbers.element_size = sizeof(number);

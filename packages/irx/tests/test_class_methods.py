@@ -892,3 +892,201 @@ def test_instance_method_call_uses_default_argument_bound_to_self(
     module = make_module("main", counter, main_fn)
 
     assert_jit_int_main_result(builder, module, 7)
+
+
+def test_decorator_keeps_callable_receiver_with_function_field() -> None:
+    """
+    title: Invoke a decorated binding after its factory returns.
+    """
+    signature = astx.CallableType((astx.Int32(),), astx.Int32())
+    identity = astx.FunctionDef(
+        astx.FunctionPrototype(
+            "identity",
+            astx.Arguments(astx.Argument("x", astx.Int32())),
+            astx.Int32(),
+        ),
+        _single_return_body(astx.Identifier("x")),
+    )
+    increment = astx.FunctionDef(
+        astx.FunctionPrototype(
+            "increment",
+            astx.Arguments(astx.Argument("x", astx.Int32())),
+            astx.Int32(),
+        ),
+        _single_return_body(astx.Identifier("x") + astx.LiteralInt32(1)),
+    )
+    projection = astx.MethodCall(
+        astx.Identifier("self"), "callback", [astx.Identifier("x")]
+    )
+    handler = astx.ClassDefStmt(
+        "Handler",
+        attributes=[
+            _attribute(
+                "callback", signature, value=astx.Identifier("identity")
+            )
+        ],
+        methods=[
+            _returning_method(
+                "__call__",
+                projection,
+                astx.Argument("x", astx.Int32()),
+            )
+        ],
+    )
+    wrap_body = astx.Block()
+    wrap_body.append(
+        astx.VariableDeclaration(
+            "handler",
+            _class_type("Handler"),
+            mutability=astx.MutabilityKind.mutable,
+            value=astx.ClassConstruct("Handler"),
+        )
+    )
+    wrap_body.append(
+        astx.BinaryOp(
+            "=",
+            astx.FieldAccess(astx.Identifier("handler"), "callback"),
+            astx.Identifier("increment"),
+        )
+    )
+    wrap_body.append(astx.FunctionReturn(astx.Identifier("handler")))
+    wrap = astx.FunctionDef(
+        astx.FunctionPrototype(
+            "wrap",
+            astx.Arguments(astx.Argument("original", signature)),
+            signature,
+        ),
+        wrap_body,
+    )
+    route = astx.FunctionDef(
+        astx.FunctionPrototype(
+            "route",
+            astx.Arguments(astx.Argument("x", astx.Int32())),
+            astx.Int32(),
+        ),
+        _single_return_body(astx.LiteralInt32(0)),
+        decorators=(astx.Identifier("wrap"),),
+    )
+    main = _main_int32(
+        astx.FunctionReturn(
+            astx.FunctionCall("route", [astx.LiteralInt32(40)])
+        )
+    )
+    module = make_module(
+        "decorated", identity, increment, handler, wrap, route, main
+    )
+    assert_jit_int_main_result(LLVMBuilder(), module, 41)
+    call = _semantic(projection).field_invocation
+    assert call is not None
+    assert isinstance(call.callee, astx.FieldAccess)
+    assert call.callee.field_name == "callback"
+    resolved = _semantic(call).resolved_call
+    assert resolved is not None and resolved.indirect_callee is call.callee
+
+
+def test_callable_list_replacement_preserves_alias_and_keyword_slots() -> None:
+    """
+    title: A captured virtual method survives replacement by a free function.
+    """
+    x = astx.Argument("x", astx.Int32())
+    y = astx.Argument("y", astx.Int32())
+    base = astx.ClassDefStmt(
+        "Base",
+        methods=[_returning_method("__call__", astx.LiteralInt32(0), x, y)],
+    )
+    derived = astx.ClassDefStmt(
+        "Derived",
+        bases=[_class_type("Base")],
+        attributes=[
+            _attribute("bias", astx.Int32(), value=astx.LiteralInt32(2))
+        ],
+        methods=[
+            _returning_method(
+                "__call__",
+                astx.BinaryOp(
+                    "+",
+                    astx.Identifier("x") - astx.Identifier("y"),
+                    astx.FieldAccess(astx.Identifier("self"), "bias"),
+                ),
+                astx.Argument("x", astx.Int32()),
+                astx.Argument("y", astx.Int32()),
+            )
+        ],
+    )
+    first = astx.FunctionDef(
+        astx.FunctionPrototype(
+            "first",
+            astx.Arguments(
+                astx.Argument("x", astx.Int32()),
+                astx.Argument("y", astx.Int32()),
+            ),
+            astx.Int32(),
+        ),
+        _single_return_body(astx.Identifier("x")),
+    )
+    signature = astx.CallableType(
+        (astx.Int32(), astx.Int32()), astx.Int32(), keyword_labels=("x", "y")
+    )
+    receiver = astx.VariableDeclaration(
+        "receiver",
+        _class_type("Base"),
+        mutability=astx.MutabilityKind.mutable,
+        value=astx.ClassConstruct("Derived"),
+    )
+    items = astx.VariableDeclaration(
+        "items",
+        astx.ListType([signature]),
+        mutability=astx.MutabilityKind.mutable,
+        value=astx.ListCreate(signature),
+    )
+    slot = astx.SubscriptExpr(astx.Identifier("items"), astx.LiteralInt32(0))
+    alias = astx.VariableDeclaration("alias", signature, value=slot)
+    replace = astx.BinaryOp(
+        "=",
+        astx.SubscriptExpr(astx.Identifier("items"), astx.LiteralInt32(0)),
+        astx.Identifier("first"),
+    )
+
+    def call(name: str) -> astx.FunctionCall:
+        """
+        title: Supply keyword operands in reverse declaration order.
+        parameters:
+          name: Binding to invoke.
+        returns: An indirect call with two distinguishable operands.
+        """
+        return astx.FunctionCall(
+            name,
+            [],
+            keywords=(
+                astx.KeywordArgument("y", astx.LiteralInt32(3)),
+                astx.KeywordArgument("x", astx.LiteralInt32(11)),
+            ),
+        )
+
+    retained_call = call("alias")
+    replacement_call = call("items")
+    replacement_call.callee = astx.SubscriptExpr(
+        astx.Identifier("items"), astx.LiteralInt32(0)
+    )
+    main = _main_int32(
+        receiver,
+        items,
+        astx.ListAppend(astx.Identifier("items"), astx.Identifier("receiver")),
+        astx.BinaryOp(
+            "=", astx.Identifier("receiver"), astx.ClassConstruct("Base")
+        ),
+        alias,
+        replace,
+        astx.FunctionReturn(
+            astx.BinaryOp(
+                "+",
+                astx.BinaryOp("*", retained_call, astx.LiteralInt32(100)),
+                replacement_call,
+            )
+        ),
+    )
+    module = make_module("callbacks", base, derived, first, main)
+    assert_jit_int_main_result(LLVMBuilder(), module, 1011)
+    resolution = _semantic(retained_call).resolved_call
+    assert resolution is not None and resolution.arguments is not None
+    assert resolution.arguments.indices == (1, 0)

@@ -23,6 +23,7 @@ from irx.analysis.borrows import (
 from irx.analysis.call_arguments import (
     analyze_numeric_arguments,
     argument_slots,
+    bind_parameter_slots,
     call_evaluations,
     contextualize_null_arguments,
 )
@@ -662,8 +663,17 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
             self._set_function(node, None)
             self._set_type(node, FailedInferenceType())
             return
-        type_ = astx.CallableType(parameters, result, loc=node.loc)
+        type_ = astx.CallableType(
+            parameters,
+            result,
+            loc=node.loc,
+            keyword_labels=tuple(
+                (p.keyword_label or p.name) if p.keyword_only else None
+                for p in function.prototype.args.nodes
+            ),
+        )
         self._resolve_declared_type(type_, node=node)
+        self._set_function(type_, function)
         self._set_function(node, function)
         self._set_type(node, type_)
 
@@ -681,13 +691,29 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
         if node.callee is None:
             self.visit(callee)
         evaluations = call_evaluations(node)
-        for argument, target in zip(evaluations, type_.parameter_types or ()):
-            contextualize_literal(argument, target)
+        slots = tuple(range(len(evaluations)))
+        if type_.parameter_types is not None and any(type_.keyword_labels):
+            bound = bind_parameter_slots(
+                type_.binding_parameters(),
+                node.fn,
+                False,
+                node,
+                self.context.diagnostics,
+            )
+            if bound is None:
+                self._set_type(node, FailedInferenceType())
+                return
+            slots = bound
+        for argument, slot in zip(evaluations, slots):
+            if type_.parameter_types is not None and slot < len(
+                type_.parameter_types
+            ):
+                contextualize_literal(argument, type_.parameter_types[slot])
         for argument in evaluations:
             self.visit(argument)
         arg_types = [self._expr_type(argument) for argument in evaluations]
         call = validate_indirect_call(
-            self.context.diagnostics, node, callee, type_, arg_types
+            self.context.diagnostics, node, callee, type_, arg_types, slots
         )
         self._set_call(node, call)
         if call is None or any(
@@ -958,6 +984,10 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
             callee_type = self._expr_type(node.callee)
             if isinstance(callee_type, astx.CallableType):
                 self.resolve_indirect_call(node, callee_type)
+            elif isinstance(callee_type, astx.ClassType):
+                cast(
+                    ExpressionClassAccessVisitorMixin, self
+                ).resolve_instance_call(node, node.callee)
             else:
                 self.context.diagnostics.add(
                     "expression does not produce a callable", node=node.callee
@@ -970,6 +1000,16 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
         ):
             info.resolved_function = None
             self.resolve_indirect_call(node, local_callee.type_)
+            return
+        if local_callee is not None and isinstance(
+            local_callee.type_, astx.ClassType
+        ):
+            info.resolved_function = None
+            receiver = astx.Identifier(node.fn, loc=node.loc)
+            self.visit(receiver)
+            cast(
+                ExpressionClassAccessVisitorMixin, self
+            ).resolve_instance_call(node, receiver)
             return
         if (
             node.fn in {"iter", "next"}

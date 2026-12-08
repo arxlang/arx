@@ -66,6 +66,7 @@ from irx.builder.diagnostics import (
     require_semantic_metadata,
 )
 from irx.builder.extensions.calls import CallLoweringVisitor
+from irx.builder.list_storage import list_storage_call, owns_receivers
 from irx.builder.protocols import VisitorProtocol
 from irx.builder.runtime import safe_pop
 from irx.builder.runtime.registry import (
@@ -94,7 +95,6 @@ from irx.builder.vector import (
 )
 from irx.builtins.collections.list import (
     LIST_DESTROY_SYMBOL,
-    LIST_RUNTIME_FEATURE,
 )
 from irx.diagnostics import DiagnosticCodes
 from irx.typecheck import typechecked
@@ -690,18 +690,19 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
                 node=node,
             )
 
-        destroy_fn = self.require_runtime_symbol(
-            LIST_RUNTIME_FEATURE,
-            LIST_DESTROY_SYMBOL,
-        )
+        list_type = self._resolved_ast_type(node)
 
         def destroy_list() -> None:
             """
             title: Destroy the captured temporary list storage.
             """
-            self._llvm.ir_builder.call(destroy_fn, [list_ptr])
+            list_storage_call(
+                self, node, list_type, LIST_DESTROY_SYMBOL, [list_ptr]
+            )
 
-        self.cleanup_stack.append(CleanupAction(destroy_list, fallible=False))
+        self.cleanup_stack.append(
+            CleanupAction(destroy_list, fallible=owns_receivers(list_type))
+        )
 
     def _register_owned_string_temporary(
         self,
@@ -1037,6 +1038,7 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
             for module in modules
         ]
         initializers: list[SemanticFunction] = []
+        callable_slots: list[ir.GlobalVariable] = []
         for module in modules:
             metadata = getattr(module, "semantic", None)
             if metadata is not None:
@@ -1105,6 +1107,7 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
                     )
                 elif isinstance(plan.symbol.type_, astx.CallableType):
                     storage.initializer = ir.Constant(type_, None)
+                    callable_slots.append(storage)
                 else:
                     initializer = require_semantic_metadata(
                         plan.initializer,
@@ -1179,7 +1182,9 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
                         continue
                     self.visit(node)
 
-        cast(Any, self).emit_entry_wrapper(tuple(initializers))
+        cast(Any, self).emit_entry_wrapper(
+            tuple(initializers), tuple(callable_slots)
+        )
         self._current_module_display_name = None
 
     def activate_runtime_feature(self, feature_name: str) -> None:
@@ -1528,9 +1533,7 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
             return sequence_view_type()
         if isinstance(type_, astx.CallableType):
             pointer = self._llvm.OPAQUE_POINTER_TYPE
-            if type_.parameter_types is None:
-                return ir.LiteralStructType([pointer, pointer])
-            return pointer
+            return ir.LiteralStructType([pointer, pointer, pointer])
         if isinstance(type_, astx.WeakClassType):
             return self._llvm.OPAQUE_POINTER_TYPE
         if isinstance(type_, astx.NullableType):
@@ -2033,6 +2036,24 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
         if source_type is None or target_type is None:
             return value
 
+        if isinstance(source_type, astx.ClassType) and isinstance(
+            target_type, astx.CallableType
+        ):
+            from irx.builder.lowering.functions import FunctionVisitorMixin  # noqa: PLC0415
+
+            return cast(FunctionVisitorMixin, self).bound_callable_value(
+                value, source_type, target_type
+            )
+        if (
+            isinstance(target_type, astx.CallableType)
+            and isinstance(source_type, astx.CallableType)
+            and target_type.parameter_types is not None
+            and source_type.keyword_labels != target_type.keyword_labels
+        ):
+            marker = callable_signature_address(
+                self._llvm.module, callable_type_identity(target_type)
+            )
+            return self._llvm.ir_builder.insert_value(value, marker, 2)
         if (payload := nullable_class_type(target_type)) is not None:
             return self._cast_ast_value(
                 value,
@@ -2071,19 +2092,6 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
             return value
 
         builder = self._llvm.ir_builder
-
-        if (
-            isinstance(source_type, astx.CallableType)
-            and isinstance(target_type, astx.CallableType)
-            and target_type.parameter_types is None
-        ):
-            marker = callable_signature_address(
-                self._llvm.module, callable_type_identity(source_type)
-            )
-            packed = builder.insert_value(
-                ir.Constant(target_llvm_type, None), value, 0
-            )
-            return builder.insert_value(packed, marker, 1)
 
         if is_boolean_type(target_type):
             return self._bool_value_from_numeric(

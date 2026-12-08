@@ -247,15 +247,17 @@ def materialize_call_operands(
 @typechecked
 class CallableType(AnyType):
     """
-    title: The positional signature of a function value.
+    title: The ordered binding signature of a callable value.
     attributes:
       kind: Kind of value or operation.
       parameter_types: Ordered parameter types or none for an ellipsis.
       return_type: The result type.
+      keyword_labels: Public keyword labels, with none for positional slots.
     """
 
     kind: ASTKind
     parameter_types: tuple[DataType, ...] | None
+    keyword_labels: tuple[str | None, ...]
     return_type: DataType
 
     def __init__(
@@ -263,6 +265,8 @@ class CallableType(AnyType):
         parameter_types: tuple[DataType, ...] | None,
         return_type: DataType,
         loc: SourceLocation = NO_SOURCE_LOCATION,
+        *,
+        keyword_labels: tuple[str | None, ...] | None = None,
     ) -> None:
         """
         title: Construct a function type.
@@ -270,11 +274,47 @@ class CallableType(AnyType):
           parameter_types: Ordered parameter types or none for an ellipsis.
           return_type: The result type.
           loc: Source coordinates associated with the type.
+          keyword_labels: Public keyword labels, with none for positional
+            slots.
         """
         super().__init__(loc=loc)
         self.kind = ASTKind.CallableTypeKind
+        labels = (
+            keyword_labels
+            if keyword_labels is not None
+            else ((None,) * len(parameter_types or ()))
+        )
+        if len(labels) != len(parameter_types or ()):
+            raise ValueError(
+                "each callable parameter requires one binding mode"
+            )
+        names = [name for name in labels if name is not None]
+        if any(not name for name in names):
+            raise ValueError("callable keyword labels must be nonempty")
+        if len(names) != len(set(names)):
+            raise ValueError("duplicate callable keyword label")
+        if any(name is None for name in labels[len(labels) - len(names) :]):
+            raise ValueError(
+                "positional callable parameters must precede named ones"
+            )
+        self.keyword_labels = labels
         self.parameter_types = parameter_types
         self.return_type = return_type
+
+    def binding_parameters(self) -> tuple[Argument, ...]:
+        """
+        title: Describe the required positional and keyword-only slots.
+        returns: Ordered parameters for call-site binding.
+        """
+        parameters: list[Argument] = []
+        for index, (type_, label) in enumerate(
+            zip(self.parameter_types or (), self.keyword_labels, strict=True)
+        ):
+            parameter = Argument(label or str(index + 1), type_)
+            parameter.positional_only = label is None
+            parameter.keyword_only = label is not None
+            parameters.append(parameter)
+        return tuple(parameters)
 
     def get_struct(self, simplified: bool = False) -> ReprStruct:
         """
@@ -293,6 +333,15 @@ class CallableType(AnyType):
                         item.get_struct(simplified)
                         for item in self.parameter_types
                     ]
+                ),
+                **(
+                    {
+                        "keyword_labels": [
+                            label or "" for label in self.keyword_labels
+                        ]
+                    }
+                    if any(self.keyword_labels)
+                    else {}
                 ),
                 "return_type": self.return_type.get_struct(simplified),
             },

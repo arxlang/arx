@@ -305,3 +305,46 @@ fn item() -> i32:
     assert result.exit_code != 0
     assert result.stdout == ""
     assert "decorated function 'item' is not initialized" in result.stderr
+
+
+@pytest.mark.skipif(shutil.which("clang") is None, reason="requires Clang")
+@pytest.mark.parametrize("fail", [False, True])
+def test_decorator_receiver_cleanup(tmp_path: Path, fail: bool) -> None:
+    """
+    title: Release a decorated receiver on success and on startup failure.
+    parameters:
+      tmp_path: Temporary directory for the linked executable.
+      fail: Whether startup raises after installing the callback.
+    """
+    compiler = Compiler()
+    source = (
+        DOC
+        + """type Handler = Callable[[], i32]
+
+class HandlerObject:
+  fn __call__(self) -> i32:
+    return 42
+  fn __del__(self) -> none:
+    print("dropped")
+
+fn replace(original: Handler) -> Handler:
+  return HandlerObject()
+
+@replace
+fn item() -> i32:
+  return 0
+
+fn fail_startup() -> i32:
+  raise ValueError("startup failed")
+"""
+    )
+    if fail:
+        source += "\nvalue: i32 = fail_startup()\n"
+    source += "\nfn main() -> i32:\n  assert item() == 42\n  return 0\n"
+    program = compiler.parse_string(source)
+    binary = compiler.compile(program, output=tmp_path / "decorated")
+    result = compiler.run(binary, cwd=tmp_path, timeout=10)
+    assert result.stdout.splitlines() == ["dropped"]
+    assert bool(result.exit_code) == fail
+    if fail:
+        assert "startup failed" in result.stderr

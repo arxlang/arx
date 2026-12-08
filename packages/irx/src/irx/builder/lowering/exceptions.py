@@ -338,12 +338,15 @@ class ExceptionVisitorMixin(VisitorMixinBase):
         self._llvm.ir_builder.ret(ir.Constant(ir.IntType(32), 0))
 
     def emit_entry_wrapper(
-        self, initializers: tuple[SemanticFunction, ...] = ()
+        self,
+        initializers: tuple[SemanticFunction, ...] = (),
+        callable_slots: tuple[ir.GlobalVariable, ...] = (),
     ) -> None:
         """
         title: Run module startup and main through the generated status ABI.
         parameters:
           initializers: Resolved startup functions in dependency order.
+          callable_slots: Decorated function slots in initialization order.
         """
         if self.entry_function_symbol_id is None:
             return
@@ -389,6 +392,17 @@ class ExceptionVisitorMixin(VisitorMixinBase):
         context = self._llvm.ir_builder.load(context_out)
         success = wrapper.append_basic_block("success")
         failure = wrapper.append_basic_block("failure")
+        cleanup = (
+            wrapper.append_basic_block("release.decorators")
+            if callable_slots
+            else failure
+        )
+        statuses = []
+        result = (
+            self._llvm.ir_builder.alloca(entry.args[-1].type.pointee)
+            if len(entry.args) > 1
+            else None
+        )
         for initializer in initializers:
             initializer_fn = require_semantic_metadata(
                 self.llvm_functions_by_symbol_id.get(initializer.symbol_id),
@@ -397,21 +411,38 @@ class ExceptionVisitorMixin(VisitorMixinBase):
                 context="module initialization",
             )
             status = self._llvm.ir_builder.call(initializer_fn, [context])
+            statuses.append((status, self._llvm.ir_builder.block))
             initialized = wrapper.append_basic_block("initialized")
             self._llvm.ir_builder.cbranch(
                 self._llvm.ir_builder.icmp_signed(
                     "==", status, ir.Constant(integer, 0)
                 ),
                 initialized,
-                failure,
+                cleanup,
             )
             self._llvm.ir_builder.position_at_end(initialized)
-        args = [context]
-        result = None
-        if len(entry.args) > 1:
-            result = self._llvm.ir_builder.alloca(entry.args[-1].type.pointee)
-            args.append(result)
-        status = self._llvm.ir_builder.call(entry, args)
+        args = [context] if result is None else [context, result]
+        builder = self._llvm.ir_builder
+        status = builder.call(entry, args)
+        if callable_slots:
+            statuses.append((status, builder.block))
+            builder.branch(cleanup)
+            builder.position_at_end(cleanup)
+            outcome = builder.phi(integer)
+            for code, predecessor in statuses:
+                outcome.add_incoming(code, predecessor)
+            status = outcome
+            error = cast(Any, self).file_error_buffer()
+            release = self.require_runtime_symbol("class", "irx_class_release")
+            for slot in reversed(callable_slots):
+                value = builder.load(slot)
+                builder.store(ir.Constant(value.type, None), slot)
+                token = self.exception_call("cleanup_enter", [context])
+                dropped = builder.call(
+                    release, [context, builder.extract_value(value, 1), error]
+                )
+                self.exception_call("cleanup_leave", [context, token])
+                status = builder.or_(status, dropped)
         self._llvm.ir_builder.cbranch(
             self._llvm.ir_builder.icmp_signed(
                 "==", status, ir.Constant(integer, 0)

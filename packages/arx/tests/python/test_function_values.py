@@ -134,3 +134,196 @@ def test_callable_requires_parameter_list() -> None:
   assert false
 """
         )
+
+
+def test_direct_callable_object(tmp_path: Path) -> None:
+    """
+    title: Invoke an inherited call hook on the same mutable receiver.
+    parameters:
+      tmp_path: Temporary directory for the compiled executable.
+    """
+    compiler = Compiler()
+    parsed = compiler.parse_string(
+        DOC
+        + """class Counter:
+  value: i32 = 10
+  dropped: static var :: i32 = 0
+
+  fn __del__(self) -> none:
+    Counter.dropped = Counter.dropped + 1
+
+  fn __call__(self, step: i32) -> i32:
+    self.value = self.value + step
+    return self.value
+
+
+class Derived(Counter):
+  tag: i32 = 0
+
+
+type Handler = Callable[[i32], i32]
+
+class Offset(Derived):
+  fn __call__(self, step: i32) -> i32:
+    return self.value + step + 100
+
+fn increment(step: i32) -> i32:
+  return step + 1
+
+class Holder:
+  callback: Derived
+  plain: Handler = increment
+
+  fn __init__(self) -> none:
+    self.callback = Derived()
+
+fn make_handler() -> Handler:
+  counter: Derived = Derived()
+  return counter
+
+fn twice(handler: Handler) -> i32:
+  handler(1)
+  return handler(2)
+
+fn exercise() -> none:
+  routes: list[Handler]
+  routes.append(make_handler())
+  alias: Handler = routes[0]
+  routes[0] = make_handler()
+  assert twice(alias) == 13
+  assert routes[0](5) == 15
+  assert Counter.dropped == 0
+  erased: Callable[..., i32] = alias
+  assert erased(1) == 14
+  try:
+    erased()
+    assert false
+  except TypeError as error:
+    expected: str = "arguments do not match the stored Callable signature"
+    assert error.message == expected
+  holder: Holder = Holder()
+  assert holder.callback(3) == 13
+  assert holder.plain(3) == 4
+
+fn main() -> i32:
+  exercise()
+  assert Counter.dropped == 3
+  counter: Derived = Derived()
+  assert counter(2) == 12
+  assert counter(step=3) == 15
+  assert counter.__call__(1) == 16
+  base: Counter = Offset()
+  handler: Handler = base
+  assert handler(1) == 111
+  return 0
+"""
+    )
+    artifact = compiler.compile(parsed, kind=ArtifactKind.LLVM_IR)
+    assert artifact.llvm_ir is not None
+    llvm.parse_assembly(artifact.llvm_ir).verify()
+    if shutil.which("clang") is None:
+        pytest.skip("native function-value tests require clang")
+    artifact = compiler.compile(parsed, output=tmp_path / "program")
+    result = compiler.run(artifact, cwd=tmp_path, timeout=10)
+    assert result.exit_code == 0, result.stderr
+
+
+def test_configured_callable(tmp_path: Path) -> None:
+    """
+    title: Bind a grouped call hook through a mixed configured signature.
+    parameters:
+      tmp_path: Temporary directory for the linked program.
+    """
+    compiler = Compiler()
+    source = (
+        DOC
+        + """@<[*ARGS, **KWARGS], R>
+class Constant:
+  result: R
+
+  fn __init__(self, result: R) -> none:
+    self.result = result
+
+  fn __call__(self, *args: ARGS, **kwargs: KWARGS) -> R:
+    return self.result
+
+fn digits(right: i32, left: i32) -> i32:
+  return right * 10 + left
+
+fn main() -> i32:
+  op: auto = Constant<[i32, strict: bool, tag: i64], bool>(true)
+  callback: Callable[[i32, strict: bool, tag: i64], bool] = op
+  assert callback(1, tag=7, strict=true)
+  plain: Callable[[right: i32, left: i32], i32] = digits
+  assert plain(left=2, right=6) == 62
+  return 0
+"""
+    )
+    parsed = compiler.parse_string(source)
+    artifact = compiler.compile(parsed, kind=ArtifactKind.LLVM_IR)
+    assert artifact.llvm_ir is not None
+    llvm.parse_assembly(artifact.llvm_ir).verify()
+    for call, message in [
+        ("callback(1, true, 7)", "keyword-only"),
+        ("callback(1, tag=7)", "missing required"),
+        ("callback(1, tag=7, mode=true)", "unknown argument"),
+    ]:
+        with pytest.raises(CompileError) as error:
+            compiler.check(
+                compiler.parse_string(
+                    source.replace("callback(1, tag=7, strict=true)", call)
+                )
+            )
+        assert any(message in item.message for item in error.value.diagnostics)
+    if shutil.which("clang") is None:
+        pytest.skip("native function-value tests require clang")
+    executable = compiler.compile(parsed, output=tmp_path / "configured")
+    result = compiler.run(executable, cwd=tmp_path, timeout=10)
+    assert result.exit_code == 0, result.stderr
+
+
+@pytest.mark.parametrize(
+    ("class_name", "signature", "note"),
+    [
+        ("Overloaded", "Callable[..., i32]", "ambiguous __call__"),
+        ("Overloaded", "Callable[[i32], bool]", "parameter and result types"),
+        ("Generic", "Callable[[i32], i32]", "concrete specialization"),
+        ("Borrowed", "Callable[..., i64]", "by-value __call__"),
+    ],
+)
+def test_callable_conversion_diagnostics(
+    class_name: str, signature: str, note: str
+) -> None:
+    """
+    title: Diagnose rejected class conversions at the typed binding.
+    parameters:
+      class_name: Class supplying candidate call hooks.
+      signature: Destination callable contract.
+      note: Expected explanation of the mismatch.
+    """
+    compiler = Compiler()
+    program = compiler.parse_string(
+        DOC
+        + f"""class Overloaded:
+  fn __call__(self, key: i32) -> i32:
+    return key
+  fn __call__(self, flag: bool) -> i32:
+    return 1
+
+class Borrowed:
+  fn __call__(self, items: &list[i32]) -> i64:
+    return len(items)
+
+class Generic:
+  @<T: i32 | i64>
+  fn __call__(self, key: T) -> T:
+    return key
+
+fn main() -> i32:
+  handler: {signature} = {class_name}()
+  return 0
+"""
+    )
+    with pytest.raises(CompileError) as error:
+        compiler.check(program)
+    assert any(note in item.message for item in error.value.diagnostics)

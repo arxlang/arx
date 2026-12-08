@@ -21,6 +21,7 @@ from irx.analysis.handlers.base import (
 )
 from irx.analysis.inference import resolve_initializer_type
 from irx.analysis.local_moves import LocalOwnershipCheck, OwnershipState
+from irx.analysis.module_initialization import CallableStartupSlot
 from irx.analysis.module_storage import resolve_module_storage
 from irx.analysis.ownership import (
     list_resource_ownership,
@@ -101,6 +102,10 @@ class DeclarationBlockVisitorMixin(SemanticVisitorMixinBase):
             return
         if isinstance(symbol.type_, astx.DataFrameType | astx.SeriesType):
             arrow_local(cast(SemanticAnalyzerCore, self), node, symbol)
+            return
+        if isinstance(node, CallableStartupSlot):
+            # Module startup assigns this initially empty slot. The entry
+            # wrapper releases its receiver after main or failed startup.
             return
         if class_resource_kind(symbol.type_) is not None:
             class_local(cast(SemanticAnalyzerCore, self), node, symbol)

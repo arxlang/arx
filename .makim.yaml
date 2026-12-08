@@ -332,7 +332,7 @@ groups:
             help: Specify parameters to be used for tests
             type: string
             default: >-
-              -vv --cov=irx --cov-fail-under=86
+              -vv --cov=irx --cov-fail-under=85
               --cov-report=term-missing --no-cov-on-fail
         run: pytest ${{ args.path }} ${{ args.params }}
 

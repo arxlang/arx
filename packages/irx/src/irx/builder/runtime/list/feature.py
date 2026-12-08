@@ -44,6 +44,16 @@ def build_list_runtime_feature() -> RuntimeFeature:
     return RuntimeFeature(
         name="list",
         symbols={
+            **{
+                name: ExternalSymbolSpec(
+                    name, partial(declare_callable_list_operation, name=name)
+                )
+                for name in (
+                    "irx_list_callable_append",
+                    "irx_list_callable_clone",
+                    "irx_list_callable_destroy",
+                )
+            },
             "irx_list_sequence_read": ExternalSymbolSpec(
                 "irx_list_sequence_read",
                 partial(
@@ -219,4 +229,33 @@ def declare_list_status_message(visitor: VisitorProtocol) -> ir.Function:
         visitor._llvm.module,
         LIST_STATUS_MESSAGE_SYMBOL,
         fn_type,
+    )
+
+
+@private
+@typechecked
+def declare_callable_list_operation(
+    visitor: VisitorProtocol, *, name: str
+) -> ir.Function:
+    """
+    title: Declare list storage operations with checked receiver retain and
+      release callbacks.
+    parameters:
+      visitor: Visitor providing the module and target ABI.
+      name: Name used in diagnostics or symbol lookup.
+    returns: The registered LLVM declaration for this list operation.
+    """
+    pointer = visitor._llvm.INT8_TYPE.as_pointer()
+    integer = visitor._llvm.INT32_TYPE
+    retain = ir.FunctionType(integer, [pointer, pointer]).as_pointer()
+    release = ir.FunctionType(
+        integer, [pointer, pointer, pointer]
+    ).as_pointer()
+    args = (
+        [pointer, pointer, pointer, release]
+        if name.endswith("_destroy")
+        else [pointer, pointer, pointer, pointer, retain, release]
+    )
+    return declare_external_function(
+        visitor._llvm.module, name, ir.FunctionType(integer, args)
     )
