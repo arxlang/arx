@@ -437,7 +437,7 @@ def test_parse_visible_local_names_shadow_class_expressions() -> None:
                   value: int32 = 0
                 """
             ).lstrip(),
-            "Expected '<' or a decorator name",
+            "use @<...>",
         ),
         (
             dedent(
@@ -516,7 +516,7 @@ def test_parse_visible_local_names_shadow_class_expressions() -> None:
                   @[public]
                 """
             ).lstrip(),
-            "Expected '<' or a decorator name",
+            "use @<...>",
         ),
         (
             dedent(
@@ -529,7 +529,7 @@ def test_parse_visible_local_names_shadow_class_expressions() -> None:
                   @[public] value: int32 = 0
                 """
             ).lstrip(),
-            "Expected '<' or a decorator name",
+            "use @<...>",
         ),
         (
             dedent(
@@ -636,7 +636,7 @@ def test_annotation_arguments_preserve_shape_and_location() -> None:
     title: Keep a union inside one slot and separate class bases.
     """
     tree = _parse_module(
-        "type Pair[Any, second: Any]\n"
+        "@<first, second>\ntype Pair\n"
         "@<FIRST, SECOND,>\nclass Sample(Parent):\n  value: SECOND\n"
         "fn read(x: Sample[\n  list[i32],\n  i64 | none,\n]) -> i32:\n"
         "  return 0\n"
@@ -644,7 +644,7 @@ def test_annotation_arguments_preserve_shape_and_location() -> None:
     contract, cls, fn = tree.nodes
     assert isinstance(contract, astx.AnnotationContractDecl)
     assert [(s.name, s.kind) for s in contract.alternatives[0].slots] == [
-        (None, "Any"),
+        ("first", "Any"),
         ("second", "Any"),
     ]
     assert isinstance(cls, astx.ClassDefStmt)
@@ -660,15 +660,28 @@ def test_annotation_arguments_preserve_shape_and_location() -> None:
     assert isinstance(use.arguments[0], astx.AnnotationApply)
     assert use.arguments[0].target.parts == ("list",)
     assert isinstance(use.arguments[1], astx.UnionType)
-    assert (use.arguments[1].loc.line, use.arguments[1].loc.col) == (7, 3)
+    assert (use.arguments[1].loc.line, use.arguments[1].loc.col) == (8, 3)
 
 
-def test_contract_label_requires_a_constraint() -> None:
+def test_legacy_contract_reports_header_migration() -> None:
     """
-    title: Reject an untyped annotation position.
+    title: Point legacy bracket declarations to the shared template header.
     """
-    with pytest.raises(ParserException, match="Any"):
+    with pytest.raises(ParserException, match="declare contract slots"):
         _parse_module("type Shape[element]\n")
+
+
+def test_legacy_constructor_reports_angle_arguments() -> None:
+    """
+    title: Point a square-bracket class constructor at the explicit call form.
+    """
+    with pytest.raises(ParserException, match="use Box<") as caught:
+        _parse_module(
+            "@<T>\nclass Box:\n  item: T\n"
+            "fn main() -> i32:\n  box: auto = Box[i32]()\n  return 0"
+        )
+    assert caught.value.location is not None
+    assert caught.value.location.col == 18
 
 
 def test_located_class_application() -> None:

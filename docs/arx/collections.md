@@ -1,5 +1,9 @@
 # Collections and Apache Arrow
 
+A list or set subclass supplies the element type in its base, for example
+`class History(list<element>):` under a reusable `@Element` contract. See
+[the compiled example](classes.md#reusing-a-parameter-contract).
+
 Arx collection families have deliberately different semantics:
 
 | Surface type     | Purpose                                | Runtime representation                 |

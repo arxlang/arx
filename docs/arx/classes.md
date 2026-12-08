@@ -149,6 +149,33 @@ that same type. The inherited field `result` therefore stores a `str` and
 concrete type. In the second call the initializer, field and return type all use
 `i64`. The attempt number stays `i32` in both.
 
+### Reusing a parameter contract
+
+A module can export a template header by giving it a name. A class can import
+that contract and use its declared slot names in fields, methods and base
+arguments. The class keeps its own identity even when another class uses the
+same contract.
+
+```arx
+# shapes.x
+@<element>
+type Element
+```
+
+```arx
+import Element from shapes
+
+@Element
+class History(list<element>):
+  fn first(self) -> element:
+    return self[0]
+```
+
+`@Element` selects the contract. Writing `@<Element>` declares a fresh type
+parameter named `Element`. A named contract can also carry value parameters,
+nested packs and a runtime-layout alternative. A slot contributes to the
+specialization even when no field uses it.
+
 ### Type and value parameters
 
 A bare type parameter accepts a complete type. `Value[i64]` accepts a

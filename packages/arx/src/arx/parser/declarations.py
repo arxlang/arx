@@ -295,6 +295,50 @@ class DeclarationParserMixin(ParserMixinBase):
         setattr(prototype, "is_extern", True)
         return prototype
 
+    def parse_annotation_contract(
+        self, prefixes: ParsedDeclarationPrefixes
+    ) -> astx.AnnotationContractDecl:
+        """
+        title: Name the parameter pattern in the preceding template header.
+        parameters:
+          prefixes: Declared template slots.
+        returns: Importable contract with the same slots as a class header.
+        """
+        loc = self.tokens.cur_tok.location
+        self._consume_identifier_value("type")
+        self.validate_type_declaration_name("annotation contract")
+        name = str(self.tokens.cur_tok.value)
+        self._validate_type_alias_name(name)
+        self.tokens.get_next_token()
+        if (
+            self.tokens.cur_tok.kind != TokenKind.eof
+            and self.tokens.cur_tok.location.line == loc.line
+        ):
+            raise ParserException(
+                "a named parameter contract ends after its name",
+                self.tokens.cur_tok.location,
+            )
+        return self.parameter_contract(name, prefixes, loc)
+
+    def parameter_contract(
+        self,
+        name: str,
+        prefixes: ParsedDeclarationPrefixes,
+        loc: SourceLocation,
+    ) -> astx.AnnotationContractDecl:
+        """
+        title: Bind a declaration name to its header.
+        parameters:
+          name: Name of the declaration.
+          prefixes: Template parameters or alternative patterns.
+          loc: Declaration location.
+        returns: Reusable or class-local contract.
+        """
+        patterns = prefixes.patterns or (
+            self.class_pattern(prefixes.template_params),
+        )
+        return astx.AnnotationContractDecl(name, patterns, loc=loc)
+
     def parse_class_decl(
         self,
         prefixes: ParsedDeclarationPrefixes | None = None,
@@ -319,12 +363,23 @@ class DeclarationParserMixin(ParserMixinBase):
         self.tokens.get_next_token()  # eat class name
 
         contract = None
-        if prefixes is not None:
-            patterns = prefixes.patterns or (
-                self.class_pattern(prefixes.template_params),
+        if prefixes is not None and prefixes.decorators:
+            if (
+                len(prefixes.decorators) != 1
+                or prefixes.patterns
+                or prefixes.template_params
+            ):
+                raise ParserException(
+                    "a class takes one template header or one contract",
+                    prefixes.loc,
+                )
+            reference = prefixes.decorators[0]
+            contract = astx.AnnotationName(
+                tuple(reference.name.split(".")), loc=reference.loc
             )
-            contract = astx.AnnotationContractDecl(
-                class_name, patterns, loc=prefixes.loc or class_loc
+        elif prefixes is not None:
+            contract = self.parameter_contract(
+                class_name, prefixes, prefixes.loc or class_loc
             )
         bases: list[astx.ClassType] = []
         if self._is_operator("("):
@@ -401,7 +456,7 @@ class DeclarationParserMixin(ParserMixinBase):
     def parse_interface_class(
         self,
         name: str,
-        contract: astx.AnnotationContractDecl | None,
+        contract: astx.AnnotationContractDecl | astx.AnnotationName | None,
         loc: SourceLocation,
     ) -> astx.ClassInterfaceDecl:
         """
@@ -789,17 +844,21 @@ class DeclarationParserMixin(ParserMixinBase):
         returns: Parsed one declaration prefix.
         """
         next_token = self._peek_token()
+        if next_token == Token(TokenKind.operator, "["):
+            raise ParserException(
+                "use @<...> for template parameters or :: for modifiers",
+                next_token.location,
+            )
         if next_token == Token(TokenKind.operator, "<"):
             return self.parse_template_header()
 
         if next_token.kind == TokenKind.identifier:
             location = self.tokens.cur_tok.location
             self.tokens.get_next_token()
-            name = self.tokens.cur_tok
-            self.tokens.get_next_token()
+            name = self.parse_annotation_name()
             return ParsedDeclarationPrefixes(
                 decorators=(
-                    astx.Identifier(cast(str, name.value), loc=name.location),
+                    astx.Identifier(".".join(name.parts), loc=name.loc),
                 ),
                 loc=location,
                 description="function decorator",

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import copy
 
-from typing import Literal, cast
+from typing import cast
 
 import astx
 
@@ -339,92 +339,6 @@ class TypeParserMixin(ParserMixinBase):
                 else "none"
             )
         return item
-
-    def parse_shape_slots(self) -> astx.AnnotationPattern:
-        """
-        title: Read the slots in a single bracket group.
-        returns: Located slot pattern.
-        """
-        slots: list[astx.AnnotationSlot] = []
-        self._consume_operator("[")
-        while not self._is_operator("]"):
-            slots.append(self.parse_shape_slot())
-            if self._is_operator("]"):
-                break
-            self._consume_operator(",")
-        self._consume_operator("]")
-        return astx.AnnotationPattern(tuple(slots))
-
-    def parse_shape_slot(self) -> astx.AnnotationSlot:
-        """
-        title: Read one contextual constraint with optional label
-          and cardinality.
-        returns: One declared slot.
-        """
-        token = self.tokens.cur_tok
-        if self._is_operator("."):
-            self.consume_ellipsis()
-            return astx.AnnotationSlot(None, "...", "required", token.location)
-        if self._is_operator("["):
-            pattern = self.parse_shape_slots()
-            return astx.AnnotationSlot(
-                None, "Group", "required", token.location, pattern.slots
-            )
-        name = None
-        if self._peek_token().value == ":":
-            if token.kind != TokenKind.identifier:
-                raise ParserException(
-                    "expected a position name", token.location
-                )
-            name = str(token.value)
-            self.tokens.get_next_token()
-            self._consume_operator(":")
-        constraint = self.tokens.cur_tok
-        kind = constraint.value
-        if kind not in ("Any", "Field", "Value"):
-            raise ParserException(
-                "expected Any, Value or Field constraint", constraint.location
-            )
-        self.tokens.get_next_token()
-        value_type = None
-        if kind == "Value":
-            self._consume_operator("[")
-            value_type = self.parse_type()
-            self._consume_operator("]")
-        cardinality: Literal["required", "*", "+"] = "required"
-        if self._is_operator("*") or self._is_operator("+"):
-            cardinality = cast(Literal["*", "+"], self.tokens.cur_tok.value)
-            self.tokens.get_next_token()
-        return astx.AnnotationSlot(
-            name,
-            cast(Literal["Any", "Field", "Value"], kind),
-            cardinality,
-            token.location,
-            value_type=value_type,
-        )
-
-    def parse_annotation_contract(self) -> astx.AnnotationContractDecl:
-        """
-        title: Read an importable annotation pattern in implementation or
-          interface source.
-        returns: Named declaration with its pattern.
-        """
-        loc = self.tokens.cur_tok.location
-        self._consume_identifier_value("type")
-        self.validate_type_declaration_name("annotation contract")
-        name = str(self.tokens.cur_tok.value)
-        self._validate_type_alias_name(name)
-        self.tokens.get_next_token()
-        previous = self.tokens.ignore_indentation
-        self.tokens.ignore_indentation = True
-        try:
-            patterns = [self.parse_shape_slots()]
-            while self._is_operator("|"):
-                self._consume_operator("|")
-                patterns.append(self.parse_shape_slots())
-        finally:
-            self.tokens.ignore_indentation = previous
-        return astx.AnnotationContractDecl(name, tuple(patterns), loc=loc)
 
     def parse_type_alias_decl(self) -> None:
         """

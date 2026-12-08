@@ -2,7 +2,9 @@
 title: Package-owned scalar adapter interfaces
 ```
 
-@<ELEMENT>
+import Element from native_fixture.contracts
+
+@Element
 class Samples:
   fn __init__(self, initial: ELEMENT) -> none
   fn read(self) -> ELEMENT

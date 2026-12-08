@@ -331,7 +331,7 @@ def collect_headers(
                 token.kind == TokenKind.identifier
                 and token.value == "type"
                 and index + 2 < len(stream.tokens)
-                and stream.tokens[index + 2].value in ("=", "[")
+                and following.location.line == token.location.line
             ):
                 continue
             if following.kind != TokenKind.identifier:

@@ -194,9 +194,7 @@ class ParserCore(ParserMixinBase):
                     TokenKind.kw_function,
                     TokenKind.kw_class,
                 )
-                and not (
-                    self._is_operator("@") and self._peek_token().value == "<"
-                )
+                and not self._is_operator("@")
                 and not self.is_type_alias_decl_start()
             ):
                 raise ParserException(
@@ -210,13 +208,24 @@ class ParserCore(ParserMixinBase):
 
             if self._is_operator("@"):
                 prefixes = self.parse_declaration_prefixes()
+                if self.tokens.cur_tok.kind == TokenKind.kw_class:
+                    tree.nodes.append(
+                        self.parse_class_decl(
+                            prefixes,
+                            interface=interface,
+                        )
+                    )
+                    allow_module_docstring = False
+                    continue
+
                 if interface and prefixes.decorators:
                     raise ParserException(
-                        "expected a class interface declaration"
+                        "expected a class interface declaration", prefixes.loc
                     )
                 if prefixes.decorators:
                     if (
                         self.tokens.cur_tok.kind != TokenKind.kw_function
+                        or any("." in d.name for d in prefixes.decorators)
                         or prefixes.patterns
                         or prefixes.template_params
                     ):
@@ -230,16 +239,10 @@ class ParserCore(ParserMixinBase):
                     tree.nodes.append(function)
                     allow_module_docstring = False
                     continue
-                if self.tokens.cur_tok.kind == TokenKind.kw_class:
-                    tree.nodes.append(
-                        self.parse_class_decl(
-                            prefixes,
-                            interface=interface,
-                        )
-                    )
+                if self.is_type_alias_decl_start():
+                    tree.nodes.append(self.parse_annotation_contract(prefixes))
                     allow_module_docstring = False
                     continue
-
                 if prefixes.patterns:
                     if (
                         interface
@@ -298,9 +301,10 @@ class ParserCore(ParserMixinBase):
 
             if self.is_type_alias_decl_start():
                 if self._peek_token(1).value == "[":
-                    tree.nodes.append(self.parse_annotation_contract())
-                    allow_module_docstring = False
-                    continue
+                    raise ParserException(
+                        "declare contract slots with @<...> above type Name",
+                        self._peek_token(1).location,
+                    )
                 if self.headers is None:
                     token = self._peek_token()
                     self.parse_type_alias_decl()

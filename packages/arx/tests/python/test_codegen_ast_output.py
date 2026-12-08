@@ -4024,7 +4024,7 @@ def test_invalid_annotation_application(use: str, message: str) -> None:
     ArxIO.string_to_buffer(
         "@<STORED_TYPE>\nclass Cell:\n  value: STORED_TYPE\n"
         "@<STORED_TYPE>\nclass Different:\n  value: STORED_TYPE\n"
-        "type Shape[stored_type: Any]\n"
+        "@<stored_type>\ntype Shape\n"
         f"fn main() -> i32:\n  {use}\n  return 0\n"
     )
     with pytest.raises(SemanticError, match=message):
@@ -4034,6 +4034,8 @@ def test_invalid_annotation_application(use: str, message: str) -> None:
 @pytest.mark.parametrize(
     ("header", "diagnostic"),
     [
+        ("@Missing\nclass Bad:", "expected a template contract"),
+        ("@Plain\nclass Bad:", "expected a template contract"),
         ("@<T>\nclass Bad(Parent):", "requires explicit arguments"),
         ("class Bad(Parent<i32>, Other):", "requires explicit arguments"),
         ("@<T>\nclass Bad(Plain<T>):", "requires a generic base"),
@@ -4195,7 +4197,7 @@ def test_collection_constructor_aliases() -> None:
         "fn main() -> i32:\n"
         "  values: Items[i32] = Items(range(3))\n"
         "  keys: collections.set[i32] = collections.set(values)\n"
-        "  empty: auto = collections.set[i64]()\n"
+        "  empty: auto = collections.set<i64>()\n"
         "  assert len(keys) == 3\n  assert empty.is_empty()\n  return 0\n"
     )
     llvm.parse_assembly(
@@ -4378,9 +4380,15 @@ def test_imported_class_identity(tmp_path: Path, different: bool) -> None:
       tmp_path: Project containing two same-named generic classes.
       different: Whether the initializer refers to the other declaration.
     """
+    (tmp_path / "contracts.x").write_text(
+        "```\ntitle: Shared box parameters\n```\n@<T>\ntype Shape\n",
+        encoding="utf-8",
+    )
     for name in ("one", "two"):
         (tmp_path / f"{name}.x").write_text(
-            "```\ntitle: Generic box\n```\n" + BOX, encoding="utf-8"
+            "```\ntitle: Generic box\n```\nimport Shape from contracts\n"
+            + BOX.replace("@<T>", "@Shape"),
+            encoding="utf-8",
         )
     source = """import one as pkg
 import Box as Local from one
@@ -4448,7 +4456,7 @@ fn main() -> i32:
             "cannot shadow pack",
         ),
         (
-            "type Contract[ELEMENT: Any]\n@<Contract>\n"
+            "@<ELEMENT>\ntype Contract\n@<Contract>\n"
             "class Box:\n  item: ELEMENT\ntype Example = Box[i32]",
             "unknown annotation name",
         ),

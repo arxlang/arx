@@ -251,7 +251,14 @@
       "start": "@<",
       "separator": ",",
       "end": ">",
-      "targets": ["class", "function", "method", "extern", "function_prototype"]
+      "targets": [
+        "class",
+        "type_contract",
+        "function",
+        "method",
+        "extern",
+        "function_prototype"
+      ]
     },
     "explicit_template_call": {
       "uses_angle_brackets": true
@@ -262,8 +269,8 @@
       "allows_trailing_comma": true
     },
     "annotation_contract": {
-      "declaration": "type Name[slots] (| [slots])*",
-      "class_header": "@<parameters> before class Name(Base) :: modifiers:",
+      "declaration": "@<parameters> before type Name",
+      "class_header": "@<parameters> or @qualified.contract before class Name(Base) :: modifiers:",
       "application": "Name[arguments]",
       "arguments": "ordered types, signed integers, name: type, bracket groups or ...",
       "literal_slot": "...",

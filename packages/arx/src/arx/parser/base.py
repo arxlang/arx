@@ -345,6 +345,15 @@ class ParserMixinBase:
         )
         raise NotImplementedError
 
+    def _validate_type_alias_name(self, alias_name: str) -> None:
+        """
+        title: Check the name of an alias or parameter contract.
+        parameters:
+          alias_name: Declaration name.
+        """
+        del alias_name
+        raise NotImplementedError
+
     def is_type_alias_decl_start(self) -> bool:
         """
         title: Return whether the current token starts a type alias.
@@ -382,9 +391,13 @@ class ParserMixinBase:
         """
         raise NotImplementedError
 
-    def parse_annotation_contract(self) -> astx.AnnotationContractDecl:
+    def parse_annotation_contract(
+        self, prefixes: ParsedDeclarationPrefixes
+    ) -> astx.AnnotationContractDecl:
         """
         title: Read an annotation contract declaration.
+        parameters:
+          prefixes: Declared template slots.
         returns: Contract declaration with ordered slots.
         """
         raise NotImplementedError

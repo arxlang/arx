@@ -37,6 +37,10 @@ order.
 2. External package imports
 3. Imports from the current project
 
+Group exported parameter contracts with type aliases. Put the template header
+immediately above `type Name`. Place a shared contract in an ordinary `.x`
+module.
+
 Use the name-first `import name from module` form for imported symbols. Import
 related names from the same module on one line when they fit, using parentheses
 for a group. Use absolute module paths across package boundaries. Use relative

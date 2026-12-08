@@ -1027,6 +1027,32 @@ class AnnotationResolver:
             return base.module_key, base.resolved_name or base.name
         return self.lookup(module, tuple(base.name.split(".")))
 
+    def class_contract(
+        self,
+        key: Key,
+        source: astx.AnnotationContractDecl | astx.AnnotationName,
+    ) -> astx.AnnotationContractDecl | None:
+        """
+        title: Resolve a class header in its declaring module.
+        parameters:
+          key: Module and name of the class using the contract.
+          source: Inline parameters or a reference to a named contract.
+        returns: Declaration owning the slots and their source locations.
+        """
+        if isinstance(source, astx.AnnotationContractDecl):
+            return source
+        owner = self.lookup(key[0], source.parts)
+        contract = self.declarations.get(owner)
+        if isinstance(contract, astx.AnnotationContractDecl):
+            return contract
+        self.context.diagnostics.add(
+            f"expected a template contract for '{'.'.join(source.parts)}'",
+            node=source,
+            module_key=key[0],
+            related=self.related(owner),
+        )
+        return None
+
     def register_type_defs(self, bindings: VisibleBindings) -> set[str]:
         """
         title: Compute effective class contracts in dependency order.
@@ -1038,17 +1064,15 @@ class AnnotationResolver:
         candidates: dict[Key, None] = {}
         for key, cls in self.classes.items():
             if cls.annotation_contract is not None:
-                if not isinstance(
-                    cls.annotation_contract, astx.AnnotationContractDecl
-                ):
-                    self.context.diagnostics.add(
-                        "class parameters must be declared locally",
-                        node=cls,
-                        module_key=key[0],
-                    )
+                contract = self.class_contract(key, cls.annotation_contract)
+                if contract is None:
                     continue
                 candidates[key] = None
-                validate_contract(cls.annotation_contract, self.context)
+                self.contracts_for_class[key] = contract
+                if isinstance(
+                    cls.annotation_contract, astx.AnnotationContractDecl
+                ):
+                    validate_contract(contract, self.context)
             for base in cls.bases.nodes:
                 children[self.base_key(key[0], base)].append(key)
 
@@ -1094,7 +1118,7 @@ class AnnotationResolver:
           bindings: Module-visible type definition metadata.
         """
         cls = self.classes[key]
-        local = cls.annotation_contract
+        local = self.contracts_for_class.get(key)
         for base in cls.bases.nodes:
             base_key = self.base_key(key[0], base)
             inherited = self.contracts_for_class.get(base_key)
@@ -1158,7 +1182,6 @@ class AnnotationResolver:
             conditional = self.conditional_slots.get(id(local))
             if conditional:
                 self.check_conditional_members(cls, conditional)
-            self.contracts_for_class[key] = local
             bindings.bind(
                 cls.name,
                 SemanticBinding(
@@ -2838,8 +2861,12 @@ def prepare_annotations(
     context.diagnostics.raise_if_errors()
     for key, builtin in resolver.builtins.items():
         cls = builtin.declaration
-        contract = cls.annotation_contract
-        if contract is None and builtin.family == "dataframe":
+        contract = (
+            resolver.class_contract(key, cls.annotation_contract)
+            if cls.annotation_contract is not None
+            else None
+        )
+        if cls.annotation_contract is None and builtin.family == "dataframe":
             if validate_collection_interface(builtin, None, context, key[0]):
                 bindings.bind(
                     cls.name,

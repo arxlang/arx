@@ -419,10 +419,8 @@ def test_native_and_nominal_schema_specializations() -> None:
 @pytest.mark.parametrize(
     ("declaration", "message"),
     [
-        ("type Shape[x: Any] | [x: Any]", "overlapping"),
-        ("type Shape[x: Any*, y: Any]", "end its bracket"),
-        ("type Shape[x: Any, x: Any]", "duplicate annotation slot"),
-        ("type Shape[x: Any] | [x: Value[i64]]", "disagree"),
+        ("@<*x, y>\ntype Shape", "end its bracket"),
+        ("@<[*x], x>\ntype Shape", "duplicate annotation slot"),
         (
             "@<**COLUMNS+ | ...>\nclass Row:\n"
             "  fn record(self, **values: COLUMNS) -> none:\n    return none",

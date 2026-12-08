@@ -96,7 +96,7 @@ class ParsedDeclarationPrefixes:
     title: Parsed declaration prefixes attached to one declaration.
     attributes:
       patterns: Class parameter groups or alternatives.
-      decorators: Named function decorators in source order.
+      decorators: Named prefixes for function decoration or class contracts.
       template_params: Template parameters declared by the callable.
       loc: Source coordinates attached to this node.
       description: Description.

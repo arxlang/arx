@@ -338,11 +338,10 @@ def test_validate_unused_annotation_contract(
 
 def test_invalid_definition_provider() -> None:
     """
-    title: Reject a selector injected by a host after construction.
+    title: Reject a reference to a missing contract from a direct ASTx host.
     """
-    derived = astx.ClassDefStmt("Derived")
-    setattr(derived, "annotation_contract", name("Other"))
-    with pytest.raises(SemanticError, match="declared locally"):
+    derived = astx.ClassDefStmt("Derived", annotation_contract=name("Other"))
+    with pytest.raises(SemanticError, match="expected a template contract"):
         analyze(make_module("app", derived))
 
 

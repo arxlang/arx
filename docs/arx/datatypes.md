@@ -6,6 +6,11 @@ inference with `auto`.
 
 ## Type Annotations
 
+`type Alias = ExistingType` names a type. An `@<...>` header above `type Shape`
+exports the argument pattern of a
+[parameter contract](classes.md#reusing-a-parameter-contract). Use the
+implementing class name for value annotations.
+
 - Function parameters must always be typed.
 - Function return type is declared with `-> type` and is always required,
   including `-> none`.

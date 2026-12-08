@@ -223,6 +223,11 @@ fn identity(value: T) -> T:
   return value
 ```
 
+Earlier releases accepted `@[...]` class headers, `type Shape[T: Any]` slot
+declarations and `Box[i32](7)` constructors. Use `@<T>` above the class or above
+`type Shape`, and write `Box<i32>(7)` for explicit construction. `Box[i32]` is a
+type annotation. `callbacks[i](7)` calls an indexed value.
+
 Explicit template calls use angle brackets: `identity<f64>(1.5)`.
 
 ### Imports

@@ -566,7 +566,7 @@ def test_native_package_module_sources(tmp_path: Path, mode: str) -> None:
         interface.unlink()
     else:
         interface.write_text(
-            text.replace("() -> i32", "() -> Status") + "type Result[T: Any]\n"
+            text.replace("() -> i32", "() -> Status") + "@<T>\ntype Result\n"
         )
         implementation.write_text(
             DOC + "type Status = i32\n"

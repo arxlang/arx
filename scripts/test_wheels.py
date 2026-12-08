@@ -64,6 +64,7 @@ REQUIRED_ARX_STDLIB_ASSETS = (
     "arx/bindings/stdlib/socket.py",
     "arx/bindings/stdlib/temporal.py",
     "arx/builtins/files.x",
+    "arx/builtins/collections.xi",
     "arx/native/socket.c",
     "arx/native/temporal.c",
     "arx/stdlib/__init__.x",
@@ -83,7 +84,7 @@ REQUIRED_ARX_STDLIB_ASSETS = (
     "arx/stdlib/temporal.x",
     "arx/stdlib/temporal.xi",
     "arx/stdlib/toml.x",
-    "arx/stdlib/typing.xi",
+    "arx/stdlib/typing.x",
     "arx/stdlib/yaml.x",
 )
 
@@ -274,6 +275,18 @@ LIST_MODULE = """```
 title: Installed wheel lazy range and list smoke
 ```
 import copy from stdlib.memory
+import List as Element from stdlib.typing
+import stdlib.typing as shapes
+
+@Element
+class History(list<element>):
+  fn first(self) -> element:
+    return self[0]
+
+@shapes.Set
+class Seen(set<element>):
+  fn has(self, value: element) -> bool:
+    return self.contains(value)
 
 fn main() -> i32:
   ```
@@ -291,18 +304,46 @@ fn main() -> i32:
   duplicate: list[i32] = copy(values)
   duplicate[0] = 9
   assert values[0] == 1
+  history: History[i32] = History<i32>()
+  history.append(8)
+  seen: Seen[i32] = Seen<i32>()
+  seen.add(history.first())
+  assert seen.has(8)
   return values[2] - 3
+"""
+
+CONTRACT_MODULE = """```
+title: A user dataframe with an imported tensor parameter contract
+```
+import Tensor as Layout from stdlib.typing
+
+@Layout
+class dataframe:
+  item: dtype
+
+  fn read(self) -> dtype:
+    return self.item
+
+fn main() -> i32:
+  explicit: auto = dataframe<i32, 2>()
+  explicit.item = 7
+  dynamic: dataframe[i32, ...] = dataframe()
+  dynamic.item = 1
+  return explicit.read() + dynamic.read() - 8
 """
 
 TENSOR_MODULE = """```
 title: Installed wheel tensor smoke
 ```
+fn second(values: tensor[i32, ...]) -> i32:
+  return values[1]
+
 fn main() -> i32:
   ```
   title: main
   ```
   values: tensor[i32, 2] = [4, 5]
-  return values[1] - 5
+  return second(values) - 5
 """
 
 FILE_MODULE = """```
@@ -331,7 +372,7 @@ fn write_payload() -> none:
   ```
   title: write_payload
   ```
-  sample: Samples[i32] = Samples(7)
+  sample: Samples[i32] = Samples<i32>(7)
   alias: Samples[i32] = sample
   alias.set_value(11)
   assert sample.read() == 11
@@ -470,7 +511,7 @@ import irx
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from arxpy import ArtifactKind, ArxError, Compiler
+from arxpy import ArtifactKind, ArxError, CompileError, Compiler
 from irx.table_io import (
     read_csv, write_csv, read_parquet, write_parquet, where,
 )
@@ -533,6 +574,24 @@ for name in ("sqrt", "exp"):
     assert result == (0.0 if name == "sqrt" else 1.0)
 
 compiler = Compiler()
+contract_path = root / "contract_smoke.x"
+contract_ir = compiler.compile_file(contract_path, kind=ArtifactKind.LLVM_IR)
+assert contract_ir.llvm_ir is not None
+assert "irx_arrow_" not in contract_ir.llvm_ir
+assert "irx_rb_" not in contract_ir.llvm_ir
+invalid_path = root / "invalid_contract.x"
+invalid_path.write_text(contract_path.read_text().replace(
+    "dataframe<i32, 2>()", "dataframe<i32>()"
+))
+try:
+    compiler.check(compiler.parse_file(invalid_path))
+except CompileError as error:
+    assert any(
+        "expects at least 2" in d.message and Path(d.filename) == invalid_path
+        for d in error.diagnostics
+    )
+else:
+    raise AssertionError("installed contract accepted a missing dimension")
 math_input = pa.record_batch(
     [pa.array([0.0, None, 4.0]), pa.array([0.0, None, 0.0])],
     names=["root", "exponent"],
@@ -547,6 +606,7 @@ for source_name in (
     "main.x",
     "class_smoke.x",
     "list_smoke.x",
+    "contract_smoke.x",
     "tensor_smoke.x",
     "file_smoke.x",
     "native_smoke.x",
@@ -1018,6 +1078,7 @@ def run_smoke(
             "class_smoke.x": CLASS_MODULE,
             "list_smoke.x": LIST_MODULE,
             "tensor_smoke.x": TENSOR_MODULE,
+            "contract_smoke.x": CONTRACT_MODULE,
             "file_smoke.x": FILE_MODULE,
             "native_smoke.x": NATIVE_MODULE,
             "pure_arx_smoke.x": PURE_ARX_MODULE,

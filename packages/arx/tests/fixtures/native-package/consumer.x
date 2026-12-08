@@ -21,7 +21,7 @@ fn aliases() -> none:
   ```
   first: Samples[i32] = make_sample(7)
   alias: Samples[i32] = first
-  first = Samples[i32](11)
+  first = Samples<i32>(11)
   assert sample_alive() == 2
   alias.set_value(13)
   assert alias.read() == 13

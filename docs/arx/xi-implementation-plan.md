@@ -12,9 +12,13 @@ proof.
 
 The milestone descriptions below record the earlier interface rollout.
 [Issue #297](https://github.com/arxlang/arx/issues/297) supersedes the design
-for class headers. Classes and interfaces now declare local parameters and
-supply explicit arguments to generic bases. The examples below use that syntax.
-See [the class guide](classes.md#declaring-parameters-locally).
+for class headers, explicit construction and reusable parameter contracts.
+Milestone 9 moves `stdlib.typing` to ordinary `.x`. The named slot declarations
+using `Any`, `Field` and bracket alternatives below are historical. Use `@<...>`
+above `type Name` and `@Name` on a class that consumes the contract. Native
+interfaces remain in `.xi` until source-level foreign bindings cover symbol
+remapping, checked signatures, opaque handles, ownership, status and link
+providers. See [the class guide](classes.md#declaring-parameters-locally).
 
 ## Class annotation syntax and milestone acceptance
 

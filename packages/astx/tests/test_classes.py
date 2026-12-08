@@ -4,8 +4,6 @@ title: Tests for classes statements.
 
 import pytest
 
-from typeguard import TypeCheckError
-
 import astx
 
 from astx.base import DataType
@@ -227,15 +225,17 @@ def test_application_preserves_field_names_and_ellipsis() -> None:
         astx.AnnotationApply(target, (marker,), loc=loc, labels=())
 
 
-def test_class_parameters_require_declarations() -> None:
+def test_class_contract_references_preserve_the_qualified_name() -> None:
     """
-    title: Reject contract selectors at both public class constructors.
+    title: Keep a located contract name on body and interface declarations.
     """
     loc = astx.SourceLocation(1, 1)
-    selector = astx.AnnotationName(("Contract",), loc=loc)
-    with pytest.raises(TypeCheckError):
-        astx.ClassDefStmt("Body", annotation_contract=selector)  # type: ignore[arg-type]
-    with pytest.raises(TypeCheckError):
+    selector = astx.AnnotationName(("shapes", "Element"), loc=loc)
+    for cls in (
+        astx.ClassDefStmt("Body", annotation_contract=selector),
         astx.ClassInterfaceDecl(
-            "Interface", methods=(), annotation_contract=selector, loc=loc
-        )  # type: ignore[arg-type]
+            "Interface", methods=(), annotation_contract=selector
+        ),
+    ):
+        assert cls.annotation_contract is selector
+        assert "shapes.Element" in str(cls.get_struct(simplified=True))

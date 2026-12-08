@@ -17,6 +17,7 @@ import astx
 from astx.annotations import (
     AnnotationApply,
     AnnotationContractDecl,
+    AnnotationName,
 )
 from astx.base import NO_SOURCE_LOCATION
 from astx.classes import StructDeclStmt
@@ -167,21 +168,24 @@ class ClassInterfaceDecl(astx.base.StatementType):
     attributes:
       name: Public class name.
       methods: Ordered member prototypes.
-      annotation_contract: Local parameter patterns.
+      annotation_contract: Local parameter patterns or an imported contract
+        name.
       kind: AST kind of the bodyless declaration.
     """
 
     kind: astx.ASTKind
     name: str
     methods: tuple[astx.FunctionPrototype, ...]
-    annotation_contract: AnnotationContractDecl | None
+    annotation_contract: AnnotationContractDecl | AnnotationName | None
 
     def __init__(
         self,
         name: str,
         *,
         methods: tuple[astx.FunctionPrototype, ...],
-        annotation_contract: AnnotationContractDecl | None = None,
+        annotation_contract: AnnotationContractDecl
+        | AnnotationName
+        | None = None,
         loc: astx.SourceLocation = NO_SOURCE_LOCATION,
     ) -> None:
         """
@@ -249,7 +253,9 @@ class ClassDefStmt(StructDeclStmt):
         self,
         name: str,
         *,
-        annotation_contract: AnnotationContractDecl | None = None,
+        annotation_contract: AnnotationContractDecl
+        | AnnotationName
+        | None = None,
         bases: Iterable[ClassType] | astx.ASTNodes[ClassType] = (),
         attributes: (
             Iterable[astx.VariableDeclaration]
@@ -286,9 +292,9 @@ class ClassDefStmt(StructDeclStmt):
             loc=loc,
             parent=parent,
         )
-        self.annotation_contract: AnnotationContractDecl | None = (
-            annotation_contract
-        )
+        self.annotation_contract: (
+            AnnotationContractDecl | AnnotationName | None
+        ) = annotation_contract
         self.is_abstract = is_abstract
         if isinstance(bases, astx.ASTNodes):
             self.bases = bases

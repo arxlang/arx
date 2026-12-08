@@ -270,46 +270,6 @@ class ExpressionParserMixin(ParserMixinBase):
         self._consume_operator(")")
         return args
 
-    def constructor_path(self, expr: astx.AST) -> tuple[str, ...] | None:
-        """
-        title: Recognize a class or imported name followed by brackets and
-          a call.
-        parameters:
-          expr: Expression preceding the opening brackets.
-        returns: Qualified constructor candidate, if visible.
-        """
-        if isinstance(expr, astx.Identifier):
-            parts = tuple(expr.name.split("."))
-            if (
-                expr.name not in self.known_class_names
-                and expr.name not in self.imported_type_names
-                and expr.name not in {"list", "set"}
-                and len(parts) == 1
-            ):
-                return None
-        elif isinstance(expr, astx.FieldAccess) and isinstance(
-            expr.value, astx.Identifier
-        ):
-            parts = (expr.value.name, expr.field_name)
-        else:
-            return None
-        if self._name_is_shadowed(parts[0]):
-            return None
-        depth = 1
-        for index in range(self.tokens.position, len(self.tokens.tokens) - 1):
-            token = self.tokens.tokens[index]
-            if token.value == "[":
-                depth += 1
-            elif token.value == "]":
-                depth -= 1
-                if depth == 0:
-                    return (
-                        parts
-                        if self.tokens.tokens[index + 1].value == "("
-                        else None
-                    )
-        return None
-
     def parse_postfix(self) -> astx.AST:
         """
         title: Parse member access, method calls, and subscripts.
@@ -337,20 +297,15 @@ class ExpressionParserMixin(ParserMixinBase):
                 expr = call
                 continue
             if self._is_operator("["):
-                parts = self.constructor_path(expr)
-                if parts is not None:
-                    target = astx.AnnotationName(parts, loc=expr.loc)
-                    application = self.parse_annotation_application(target)
-                    args, keywords = self.parse_postfix_arguments()
-                    construct = astx.ClassConstruct(
-                        ".".join(parts),
-                        tuple(args),
-                        keywords=tuple(keywords),
-                        loc=expr.loc,
+                if (
+                    isinstance(expr, astx.Identifier)
+                    and expr.name in self.known_class_names
+                    and not self._name_is_shadowed(expr.name)
+                ):
+                    raise ParserException(
+                        f"use {expr.name}<...>(...) for explicit construction",
+                        self.tokens.cur_tok.location,
                     )
-                    construct.specialization = application
-                    expr = construct
-                    continue
                 expr = self.parse_subscript_expr(expr)
                 continue
 
