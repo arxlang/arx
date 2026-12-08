@@ -4034,8 +4034,8 @@ def test_invalid_annotation_application(use: str, message: str) -> None:
 @pytest.mark.parametrize(
     ("header", "diagnostic"),
     [
-        ("@Missing\nclass Bad:", "expected a template contract"),
-        ("@Plain\nclass Bad:", "expected a template contract"),
+        ("@{Missing}\nclass Bad:", "expected a template contract"),
+        ("@{Plain}\nclass Bad:", "expected a template contract"),
         ("@<T>\nclass Bad(Parent):", "requires explicit arguments"),
         ("class Bad(Parent<i32>, Other):", "requires explicit arguments"),
         ("@<T>\nclass Bad(Plain<T>):", "requires a generic base"),
@@ -4387,7 +4387,7 @@ def test_imported_class_identity(tmp_path: Path, different: bool) -> None:
     for name in ("one", "two"):
         (tmp_path / f"{name}.x").write_text(
             "```\ntitle: Generic box\n```\nimport Shape from contracts\n"
-            + BOX.replace("@<T>", "@Shape"),
+            + BOX.replace("@<T>", "@{Shape}"),
             encoding="utf-8",
         )
     source = """import one as pkg

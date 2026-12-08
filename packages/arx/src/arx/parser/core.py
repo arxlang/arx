@@ -208,16 +208,6 @@ class ParserCore(ParserMixinBase):
 
             if self._is_operator("@"):
                 prefixes = self.parse_declaration_prefixes()
-                if self.tokens.cur_tok.kind == TokenKind.kw_class:
-                    tree.nodes.append(
-                        self.parse_class_decl(
-                            prefixes,
-                            interface=interface,
-                        )
-                    )
-                    allow_module_docstring = False
-                    continue
-
                 if interface and prefixes.decorators:
                     raise ParserException(
                         "expected a class interface declaration", prefixes.loc
@@ -225,7 +215,6 @@ class ParserCore(ParserMixinBase):
                 if prefixes.decorators:
                     if (
                         self.tokens.cur_tok.kind != TokenKind.kw_function
-                        or any("." in d.name for d in prefixes.decorators)
                         or prefixes.patterns
                         or prefixes.template_params
                     ):
@@ -239,6 +228,16 @@ class ParserCore(ParserMixinBase):
                     tree.nodes.append(function)
                     allow_module_docstring = False
                     continue
+                if self.tokens.cur_tok.kind == TokenKind.kw_class:
+                    tree.nodes.append(
+                        self.parse_class_decl(
+                            prefixes,
+                            interface=interface,
+                        )
+                    )
+                    allow_module_docstring = False
+                    continue
+
                 if self.is_type_alias_decl_start():
                     tree.nodes.append(self.parse_annotation_contract(prefixes))
                     allow_module_docstring = False

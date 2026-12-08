@@ -278,12 +278,12 @@ import copy from stdlib.memory
 import List as Element from stdlib.typing
 import stdlib.typing as shapes
 
-@Element
+@{Element}
 class History(list<element>):
   fn first(self) -> element:
     return self[0]
 
-@shapes.Set
+@{shapes.Set}
 class Seen(set<element>):
   fn has(self, value: element) -> bool:
     return self.contains(value)
@@ -317,7 +317,7 @@ title: A user dataframe with an imported tensor parameter contract
 ```
 import Tensor as Layout from stdlib.typing
 
-@Layout
+@{Layout}
 class dataframe:
   item: dtype
 

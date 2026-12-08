@@ -15,7 +15,7 @@ The milestone descriptions below record the earlier interface rollout.
 for class headers, explicit construction and reusable parameter contracts.
 Milestone 9 moves `stdlib.typing` to ordinary `.x`. The named slot declarations
 using `Any`, `Field` and bracket alternatives below are historical. Use `@<...>`
-above `type Name` and `@Name` on a class that consumes the contract. Native
+above `type Name` and `@{Name}` on a class that consumes the contract. Native
 interfaces remain in `.xi` until source-level foreign bindings cover symbol
 remapping, checked signatures, opaque handles, ownership, status and link
 providers. See [the class guide](classes.md#declaring-parameters-locally).

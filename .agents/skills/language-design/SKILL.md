@@ -56,7 +56,8 @@ current parser rather than guessing spellings.
 Use the [template roadmap](https://github.com/arxlang/arx/issues/297) and
 [the class guide](../../../docs/arx/classes.md#reusing-a-parameter-contract).
 Use one template header for local parameters or place it above `type Name` to
-export the pattern from an ordinary `.x` module. Check a type slot, a
+export the pattern from an ordinary `.x` module. Select an existing contract
+with `@{Name}`. Reserve `@Name` for decorators. Check a type slot, a
 `Value[i64]` slot, and a named pack independently. Verify imported and phantom
 slots, explicit base arguments, destination-typed construction and
 `Class<arguments>(operands)`. A user class sharing a builtin name or contract

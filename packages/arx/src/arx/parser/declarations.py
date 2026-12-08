@@ -362,23 +362,11 @@ class DeclarationParserMixin(ParserMixinBase):
         class_name = cast(str, self.tokens.cur_tok.value)
         self.tokens.get_next_token()  # eat class name
 
-        contract = None
-        if prefixes is not None and prefixes.decorators:
-            if (
-                len(prefixes.decorators) != 1
-                or prefixes.patterns
-                or prefixes.template_params
-            ):
-                raise ParserException(
-                    "a class takes one template header or one contract",
-                    prefixes.loc,
-                )
-            reference = prefixes.decorators[0]
-            contract = astx.AnnotationName(
-                tuple(reference.name.split(".")), loc=reference.loc
-            )
-        elif prefixes is not None:
-            contract = self.parameter_contract(
+        contract: astx.AnnotationContractDecl | astx.AnnotationName | None = (
+            None
+        )
+        if prefixes is not None:
+            contract = prefixes.contract or self.parameter_contract(
                 class_name, prefixes, prefixes.loc or class_loc
             )
         bases: list[astx.ClassType] = []
@@ -795,6 +783,15 @@ class DeclarationParserMixin(ParserMixinBase):
 
         while self._is_operator("@"):
             prefix = self.parse_declaration_prefix()
+            if prefixes.loc is not None and (
+                prefix.contract is not None or prefixes.contract is not None
+            ):
+                raise ParserException(
+                    "a contract reference must be the only class header",
+                    prefix.loc,
+                )
+            if prefix.contract is not None:
+                prefixes.contract = prefix.contract
             if prefix.patterns or prefix.template_params:
                 if prefixes.patterns or prefixes.template_params:
                     raise ParserException(
@@ -836,6 +833,14 @@ class DeclarationParserMixin(ParserMixinBase):
                 raise ParserException("Indentation not allowed here.")
             self.tokens.get_next_token()
 
+        if prefixes.contract is not None and (
+            body_indent is not None
+            or self.tokens.cur_tok.kind != TokenKind.kw_class
+        ):
+            raise ParserException(
+                "a contract reference requires a class declaration",
+                prefixes.loc,
+            )
         return prefixes
 
     def parse_declaration_prefix(self) -> ParsedDeclarationPrefixes:
@@ -852,20 +857,33 @@ class DeclarationParserMixin(ParserMixinBase):
         if next_token == Token(TokenKind.operator, "<"):
             return self.parse_template_header()
 
+        if next_token == Token(TokenKind.operator, "{"):
+            location = self.tokens.cur_tok.location
+            self.tokens.get_next_token()
+            self._consume_operator("{")
+            contract = self.parse_annotation_name()
+            self._consume_operator("}")
+            return ParsedDeclarationPrefixes(
+                contract=contract,
+                loc=location,
+                description="contract reference",
+            )
+
         if next_token.kind == TokenKind.identifier:
             location = self.tokens.cur_tok.location
             self.tokens.get_next_token()
-            name = self.parse_annotation_name()
+            name = self.tokens.cur_tok
+            self.tokens.get_next_token()
             return ParsedDeclarationPrefixes(
                 decorators=(
-                    astx.Identifier(".".join(name.parts), loc=name.loc),
+                    astx.Identifier(cast(str, name.value), loc=name.location),
                 ),
                 loc=location,
                 description="function decorator",
             )
 
         raise ParserException(
-            "Expected '<' or a decorator name after '@'.",
+            "Expected '<', '{', or a decorator name after '@'.",
             next_token.location,
         )
 

@@ -6,7 +6,7 @@ summary: Uses a shared class parameter contract and specializes a function.
 import List as Element from stdlib.typing
 
 
-@Element
+@{Element}
 class Box:
   value: element
 

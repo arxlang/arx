@@ -96,13 +96,15 @@ class ParsedDeclarationPrefixes:
     title: Parsed declaration prefixes attached to one declaration.
     attributes:
       patterns: Class parameter groups or alternatives.
-      decorators: Named prefixes for function decoration or class contracts.
+      contract: Qualified name of a reusable class parameter contract.
+      decorators: Named function decorators in source order.
       template_params: Template parameters declared by the callable.
       loc: Source coordinates attached to this node.
       description: Description.
     """
 
     patterns: tuple[astx.AnnotationPattern, ...] = ()
+    contract: astx.AnnotationName | None = None
     decorators: tuple[astx.Identifier, ...] = ()
     template_params: tuple[astx.TemplateParam, ...] = ()
     loc: SourceLocation | None = None

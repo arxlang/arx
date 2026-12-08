@@ -663,6 +663,29 @@ def test_annotation_arguments_preserve_shape_and_location() -> None:
     assert (use.arguments[1].loc.line, use.arguments[1].loc.col) == (8, 3)
 
 
+@pytest.mark.parametrize(
+    ("source", "message"),
+    [
+        ("@Shape\nclass C:\n  value: i32", "decorators require"),
+        ("@{Shape}\nfn f() -> i32:\n  return 1", "requires a class"),
+        ("@{Shape}\ntype Another", "requires a class"),
+        ("@<T>\n@{Shape}\nclass C:", "only class header"),
+        ("@{Shape}\n@{Other}\nclass C:", "only class header"),
+    ],
+)
+def test_distinguish_contracts_from_other_prefixes(
+    source: str, message: str
+) -> None:
+    """
+    title: Keep contract references distinct from decorators and declarations.
+    parameters:
+      source: Source with a misplaced class or function prefix.
+      message: Expected parser diagnostic.
+    """
+    with pytest.raises(ParserException, match=message):
+        _parse_module(source)
+
+
 def test_legacy_contract_reports_header_migration() -> None:
     """
     title: Point legacy bracket declarations to the shared template header.

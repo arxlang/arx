@@ -126,7 +126,7 @@ fn main() -> i32:
 ## Template Functions
 
 A function declares its own binders with `@<...>`. A named `@decorator` on a
-top-level function still receives the function value. On a class, `@Shape`
+top-level function still receives the function value. On a class, `@{Shape}`
 selects a [parameter contract](classes.md#reusing-a-parameter-contract).
 
 Use `@<T>` or `@<T: Type>` on the line before a function or method. Both let

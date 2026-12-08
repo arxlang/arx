@@ -165,13 +165,13 @@ type Element
 ```arx
 import Element from shapes
 
-@Element
+@{Element}
 class History(list<element>):
   fn first(self) -> element:
     return self[0]
 ```
 
-`@Element` selects the contract. Writing `@<Element>` declares a fresh type
+`@{Element}` selects the contract. Writing `@<Element>` declares a fresh type
 parameter named `Element`. A named contract can also carry value parameters,
 nested packs and a runtime-layout alternative. A slot contributes to the
 specialization even when no field uses it.
