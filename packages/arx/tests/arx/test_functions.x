@@ -181,26 +181,28 @@ fn test_callable_ellipsis() -> none:
   assert handler(9) == 10
 
 
-@<P: Params, R>
+@<[*ARGS, **KWARGS], R>
 fn invoke(
-  target: Callable[@{P}, @{R}],
-  *args: @{P}.args,
-  **kwargs: @{P}.kwargs
+  target: Callable[[*@{ARGS}, **@{KWARGS}], @{R}],
+  *args: @{ARGS},
+  **kwargs: @{KWARGS}
 ) -> @{R}:
   return target(*args, **kwargs)
 
 
-@<P: Params, R>
-fn keep(target: Callable[@{P}, @{R}]) -> Callable[@{P}, @{R}]:
+@<[*A, **K], R>
+fn keep(
+  target: Callable[[*@{A}, **@{K}], @{R}]
+) -> Callable[[*@{A}, **@{K}], @{R}]:
   return target
 
 
-@<P: Params, R>
+@<[*ARGS, **KWARGS], R>
 fn choose_handler(
-  first: Callable[@{P}, @{R}],
-  second: Callable[@{P}, @{R}],
+  first: Callable[[*@{ARGS}, **@{KWARGS}], @{R}],
+  second: Callable[[*@{ARGS}, **@{KWARGS}], @{R}],
   use_second: bool
-) -> Callable[@{P}, @{R}]:
+) -> Callable[[*@{ARGS}, **@{KWARGS}], @{R}]:
   if use_second:
     return second
   return first
@@ -251,6 +253,7 @@ fn test_captured_parameters() -> none:
   assert invoke(search, "arx") == 10
   assert invoke(search, "arx", 5) == 5
   assert invoke(search, "arx", limit=6) == 6
+  assert invoke<[str, limit: i32], i32>(search, "arx", limit=7) == 7
   assert invoke(another, "arx") == 20
   assert choose_handler(search, another, true)("a") == 20
   assert choose_handler(search, another, false)("a") == 10

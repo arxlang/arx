@@ -95,7 +95,7 @@ class AnnotationSlot:
     """
 
     name: str | None
-    kind: Literal["Any", "Value", "Field", "Group", "Params", "..."]
+    kind: Literal["Any", "Value", "Field", "Group", "..."]
     cardinality: Literal["required", "*", "+"]
     loc: SourceLocation
     children: tuple["AnnotationSlot", ...] = ()
@@ -217,36 +217,6 @@ class AnnotationName(AnyType):
         return self._prepare_struct(
             "AnnotationName", ".".join(self.parts), simplified
         )
-
-
-@public
-@typechecked
-class ParameterProjection(AnnotationName):
-    """
-    title: A positional or keyword projection of one complete parameter list.
-    attributes:
-      kind: Annotation name node kind.
-      parts: Binder and projection names.
-      binder: Originating parameter-list binder.
-      named: Whether this selects keyword operands.
-    """
-
-    binder: str
-    named: bool
-
-    def __init__(
-        self, binder: str, *, named: bool, loc: SourceLocation
-    ) -> None:
-        """
-        title: Identify the originating binder and forwarding mode.
-        parameters:
-          binder: Name of the complete parameter list.
-          named: Whether this is the keyword projection.
-          loc: Location of the marked reference.
-        """
-        super().__init__((binder, "kwargs" if named else "args"), loc=loc)
-        self.binder = binder
-        self.named = named
 
 
 @public

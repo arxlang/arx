@@ -525,7 +525,7 @@ def clone_type(type_: astx.DataType) -> astx.DataType:
                 clone_type(type_.return_type),
                 loc=type_.loc,
                 keyword_labels=type_.keyword_labels,
-                parameter_spec=type_.parameter_spec,
+                parameter_packs=type_.parameter_packs,
                 captured_slots=type_.captured_slots,
             )
         )
@@ -852,7 +852,7 @@ def same_type(lhs: astx.DataType | None, rhs: astx.DataType | None) -> bool:
     ):
         if lhs.parameter_types is None or rhs.parameter_types is None:
             return (
-                lhs.parameter_spec == rhs.parameter_spec
+                lhs.parameter_packs == rhs.parameter_packs
                 and lhs.parameter_types is rhs.parameter_types
                 and same_type(lhs.return_type, rhs.return_type)
             )
@@ -1505,7 +1505,7 @@ def is_assignable(
         if not same_type(target.return_type, value.return_type):
             return False
         if target.parameter_types is None:
-            return target.parameter_spec is None
+            return target.parameter_packs is None
         info = getattr(value, "semantic", None)
         if isinstance(info, SemanticInfo) and info.resolved_function:
             return accepts_callable_parameters(
@@ -1763,7 +1763,7 @@ def substitute_type(
             substitute_type(type_.return_type, bindings),
             loc=type_.loc,
             keyword_labels=type_.keyword_labels,
-            parameter_spec=type_.parameter_spec,
+            parameter_packs=type_.parameter_packs,
             captured_slots=type_.captured_slots,
         )
     if isinstance(type_, astx.TemplateTypeVar):

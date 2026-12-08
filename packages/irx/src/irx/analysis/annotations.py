@@ -40,7 +40,11 @@ from irx.analysis.native_handles import (
     materialize_handle,
 )
 from irx.analysis.numeric_policy import integer_bounds
-from irx.analysis.parameter_capture import CapturedParams
+from irx.analysis.parameter_capture import (
+    CapturedPack,
+    CapturedParams,
+    pack_reference,
+)
 from irx.analysis.resolved_nodes import (
     FailedInferenceType,
     SemanticBinding,
@@ -800,6 +804,8 @@ def identity(value: object, *, descriptor: bool = False) -> object:
         raise ValueError(f"unsupported descriptor kind {type(value).__name__}")
     if isinstance(value, astx.Literal):
         return ["value", type(value.type_).__name__, value.value]
+    if isinstance(value, CapturedPack):
+        return ["captured-pack", value.entry_kind, identity(value.capture)]
     if isinstance(value, CapturedParams):
         return [
             "params",
@@ -1847,10 +1853,6 @@ class AnnotationTree:
                 args.append(cast(astx.Argument, self.rewrite(param)))
                 continue
             bound = self.slots.get(pack_reference(param.type_) or "")
-            if isinstance(param.type_, astx.ParameterProjection):
-                origin = self.slots.get(param.type_.binder)
-                if isinstance(origin, CapturedParams):
-                    bound = origin.projection(param.pack == "**")
             if not isinstance(bound, astx.AnnotationGroup) or (
                 bound.entry_kind != ("Field" if param.pack == "**" else "Any")
             ):
@@ -2129,18 +2131,32 @@ class AnnotationTree:
         context = self.resolver.context
         if (
             isinstance(value, astx.CallableType)
-            and value.parameter_spec is not None
+            and value.parameter_packs is not None
         ):
-            capture = self.slots.get(value.parameter_spec)
-            if isinstance(capture, CapturedParams):
+            positional, named = (
+                self.slots.get(n) for n in value.parameter_packs
+            )
+            result = cast(astx.DataType, self.rewrite(value.return_type))
+            if isinstance(positional, CapturedPack) and isinstance(
+                named, CapturedPack
+            ):
                 return astx.CallableType(
-                    capture.arguments,
-                    cast(astx.DataType, self.rewrite(value.return_type)),
+                    positional.capture.arguments,
+                    result,
                     loc=value.loc,
-                    captured_slots=capture.slots,
+                    captured_slots=positional.capture.slots,
+                )
+            if isinstance(positional, astx.AnnotationGroup) and isinstance(
+                named, astx.AnnotationGroup
+            ):
+                return astx.CallableType(
+                    (*positional.arguments, *named.arguments),
+                    result,
+                    loc=value.loc,
+                    keyword_labels=(*positional.labels, *named.labels),
                 )
             context.diagnostics.add(
-                f"'{value.parameter_spec}' must be declared as Params",
+                "callable packs must come from the same declared group",
                 node=value,
             )
             return FailedInferenceType()
@@ -2559,22 +2575,6 @@ class AnnotationTree:
 
 @private
 @typechecked
-def pack_reference(type_: astx.DataType) -> str | None:
-    """
-    title: Extract a local binder name from a pack parameter.
-    parameters:
-      type_: Written annotation on a starred value parameter.
-    returns: Unqualified name when the reference can bind locally.
-    """
-    if isinstance(type_, astx.AnnotationName) and len(type_.parts) == 1:
-        return type_.parts[0]
-    if isinstance(type_, astx.TemplateTypeVar):
-        return type_.name
-    return None
-
-
-@private
-@typechecked
 def validate_pack_parameters(
     prototype: astx.FunctionPrototype,
     outer: dict[str, str],
@@ -2593,48 +2593,30 @@ def validate_pack_parameters(
         validate_contract(local, context)
         for pattern in local.alternatives:
             for slot in parameter_leaves(pattern.slots):
-                if slot.name and (
-                    slot.cardinality != "required" or slot.kind == "Params"
-                ):
+                if slot.name and slot.cardinality != "required":
                     kinds[slot.name] = slot.kind
-    origins: dict[str, str] = {}
     sources = {
-        arg.type_.parameter_spec
+        arg.type_.parameter_packs
         for arg in prototype.args
         if isinstance(arg.type_, astx.CallableType)
-        and arg.type_.parameter_spec is not None
+        and arg.type_.parameter_packs is not None
     }
-    for name in sources:
-        if kinds.get(name) != "Params":
-            context.diagnostics.add(
-                f"'{name}' must be declared as Params", node=prototype
-            )
+    source_names = {name for pair in sources for name in pair}
+    origins = {}
     for arg in prototype.args:
-        if isinstance(arg.type_, astx.ParameterProjection):
-            binder, projection = arg.type_.parts
-            if binder not in sources or arg.pack != (
-                "*" if projection == "args" else "**"
-            ):
-                context.diagnostics.add(
-                    "Params projections require the matching starred "
-                    "parameter and callable source",
-                    node=arg,
-                )
-            origins[projection] = binder
-            continue
+        name = pack_reference(arg.type_)
+        if arg.pack and name in source_names:
+            origins[arg.pack] = name
         if arg.pack is None:
             continue
-        kind = kinds.get(pack_reference(arg.type_) or "")
+        kind = kinds.get(name or "")
         if kind != ("Field" if arg.pack == "**" else "Any"):
             context.diagnostics.add(
                 "parameter pack kind does not match its annotation", node=arg
             )
-    if origins and (
-        set(origins) != {"args", "kwargs"} or len(set(origins.values())) != 1
-    ):
+    if origins and (origins.get("*"), origins.get("**")) not in sources:
         context.diagnostics.add(
-            "both Params projections must originate from "
-            "the same parameter list",
+            "both forwarded packs must originate from the same parameter list",
             node=prototype,
         )
 

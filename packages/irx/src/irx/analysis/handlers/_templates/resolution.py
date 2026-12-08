@@ -11,7 +11,11 @@ from typing import cast
 
 import astx
 
-from irx.analysis.annotations import AnnotationTree, match_slots
+from irx.analysis.annotations import (
+    AnnotationTree,
+    match_slots,
+    parameter_leaves,
+)
 from irx.analysis.call_arguments import (
     argument_slots,
     call_evaluations,
@@ -26,6 +30,7 @@ from irx.analysis.handlers._templates.state import (
 from irx.analysis.handlers._templates.support import type_argument_name
 from irx.analysis.handlers.base import SemanticAnalyzerCore
 from irx.analysis.parameter_capture import (
+    CapturedPack,
     bind_capture,
     default_adapter_definitions,
 )
@@ -300,7 +305,11 @@ class TemplateResolutionVisitorMixin(TemplateBuildVisitorMixin):
         group = astx.get_template_group(node)
         contract = function.prototype.template_contract
         if contract is not None:
-            if any(s.kind == "Params" for s in contract.alternatives[0].slots):
+            if group is None and any(
+                isinstance(p.type_, astx.CallableType)
+                and p.type_.parameter_packs
+                for p in function.prototype.args.nodes
+            ):
                 return self.infer_callable_parameters(
                     function, node, diagnose=diagnose
                 )
@@ -478,18 +487,12 @@ class TemplateResolutionVisitorMixin(TemplateBuildVisitorMixin):
         """
         title: Infer complete signatures before binding forwarding operands.
         parameters:
-          function: Template containing a Params binder.
+          function: Template accepting a grouped callable signature.
           node: Call site supplying its concrete callable.
           diagnose: Report failures for a selected overload.
         returns: Concrete bindings in declaration order.
         """
         diagnostics = self.context.diagnostics if diagnose else None
-        if (group := astx.get_template_group(node)) is not None:
-            if diagnostics is not None:
-                diagnostics.add(
-                    "Params is inferred from a callable argument", node=group
-                )
-            return None
         operands = tuple(getattr(node, "args", ()))
         keywords = {k.name: k.value for k in getattr(node, "keywords", ())}
         analyzer = cast(SemanticAnalyzerCore, self)
@@ -509,12 +512,12 @@ class TemplateResolutionVisitorMixin(TemplateBuildVisitorMixin):
             expected = parameter.type_
             if (
                 isinstance(expected, astx.CallableType)
-                and expected.parameter_spec
+                and expected.parameter_packs
             ):
                 if not isinstance(actual, astx.CallableType):
                     if diagnostics is not None:
                         diagnostics.add(
-                            "Params requires a function or callable "
+                            "capture requires a function or callable "
                             "with a known signature",
                             node=operand,
                         )
@@ -525,23 +528,25 @@ class TemplateResolutionVisitorMixin(TemplateBuildVisitorMixin):
                     if isinstance(info, SemanticInfo)
                     else None
                 )
-                name = expected.parameter_spec
+                pair = expected.parameter_packs
                 bound = bind_capture(
-                    function, node, name, actual, origin, diagnostics
+                    function, node, pair, actual, origin, diagnostics
                 )
                 if bound is None:
                     return None
-                previous = inferred.get(name)
-                if previous is not None and type_argument_name(
-                    previous
-                ) != type_argument_name(bound):
-                    if diagnostics is not None:
-                        diagnostics.add(
-                            f"conflicting parameter lists for '{name}'",
-                            node=operand,
-                        )
-                    return None
-                inferred[name] = bound
+                for name, named in zip(pair, (False, True), strict=True):
+                    projection = bound.projection(named)
+                    previous = inferred.get(name)
+                    if previous is not None and type_argument_name(
+                        previous
+                    ) != type_argument_name(projection):
+                        if diagnostics is not None:
+                            diagnostics.add(
+                                f"conflicting parameter lists for '{name}'",
+                                node=operand,
+                            )
+                        return None
+                    inferred[name] = projection
                 expected, actual = expected.return_type, actual.return_type
             if not self._collect_inferred_template_bindings(
                 expected,
@@ -555,7 +560,7 @@ class TemplateResolutionVisitorMixin(TemplateBuildVisitorMixin):
         contract = function.prototype.template_contract
         assert contract is not None
         result = []
-        for slot in contract.alternatives[0].slots:
+        for slot in parameter_leaves(contract.alternatives[0].slots):
             value = inferred.get(slot.name or "")
             if value is None:
                 if diagnostics is not None:
@@ -564,8 +569,21 @@ class TemplateResolutionVisitorMixin(TemplateBuildVisitorMixin):
                         node=node,
                     )
                 return None
-            if slot.bound is not None and not check_type_bound(
-                slot.bound, value, analyzer
+            entries = (value,)
+            if isinstance(value, CapturedPack):
+                excluded = "positional" if slot.kind == "Field" else "keyword"
+                entries = tuple(
+                    item
+                    for item, (_, mode, _) in zip(
+                        value.capture.arguments,
+                        value.capture.slots,
+                        strict=True,
+                    )
+                    if mode != excluded
+                )
+            if slot.bound is not None and any(
+                not check_type_bound(slot.bound, entry, analyzer)
+                for entry in entries
             ):
                 if diagnostics is not None:
                     diagnostics.add(

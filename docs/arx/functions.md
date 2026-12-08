@@ -258,16 +258,16 @@ function values. A function can also return `none`.
 
 ### Forwarding a callable’s parameters
 
-A template can capture a callable’s parameter list with a `Params` binder. Use
-`@{P}.args` and `@{P}.kwargs` together to forward the arguments a caller
+A template can capture a callable’s parameter list with a grouped pair of packs.
+Use `@{ARGS}` and `@{KWARGS}` together to forward the arguments a caller
 supplies. The target keeps its parameter names, calling modes, and defaults.
 
 ```arx
-@<P: Params, R>
+@<[*ARGS, **KWARGS], R>
 fn invoke(
-  target: Callable[@{P}, @{R}],
-  *args: @{P}.args,
-  **kwargs: @{P}.kwargs
+  target: Callable[[*@{ARGS}, **@{KWARGS}], @{R}],
+  *args: @{ARGS},
+  **kwargs: @{KWARGS}
 ) -> @{R}:
   return target(*args, **kwargs)
 
@@ -278,6 +278,11 @@ fn search(query: str, limit: i32 = 10) -> i32:
 Here `invoke(search, "arx")` returns `10`. Both `invoke(search, "arx", 5)` and
 `invoke(search, "arx", limit=5)` return `5`. Supplying `limit` twice is a
 compile-time error. Each target evaluates its own defaults when omitted.
+
+With an explicit group, `invoke<[str, limit: i32], i32>(search, "arx", limit=5)`
+requires a positional string and a named `limit`. An inferred group also works
+in a return type. A caller receiving `search` through that type can omit `limit`
+and get the default from `search`.
 
 Capture accepts a named function or a callable value with a known signature. For
 a callable object, first assign it to a fixed `Callable` type to select its

@@ -52,8 +52,10 @@ import handlers
 type Handler = Callable[[Request], Response]
 
 
-@<P: Params, R>
-fn capture(target: Callable[@{P}, @{R}]) -> Callable[@{P}, @{R}]:
+@<[*ARGS, **KWARGS], R>
+fn capture(
+  target: Callable[[*@{ARGS}, **@{KWARGS}], @{R}]
+) -> Callable[[*@{ARGS}, **@{KWARGS}], @{R}]:
   return target
 
 fn register(handler: Handler, routes: &&list[Handler]) -> none:
@@ -356,7 +358,10 @@ fn main() -> i32:
         ("invoke(keywords, 1)", "keyword-only parameter"),
         ("invoke(Object())", "known signature"),
         ("restricted(truth)", "does not satisfy bound"),
-        ("invoke<i32, i32>(identity, 1)", "inferred from a callable"),
+        ("integers(search)", "does not satisfy bound for 'A'"),
+        ("invoke<i32, i32>(identity, 1)", "expected Group"),
+        ('invoke<[str, limit: i32], i32>(search, "q")', "missing required"),
+        ('invoke<[str, limit: i32], i32>(search, "q", 5)', "keyword-only"),
     ],
 )
 def test_capture_binding_diagnostics(statement: str, diagnostic: str) -> None:
@@ -369,18 +374,25 @@ def test_capture_binding_diagnostics(statement: str, diagnostic: str) -> None:
     compiler = Compiler()
     program = compiler.parse_string(
         DOC
-        + f"""@<P: Params, R>
+        + f"""@<[*ARGS, **KWARGS], R>
 fn invoke(
-  target: Callable[@{{P}}, @{{R}}],
-  *args: @{{P}}.args,
-  **kwargs: @{{P}}.kwargs
+  target: Callable[[*@{{ARGS}}, **@{{KWARGS}}], @{{R}}],
+  *args: @{{ARGS}},
+  **kwargs: @{{KWARGS}}
 ) -> @{{R}}:
   return target(*args, **kwargs)
 
 
-@<P: Params, R: i32>
-fn restricted(target: Callable[@{{P}}, @{{R}}]) -> @{{R}}:
+@<[*ARGS, **KWARGS], R: i32>
+fn restricted(target: Callable[[*@{{ARGS}}, **@{{KWARGS}}], @{{R}}]) -> @{{R}}:
   return target()
+
+
+@<[*A: i32, **K], R>
+fn integers(
+  target: Callable[[*@{{A}}, **@{{K}}], @{{R}}]
+) -> Callable[[*@{{A}}, **@{{K}}], @{{R}}]:
+  return target
 
 
 fn truth() -> bool:
@@ -414,7 +426,36 @@ fn main() -> i32:
     )
     with pytest.raises(CompileError) as error:
         compiler.check(program)
-    assert any(diagnostic in item.message for item in error.value.diagnostics)
+    messages = [item.message for item in error.value.diagnostics]
+    assert any(diagnostic in message for message in messages), messages
+
+
+@pytest.mark.parametrize(
+    "header", ["@<R, *A, **K>", "@<[*A, **B], [*C, **K], R>"]
+)
+def test_capture_requires_one_declared_group(header: str) -> None:
+    """
+    title: Reject unrelated packs in a callable annotation at declaration.
+    parameters:
+      header: Template header with independently declared pack names.
+    """
+    compiler = Compiler()
+    program = compiler.parse_string(
+        DOC
+        + header
+        + "\n"
+        + """fn keep(
+  f: Callable[[*@{A}, **@{K}], @{R}]
+) -> Callable[[*@{A}, **@{K}], @{R}]:
+  return f
+"""
+    )
+    with pytest.raises(CompileError) as error:
+        compiler.check(program)
+    messages = [d.message for d in error.value.diagnostics]
+    assert any("same declared group" in message for message in messages), (
+        messages
+    )
 
 
 def test_capture_rejects_mixed_projection_owners() -> None:
@@ -424,12 +465,12 @@ def test_capture_rejects_mixed_projection_owners() -> None:
     compiler = Compiler()
     program = compiler.parse_string(
         DOC
-        + """@<P: Params, Q: Params, R>
+        + """@<[*ARGS, **KWARGS], [*OTHER, **OPTIONS], R>
 fn mixed(
-  a: Callable[@{P}, @{R}],
-  b: Callable[@{Q}, @{R}],
-  *args: @{P}.args,
-  **kwargs: @{Q}.kwargs
+  a: Callable[[*@{ARGS}, **@{KWARGS}], @{R}],
+  b: Callable[[*@{OTHER}, **@{OPTIONS}], @{R}],
+  *args: @{ARGS},
+  **kwargs: @{OPTIONS}
 ) -> @{R}:
   return a(*args, **kwargs)
 """

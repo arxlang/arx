@@ -253,14 +253,14 @@ class CallableType(AnyType):
       parameter_types: Ordered parameter types or none for an ellipsis.
       return_type: The result type.
       keyword_labels: Public keyword labels, with none for positional slots.
-      parameter_spec: Template binder supplying the complete parameter list.
+      parameter_packs: Positional and named binders for one parameter list.
       captured_slots: Concrete names, binding modes and requiredness in order.
     """
 
     kind: ASTKind
     parameter_types: tuple[DataType, ...] | None
     keyword_labels: tuple[str | None, ...]
-    parameter_spec: str | None
+    parameter_packs: tuple[str, str] | None
     captured_slots: tuple[tuple[str, str, bool], ...] | None
     return_type: DataType
 
@@ -271,7 +271,7 @@ class CallableType(AnyType):
         loc: SourceLocation = NO_SOURCE_LOCATION,
         *,
         keyword_labels: tuple[str | None, ...] | None = None,
-        parameter_spec: str | None = None,
+        parameter_packs: tuple[str, str] | None = None,
         captured_slots: tuple[tuple[str, str, bool], ...] | None = None,
     ) -> None:
         """
@@ -282,7 +282,7 @@ class CallableType(AnyType):
           loc: Source coordinates associated with the type.
           keyword_labels: Public keyword labels, with none for positional
             slots.
-          parameter_spec: Unresolved complete parameter-list binder.
+          parameter_packs: Unresolved positional and named pack binders.
           captured_slots: Ordered public name, mode and requiredness per
             slot.
         """
@@ -306,7 +306,7 @@ class CallableType(AnyType):
             raise ValueError(
                 "positional callable parameters must precede named ones"
             )
-        if parameter_spec is not None and (
+        if parameter_packs is not None and (
             parameter_types is not None or captured_slots is not None
         ):
             raise ValueError("an unresolved parameter list has no fixed slots")
@@ -333,7 +333,7 @@ class CallableType(AnyType):
                 previous = modes[mode]
                 if mode != "positional":
                     visible.add(name)
-        self.parameter_spec = parameter_spec
+        self.parameter_packs = parameter_packs
         self.captured_slots = captured_slots
         self.keyword_labels = labels
         self.parameter_types = parameter_types
@@ -390,8 +390,8 @@ class CallableType(AnyType):
                     else {}
                 ),
                 **(
-                    {"parameter_spec": self.parameter_spec}
-                    if self.parameter_spec
+                    {"parameter_packs": list(self.parameter_packs)}
+                    if self.parameter_packs
                     else {}
                 ),
                 **(

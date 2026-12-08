@@ -549,46 +549,53 @@ class TypeParserMixin(ParserMixinBase):
         self.tokens.ignore_indentation = True
         parameters: tuple[astx.DataType, ...] | None = None
         labels: list[str | None] = []
-        parameter_spec = None
+        parameter_packs = None
         try:
             self._consume_operator("[")
             if self._is_operator("."):
                 self.consume_ellipsis()
-            elif self._is_operator("@"):
-                parameter_spec = self.parse_binder_reference()
             else:
                 self._consume_operator("[")
-                items: list[astx.DataType] = []
-                while not self._is_operator("]"):
-                    label = None
-                    if (
-                        self.tokens.cur_tok.kind == TokenKind.identifier
-                        and self._peek_token().value == ":"
-                    ):
-                        label = str(self.tokens.cur_tok.value)
-                        if label in labels:
-                            raise ParserException(
-                                f"duplicate callable keyword '{label}'"
-                            )
-                        self.tokens.get_next_token()
-                        self._consume_operator(":")
-                    elif any(labels):
-                        raise ParserException(
-                            "positional parameters must precede "
-                            "named parameters"
-                        )
-                    labels.append(label)
-                    items.append(
-                        self.parse_type(
-                            allow_template_vars=allow_template_vars,
-                            type_context=TypeUseContext.NESTED,
-                        )
-                    )
-                    if self._is_operator("]"):
-                        break
+                if self._is_operator("*"):
+                    self._consume_operator("*")
+                    positional = self.parse_binder_reference()
                     self._consume_operator(",")
+                    self._consume_operator("*")
+                    self._consume_operator("*")
+                    named = self.parse_binder_reference()
+                    parameter_packs = (positional, named)
+                else:
+                    items: list[astx.DataType] = []
+                    while not self._is_operator("]"):
+                        label = None
+                        if (
+                            self.tokens.cur_tok.kind == TokenKind.identifier
+                            and self._peek_token().value == ":"
+                        ):
+                            label = str(self.tokens.cur_tok.value)
+                            if label in labels:
+                                raise ParserException(
+                                    f"duplicate callable keyword '{label}'"
+                                )
+                            self.tokens.get_next_token()
+                            self._consume_operator(":")
+                        elif any(labels):
+                            raise ParserException(
+                                "positional parameters must precede "
+                                "named parameters"
+                            )
+                        labels.append(label)
+                        items.append(
+                            self.parse_type(
+                                allow_template_vars=allow_template_vars,
+                                type_context=TypeUseContext.NESTED,
+                            )
+                        )
+                        if self._is_operator("]"):
+                            break
+                        self._consume_operator(",")
+                    parameters = tuple(items)
                 self._consume_operator("]")
-                parameters = tuple(items)
             self._consume_operator(",")
             result = self.parse_type(
                 allow_template_vars=allow_template_vars,
@@ -604,7 +611,7 @@ class TypeParserMixin(ParserMixinBase):
             result,
             loc=location,
             keyword_labels=tuple(labels),
-            parameter_spec=parameter_spec,
+            parameter_packs=parameter_packs,
         )
 
     @private
@@ -675,26 +682,10 @@ class TypeParserMixin(ParserMixinBase):
             self._consume_operator(")")
         elif self._is_operator("@") and allow_template_vars:
             name = self.parse_binder_reference()
-            if self._is_operator("."):
-                self._consume_operator(".")
-                projection = self.tokens.cur_tok
-                if (
-                    type_context is not TypeUseContext.PARAMETER
-                    or projection.value not in ("args", "kwargs")
-                ):
-                    raise ParserException(
-                        "expected a Params projection on a starred parameter",
-                        projection.location,
-                    )
-                self.tokens.get_next_token()
-                type_ = astx.ParameterProjection(
-                    name, named=projection.value == "kwargs", loc=type_location
-                )
-            else:
-                bound = self._lookup_template_bound(name)
-                assert bound is not None
-                type_ = astx.TemplateTypeVar(name, bound=bound)
-                type_.loc = type_location
+            bound = self._lookup_template_bound(name)
+            assert bound is not None
+            type_ = astx.TemplateTypeVar(name, bound=bound)
+            type_.loc = type_location
         elif self.tokens.cur_tok.kind == TokenKind.none_literal:
             self.tokens.get_next_token()  # eat none
             type_ = astx.NoneType(loc=type_location)

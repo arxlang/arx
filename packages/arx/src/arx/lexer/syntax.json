@@ -238,9 +238,9 @@
       "class_modifiers": ["public", "private", "protected", "abstract"],
       "constructor": "Class<arguments>(operands)",
       "method_packs": ["*args: Args", "**kwargs: Kwargs"],
-      "parameter_capture": "P: Params",
-      "captured_callable": "Callable[@{P}, Result]",
-      "captured_parameters": ["*args: @{P}.args", "**kwargs: @{P}.kwargs"]
+      "parameter_capture": "[*ARGS, **KWARGS]",
+      "captured_callable": "Callable[[*@{ARGS}, **@{KWARGS}], Result]",
+      "captured_parameters": ["*args: @{ARGS}", "**kwargs: @{KWARGS}"]
     },
     "function_decorator": {
       "form": "@name",

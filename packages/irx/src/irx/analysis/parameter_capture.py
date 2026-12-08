@@ -19,6 +19,22 @@ from irx.typecheck import typechecked
 
 @private
 @typechecked
+def pack_reference(type_: astx.DataType) -> str | None:
+    """
+    title: Extract a local binder name from a pack parameter.
+    parameters:
+      type_: Written annotation on a starred value parameter.
+    returns: Unqualified name when the reference can bind locally.
+    """
+    if isinstance(type_, astx.AnnotationName) and len(type_.parts) == 1:
+        return type_.parts[0]
+    if isinstance(type_, astx.TemplateTypeVar):
+        return type_.name
+    return None
+
+
+@private
+@typechecked
 def validate_capture_binders(
     prototype: astx.FunctionPrototype, diagnostics: DiagnosticBag
 ) -> None:
@@ -29,16 +45,20 @@ def validate_capture_binders(
       diagnostics: Source diagnostics.
     """
     contract = prototype.template_contract
-    names = (
-        {
-            s.name
-            for p in contract.alternatives
-            for s in p.slots
-            if s.kind == "Params"
-        }
-        if contract
-        else set()
-    )
+    pairs = set()
+    if contract is not None:
+        for pattern in contract.alternatives:
+            for group in pattern.slots:
+                match group.children:
+                    case (
+                        astx.AnnotationSlot(
+                            name=a, kind="Any", cardinality="*"
+                        ),
+                        astx.AnnotationSlot(
+                            name=k, kind="Field", cardinality="*"
+                        ),
+                    ):
+                        pairs.add((a, k))
     pending = [prototype.return_type, *(p.type_ for p in prototype.args)]
     seen: set[int] = set()
     while pending:
@@ -48,11 +68,11 @@ def validate_capture_binders(
         seen.add(id(value))
         if (
             isinstance(value, astx.CallableType)
-            and value.parameter_spec is not None
-            and value.parameter_spec not in names
+            and value.parameter_packs is not None
+            and value.parameter_packs not in pairs
         ):
             diagnostics.add(
-                f"'{value.parameter_spec}' must be declared as Params",
+                "callable packs must come from the same declared group",
                 node=value,
             )
         for key in (
@@ -153,13 +173,26 @@ class CapturedParams(astx.AnnotationGroup):
             if named
             else self.supplied[: self.positional]
         )
-        group = astx.AnnotationGroup(
+        group = CapturedPack(
             tuple(self.arguments[i] for i in indices),
             tuple(self.labels[i] if named else None for i in indices),
             loc=self.loc,
         )
+        group.capture = self
         group.entry_kind = "Field" if named else "Any"
         return group
+
+
+@private
+@typechecked
+class CapturedPack(astx.AnnotationGroup):
+    """
+    title: Supplied operands from one side of a captured signature.
+    attributes:
+      capture: Complete callable signature shared by the two packs.
+    """
+
+    capture: CapturedParams
 
 
 @private
@@ -167,7 +200,7 @@ class CapturedParams(astx.AnnotationGroup):
 def bind_capture(
     function: SemanticFunction,
     node: astx.AST,
-    binder: str,
+    binder: tuple[str, str],
     source: astx.CallableType,
     origin: SemanticFunction | None,
     diagnostics: DiagnosticBag | None,
@@ -196,8 +229,7 @@ def bind_capture(
         tuple(origin.prototype.args) if origin else source.binding_parameters()
     )
     projected = any(
-        isinstance(p.type_, astx.ParameterProjection)
-        and p.type_.binder == binder
+        p.pack is not None and pack_reference(p.type_) in binder
         for p in formals
     )
     if projected and any(
