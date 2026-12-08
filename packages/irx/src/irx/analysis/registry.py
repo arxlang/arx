@@ -25,6 +25,7 @@ from irx.analysis.ffi import (
     normalize_runtime_features,
 )
 from irx.analysis.module_interfaces import ModuleKey
+from irx.analysis.parameter_capture import validate_capture_binders
 from irx.analysis.resolved_nodes import (
     CallingConvention,
     FunctionSignature,
@@ -426,6 +427,7 @@ class SemanticRegistry:
           validate_main: Whether to use validate main.
         returns: Normalized and validate one semantic function signature.
         """
+        validate_capture_binders(prototype, self.context.diagnostics)
         seen_parameter_names: set[str] = set()
         seen_default_parameter = False
         for argument in prototype.args.nodes:

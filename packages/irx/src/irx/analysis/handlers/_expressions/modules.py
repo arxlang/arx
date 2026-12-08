@@ -38,6 +38,9 @@ from irx.analysis.file_io import resolve_file_open
 from irx.analysis.handlers._expressions.class_access import (
     ExpressionClassAccessVisitorMixin,
 )
+from irx.analysis.handlers._templates.resolution import (
+    TemplateResolutionVisitorMixin,
+)
 from irx.analysis.handlers.base import (
     SemanticAnalyzerCore,
     SemanticVisitorMixinBase,
@@ -672,6 +675,13 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
                 for p in function.prototype.args.nodes
             ),
         )
+        if any(
+            not isinstance(p.default, astx.Undefined)
+            for p in function.prototype.args
+        ):
+            cast(TemplateResolutionVisitorMixin, self).prepare_default_adapter(
+                function
+            )
         self._resolve_declared_type(type_, node=node)
         self._set_function(type_, function)
         self._set_function(node, function)
@@ -692,7 +702,9 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
             self.visit(callee)
         evaluations = call_evaluations(node)
         slots = tuple(range(len(evaluations)))
-        if type_.parameter_types is not None and any(type_.keyword_labels):
+        if type_.parameter_types is not None and (
+            any(type_.keyword_labels) or type_.captured_slots is not None
+        ):
             bound = bind_parameter_slots(
                 type_.binding_parameters(),
                 node.fn,
@@ -704,6 +716,22 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
                 self._set_type(node, FailedInferenceType())
                 return
             slots = bound
+            if type_.captured_slots is not None:
+                values = list(evaluations)
+                for index, slot in enumerate(slots):
+                    expected = type_.parameter_types[slot]
+                    if isinstance(expected, astx.NullableType) and isinstance(
+                        values[index], astx.LiteralNone
+                    ):
+                        original = values[index]
+                        boxed = astx.Cast(original, expected)
+                        boxed.loc = original.loc
+                        values[index] = boxed
+                count = len(tuple(node.args))
+                node.args = values[:count]
+                for keyword, value in zip(node.keywords, values[count:]):
+                    keyword.value = value
+                evaluations = tuple(values)
         for argument, slot in zip(evaluations, slots):
             if type_.parameter_types is not None and slot < len(
                 type_.parameter_types

@@ -256,6 +256,35 @@ declaration retain its ordinary default arguments.
 Signatures can use numeric scalars, Booleans, strings, bytes, classes, and
 function values. A function can also return `none`.
 
+### Forwarding a callable’s parameters
+
+A template can capture a callable’s parameter list with a `Params` binder. Use
+`@{P}.args` and `@{P}.kwargs` together to forward the arguments a caller
+supplies. The target keeps its parameter names, calling modes, and defaults.
+
+```arx
+@<P: Params, R>
+fn invoke(
+  target: Callable[@{P}, @{R}],
+  *args: @{P}.args,
+  **kwargs: @{P}.kwargs
+) -> @{R}:
+  return target(*args, **kwargs)
+
+fn search(query: str, limit: i32 = 10) -> i32:
+  return limit
+```
+
+Here `invoke(search, "arx")` returns `10`. Both `invoke(search, "arx", 5)` and
+`invoke(search, "arx", limit=5)` return `5`. Supplying `limit` twice is a
+compile-time error. Each target evaluates its own defaults when omitted.
+
+Capture accepts a named function or a callable value with a known signature. For
+a callable object, first assign it to a fixed `Callable` type to select its
+`__call__` overload. That fixed type determines which arguments can be
+forwarded. A value typed as `Callable[..., R]` has no static parameter list to
+capture.
+
 ## Function Decorators
 
 Place `@name` above an ordinary top-level function to pass that function to a

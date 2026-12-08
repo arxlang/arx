@@ -15,6 +15,8 @@ from irx.analysis import (
     analyze,
     analyze_modules,
 )
+from irx.analysis.annotations import identity
+from irx.analysis.parameter_capture import CapturedParams
 from irx.analysis.resolved_nodes import SemanticInfo
 from irx.analysis.types import same_type
 from irx.diagnostics import DiagnosticCodes
@@ -668,3 +670,29 @@ def test_analyze_modules_template_analysis_is_idempotent() -> None:
     assert len(astx.generated_template_nodes(lib.ast)) == (
         EXPECTED_NUMBER_SPECIALIZATION_COUNT
     )
+
+
+def test_captured_parameter_specialization_identity() -> None:
+    """
+    title: Share specializations across declarations and keyword order.
+    """
+    first = astx.Argument("first", astx.Int32())
+    optional = astx.Argument(
+        "second", astx.Int32(), default=astx.LiteralInt32(1)
+    )
+    alternate = astx.Argument(
+        "second", astx.Int32(), default=astx.LiteralInt32(2)
+    )
+    required = astx.Argument("second", astx.Int32())
+    capture = CapturedParams((first, optional), (1, 0), 0, first.loc)
+    reordered = CapturedParams((first, alternate), (0, 1), 0, first.loc)
+    positional = CapturedParams((first, optional), (0, 1), 1, first.loc)
+    omitted = CapturedParams((first, optional), (0,), 1, first.loc)
+    changed = CapturedParams((first, required), (0, 1), 0, first.loc)
+    assert identity(capture) == identity(reordered)
+    assert identity(capture) != identity(positional)
+    assert identity(positional) != identity(omitted)
+    assert identity(capture) != identity(changed)
+    assert positional.projection(False).labels == (None,)
+    assert positional.projection(True).labels == ("second",)
+    assert omitted.projection(True).labels == ()

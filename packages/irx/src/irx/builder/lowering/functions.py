@@ -637,6 +637,77 @@ class FunctionVisitorMixin(ClassVisitorMixin):
         )
         return builder.insert_value(packed, marker, 2)
 
+    def convert_callable(
+        self,
+        value: ir.Value,
+        source: astx.CallableType,
+        target: astx.CallableType,
+    ) -> ir.Value:
+        """
+        title: Select the runtime entry for a checked callable conversion.
+        summary: Code and receiver keep their ordinary ABI. For an optional
+          capture, the third word holds its owner's presence-aware entry.
+          Erasure restores the ordinary signature marker.
+        parameters:
+          value: Current three-word callable value.
+          source: Resolved source signature.
+          target: Checked destination signature.
+        returns: Callable aggregate for the destination.
+        """
+        builder = self._llvm.ir_builder
+        if (
+            target.captured_slots is not None
+            and source.captured_slots is None
+            and any(not required for _, _, required in target.captured_slots)
+        ):
+            info = getattr(source, "semantic", None)
+            origin = (
+                info.resolved_function
+                if isinstance(info, SemanticInfo)
+                else None
+            )
+            owner = (
+                getattr(origin.prototype, "semantic", None) if origin else None
+            )
+            entry = require_semantic_metadata(
+                owner.default_adapter
+                if isinstance(owner, SemanticInfo)
+                else None,
+                node=source,
+                metadata="default_adapter",
+                context="callable capture",
+            )
+            pointer = self._declare_semantic_function(entry)
+            return builder.insert_value(
+                value,
+                builder.bitcast(pointer, self._llvm.OPAQUE_POINTER_TYPE),
+                2,
+            )
+        if source.captured_slots is not None and target.captured_slots is None:
+            signature = (
+                target
+                if target.parameter_types is not None
+                else astx.CallableType(
+                    source.parameter_types,
+                    source.return_type,
+                    keyword_labels=tuple(
+                        name if mode == "keyword" else None
+                        for name, mode, _ in source.captured_slots
+                    ),
+                )
+            )
+        elif (
+            target.parameter_types is not None
+            and source.keyword_labels != target.keyword_labels
+        ):
+            signature = target
+        else:
+            return value
+        marker = callable_signature_address(
+            self._llvm.module, callable_type_identity(signature)
+        )
+        return builder.insert_value(value, marker, 2)
+
     def plain_callable_value(
         self, function: SemanticFunction, type_: astx.CallableType
     ) -> ir.Value:
@@ -1108,27 +1179,44 @@ class FunctionVisitorMixin(ClassVisitorMixin):
                 resolution=resolution,
                 label="indirect call",
             )
-            llvm_args = [
-                value
-                for _, value in sorted(
-                    zip(plan.indices, llvm_args), key=lambda item: item[0]
+            ordered = dict(zip(plan.indices, llvm_args, strict=True))
+            llvm_args = [ordered[i] for i in sorted(ordered)]
+            if resolution.presence_slots:
+                llvm_args = [
+                    ordered[i]
+                    if i in ordered
+                    else ir.Constant(
+                        self._llvm_type_for_ast_type(p.type_), None
+                    )
+                    for i, p in enumerate(resolution.signature.parameters)
+                ]
+                llvm_args.extend(
+                    ir.Constant(ir.IntType(1), i in ordered)
+                    for i in resolution.presence_slots
                 )
-            ]
             if resolution.indirect_signature is not None:
                 code = self.check_indirect_signature(
                     node, value, resolution.indirect_signature
                 )
             else:
-                code = self._llvm.ir_builder.extract_value(value, 0)
+                code = self._llvm.ir_builder.extract_value(
+                    value, 2 if resolution.presence_slots else 0
+                )
             receiver = self._llvm.ir_builder.extract_value(value, 1)
             abi = self._llvm_function_type_for_signature(resolution.signature)
             context, *arguments = abi.args
+            if resolution.presence_slots:
+                parameter_count = len(resolution.signature.parameters)
+                arguments[parameter_count:parameter_count] = [
+                    ir.IntType(1)
+                ] * len(resolution.presence_slots)
+            else:
+                arguments.insert(0, self._llvm.OPAQUE_POINTER_TYPE)
+                llvm_args.insert(0, receiver)
             pointer_type = ir.FunctionType(
-                abi.return_type,
-                [context, self._llvm.OPAQUE_POINTER_TYPE, *arguments],
+                abi.return_type, [context, *arguments]
             ).as_pointer()
             callee_f = self._llvm.ir_builder.bitcast(code, pointer_type)
-            llvm_args.insert(0, receiver)
         else:
             callee = require_semantic_metadata(
                 resolution.callee,

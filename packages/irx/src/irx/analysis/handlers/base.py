@@ -1629,6 +1629,10 @@ class SemanticAnalyzerCore(BaseVisitor):
         )
 
         if isinstance(type_, astx.CallableType):
+            if type_.parameter_spec is not None or contains_template_variables(
+                type_
+            ):
+                return type_
             parameters = type_.parameter_types or ()
             result = type_.return_type
             if any(

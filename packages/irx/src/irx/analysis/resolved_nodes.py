@@ -1217,7 +1217,8 @@ class ResolvedCallArguments:
       defaults: Defaults.
       parameters: Declared callable parameters.
       receiver: Receiver.
-      argument_count: Number of argument.
+      argument_count: Number of ABI slots.
+      deferred_defaults: Slots filled by the captured target.
     """
 
     evaluations: tuple[astx.DataType, ...]
@@ -1226,6 +1227,7 @@ class ResolvedCallArguments:
     parameters: tuple[SemanticSymbol, ...]
     receiver: SemanticSymbol | None
     argument_count: int
+    deferred_defaults: tuple[int, ...]
 
     def __init__(
         self,
@@ -1235,6 +1237,7 @@ class ResolvedCallArguments:
         parameters: tuple[SemanticSymbol, ...],
         receiver: SemanticSymbol | None,
         argument_count: int,
+        deferred_defaults: tuple[int, ...] = (),
     ) -> None:
         """
         title: Validate the complete bound-call descriptor.
@@ -1244,7 +1247,8 @@ class ResolvedCallArguments:
           defaults: Defaults.
           parameters: Declared callable parameters.
           receiver: Receiver.
-          argument_count: Number of argument.
+          argument_count: Number of ABI slots.
+          deferred_defaults: Slots filled by the captured target.
         """
         object.__setattr__(self, "evaluations", evaluations)
         object.__setattr__(self, "indices", indices)
@@ -1252,7 +1256,12 @@ class ResolvedCallArguments:
         object.__setattr__(self, "parameters", parameters)
         object.__setattr__(self, "receiver", receiver)
         object.__setattr__(self, "argument_count", argument_count)
-        destinations = (*indices, *(default.index for default in defaults))
+        object.__setattr__(self, "deferred_defaults", deferred_defaults)
+        destinations = (
+            *indices,
+            *(d.index for d in defaults),
+            *deferred_defaults,
+        )
         if (
             len(evaluations) != len(indices)
             or argument_count < len(parameters)
@@ -1301,6 +1310,7 @@ class CallResolution:
       sequence_arguments: Sequence arguments.
       indirect_callee: The value to evaluate for an indirect call.
       indirect_signature: Signature to check for an ellipsis-typed call.
+      presence_slots: '...'
     """
 
     callee: CallableResolution | None
@@ -1312,6 +1322,7 @@ class CallResolution:
     sequence_arguments: tuple[ResolvedSequenceAccess | None, ...] = ()
     indirect_callee: astx.DataType | None = None
     indirect_signature: tuple[object, ...] | None = None
+    presence_slots: tuple[int, ...] = ()
 
 
 @public
@@ -2338,6 +2349,7 @@ class SemanticInfo:
       extras: Extras.
       bound_callables: Call hooks selected for each target signature.
       field_invocation: Resolved call through a projected field.
+      default_adapter: '...'
     """
 
     range_construction: ResolvedRangeConstruction | None = None
@@ -2360,6 +2372,7 @@ class SemanticInfo:
     resolved_type: astx.DataType | None = None
     resolved_symbol: SemanticSymbol | None = None
     resolved_function: SemanticFunction | None = None
+    default_adapter: SemanticFunction | None = None
     resolved_callable: CallableResolution | None = None
     bound_callables: dict[tuple[object, ...], SemanticClassMember] = field(
         default_factory=dict

@@ -549,10 +549,13 @@ class TypeParserMixin(ParserMixinBase):
         self.tokens.ignore_indentation = True
         parameters: tuple[astx.DataType, ...] | None = None
         labels: list[str | None] = []
+        parameter_spec = None
         try:
             self._consume_operator("[")
             if self._is_operator("."):
                 self.consume_ellipsis()
+            elif self._is_operator("@"):
+                parameter_spec = self.parse_binder_reference()
             else:
                 self._consume_operator("[")
                 items: list[astx.DataType] = []
@@ -597,8 +600,32 @@ class TypeParserMixin(ParserMixinBase):
             self.tokens.ignore_indentation = previous_layout
         self._consume_operator("]")
         return astx.CallableType(
-            parameters, result, loc=location, keyword_labels=tuple(labels)
+            parameters,
+            result,
+            loc=location,
+            keyword_labels=tuple(labels),
+            parameter_spec=parameter_spec,
         )
+
+    @private
+    @typechecked
+    def parse_binder_reference(self) -> str:
+        """
+        title: Parse a marked reference to a binder in the current type scope.
+        returns: Declared binder name.
+        """
+        loc = self.tokens.cur_tok.location
+        self._consume_operator("@")
+        self._consume_operator("{")
+        token = self.tokens.cur_tok
+        if token.kind != TokenKind.identifier:
+            raise ParserException("expected a template parameter name", loc)
+        name = str(token.value)
+        if self._lookup_template_bound(name) is None:
+            raise ParserException(f"unbound template parameter '{name}'", loc)
+        self.tokens.get_next_token()
+        self._consume_operator("}")
+        return name
 
     def parse_type(
         self,
@@ -646,6 +673,28 @@ class TypeParserMixin(ParserMixinBase):
                 # The token after ')' may be a body's or sibling's indentation.
                 self.tokens.ignore_indentation = previous_layout
             self._consume_operator(")")
+        elif self._is_operator("@") and allow_template_vars:
+            name = self.parse_binder_reference()
+            if self._is_operator("."):
+                self._consume_operator(".")
+                projection = self.tokens.cur_tok
+                if (
+                    type_context is not TypeUseContext.PARAMETER
+                    or projection.value not in ("args", "kwargs")
+                ):
+                    raise ParserException(
+                        "expected a Params projection on a starred parameter",
+                        projection.location,
+                    )
+                self.tokens.get_next_token()
+                type_ = astx.ParameterProjection(
+                    name, named=projection.value == "kwargs", loc=type_location
+                )
+            else:
+                bound = self._lookup_template_bound(name)
+                assert bound is not None
+                type_ = astx.TemplateTypeVar(name, bound=bound)
+                type_.loc = type_location
         elif self.tokens.cur_tok.kind == TokenKind.none_literal:
             self.tokens.get_next_token()  # eat none
             type_ = astx.NoneType(loc=type_location)

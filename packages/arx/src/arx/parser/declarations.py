@@ -989,6 +989,24 @@ class DeclarationParserMixin(ParserMixinBase):
                 if self._is_operator(":"):
                     self._consume_operator(":")
                     bound_loc = self.tokens.cur_tok.location
+                    if (
+                        self.tokens.cur_tok.value == "Params"
+                        and self._peek_token().value in (",", ">")
+                    ):
+                        if pack or close != ">":
+                            raise ParserException(
+                                "Params requires a single binder", bound_loc
+                            )
+                        self.tokens.get_next_token()
+                        entries.append(
+                            astx.AnnotationSlot(
+                                param_name, "Params", "required", param_loc
+                            )
+                        )
+                        if self._is_operator(close):
+                            break
+                        self._consume_operator(",")
+                        continue
                     bound = self.parse_type(
                         allow_template_vars=False,
                         allow_union=True,

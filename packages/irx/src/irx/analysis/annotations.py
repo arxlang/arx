@@ -40,6 +40,7 @@ from irx.analysis.native_handles import (
     materialize_handle,
 )
 from irx.analysis.numeric_policy import integer_bounds
+from irx.analysis.parameter_capture import CapturedParams
 from irx.analysis.resolved_nodes import (
     FailedInferenceType,
     SemanticBinding,
@@ -799,6 +800,14 @@ def identity(value: object, *, descriptor: bool = False) -> object:
         raise ValueError(f"unsupported descriptor kind {type(value).__name__}")
     if isinstance(value, astx.Literal):
         return ["value", type(value.type_).__name__, value.value]
+    if isinstance(value, CapturedParams):
+        return [
+            "params",
+            value.slots,
+            value.supplied,
+            value.positional,
+            [identity(t) for t in value.arguments],
+        ]
     if isinstance(value, astx.AnnotationGroup):
         return [
             "group",
@@ -1838,6 +1847,10 @@ class AnnotationTree:
                 args.append(cast(astx.Argument, self.rewrite(param)))
                 continue
             bound = self.slots.get(pack_reference(param.type_) or "")
+            if isinstance(param.type_, astx.ParameterProjection):
+                origin = self.slots.get(param.type_.binder)
+                if isinstance(origin, CapturedParams):
+                    bound = origin.projection(param.pack == "**")
             if not isinstance(bound, astx.AnnotationGroup) or (
                 bound.entry_kind != ("Field" if param.pack == "**" else "Any")
             ):
@@ -2114,6 +2127,23 @@ class AnnotationTree:
         returns: Original value or a view with resolved annotation nodes.
         """
         context = self.resolver.context
+        if (
+            isinstance(value, astx.CallableType)
+            and value.parameter_spec is not None
+        ):
+            capture = self.slots.get(value.parameter_spec)
+            if isinstance(capture, CapturedParams):
+                return astx.CallableType(
+                    capture.arguments,
+                    cast(astx.DataType, self.rewrite(value.return_type)),
+                    loc=value.loc,
+                    captured_slots=capture.slots,
+                )
+            context.diagnostics.add(
+                f"'{value.parameter_spec}' must be declared as Params",
+                node=value,
+            )
+            return FailedInferenceType()
         if isinstance(value, astx.ForInLoopStmt) and isinstance(
             value.iterable, astx.Identifier
         ):
@@ -2563,9 +2593,35 @@ def validate_pack_parameters(
         validate_contract(local, context)
         for pattern in local.alternatives:
             for slot in parameter_leaves(pattern.slots):
-                if slot.name and slot.cardinality != "required":
+                if slot.name and (
+                    slot.cardinality != "required" or slot.kind == "Params"
+                ):
                     kinds[slot.name] = slot.kind
+    origins: dict[str, str] = {}
+    sources = {
+        arg.type_.parameter_spec
+        for arg in prototype.args
+        if isinstance(arg.type_, astx.CallableType)
+        and arg.type_.parameter_spec is not None
+    }
+    for name in sources:
+        if kinds.get(name) != "Params":
+            context.diagnostics.add(
+                f"'{name}' must be declared as Params", node=prototype
+            )
     for arg in prototype.args:
+        if isinstance(arg.type_, astx.ParameterProjection):
+            binder, projection = arg.type_.parts
+            if binder not in sources or arg.pack != (
+                "*" if projection == "args" else "**"
+            ):
+                context.diagnostics.add(
+                    "Params projections require the matching starred "
+                    "parameter and callable source",
+                    node=arg,
+                )
+            origins[projection] = binder
+            continue
         if arg.pack is None:
             continue
         kind = kinds.get(pack_reference(arg.type_) or "")
@@ -2573,6 +2629,14 @@ def validate_pack_parameters(
             context.diagnostics.add(
                 "parameter pack kind does not match its annotation", node=arg
             )
+    if origins and (
+        set(origins) != {"args", "kwargs"} or len(set(origins.values())) != 1
+    ):
+        context.diagnostics.add(
+            "both Params projections must originate from "
+            "the same parameter list",
+            node=prototype,
+        )
 
 
 @private

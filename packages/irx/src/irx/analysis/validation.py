@@ -440,7 +440,9 @@ def validate_indirect_call(
     returns: The indirect call plan when arity and call form are valid.
     """
     if (
-        node.keywords and not any(type_.keyword_labels)
+        node.keywords
+        and not any(type_.keyword_labels)
+        and type_.captured_slots is None
     ) or astx.get_template_args(node):
         diagnostics.add(
             "function values accept only positional arguments",
@@ -469,7 +471,7 @@ def validate_indirect_call(
         indirect_signature = callable_type_identity(
             astx.CallableType(parameters, type_.return_type)
         )
-    elif len(evaluations) != len(parameters):
+    elif type_.captured_slots is None and len(evaluations) != len(parameters):
         diagnostics.add(
             f"call to '{node.fn}' expects {len(parameters)} "
             f"arguments but got {len(evaluations)}",
@@ -490,6 +492,12 @@ def validate_indirect_call(
     types, conversions, sequence_arguments = validate_call_arguments(
         diagnostics, signature, evaluations, slots, arg_types, name=node.fn
     )
+    optional = tuple(
+        i
+        for i, (_, _, required) in enumerate(type_.captured_slots or ())
+        if not required
+    )
+    deferred = tuple(i for i in optional if i not in slots)
     return CallResolution(
         callee=None,
         signature=signature,
@@ -497,11 +505,12 @@ def validate_indirect_call(
         result_type=signature.return_type,
         implicit_conversions=conversions,
         arguments=ResolvedCallArguments(
-            evaluations, slots, (), (), None, len(evaluations)
+            evaluations, slots, (), (), None, len(parameters), deferred
         ),
         sequence_arguments=sequence_arguments,
         indirect_callee=callee,
         indirect_signature=indirect_signature,
+        presence_slots=optional if deferred else (),
     )
 
 
