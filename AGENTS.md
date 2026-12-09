@@ -15,6 +15,9 @@ contracts below and read the entries relevant to the change.
 - [Architecture](.agents/skills/arx-architecture/SKILL.md),
   [compiler design](.agents/skills/compiler-design/SKILL.md), and
   [language design](.agents/skills/language-design/SKILL.md)
+- [Type-system design investigations](.agents/skills/investigate-type-systems/SKILL.md)
+  for evaluating type guarantees before choosing syntax or planning
+  implementation
 - [Public APIs](.agents/skills/api-design/SKILL.md) and
   [Douki docstrings](.agents/skills/douki-docstrings/SKILL.md)
 - [Python style](.agents/skills/python-code-style/SKILL.md) and
