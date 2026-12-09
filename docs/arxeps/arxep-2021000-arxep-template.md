@@ -75,12 +75,11 @@ for Accepted, Rejected and Withdrawn proposals. Later revisions, including a
 restart after deferral, use a new pull request. Keep the original decision and
 its rationale available to readers.
 
-## Origins and license
+## Origins
 
 The process draws on [SymPEPs](https://github.com/sympy/SymPEPs),
 [Python PEPs](https://peps.python.org/), [NumPy NEPs](https://numpy.org/neps/)
-and [Matplotlib MEPs](https://matplotlib.org/stable/devel/MEP/index.html). The
-original process document carries the [BSD 3-Clause License](LICENSE.txt).
+and [Matplotlib MEPs](https://matplotlib.org/stable/devel/MEP/index.html).
 
 [original]:
   https://github.com/arxlang/arxeps/blob/23229e49168bd4d3aa040c28e9671e5a3d4dd895/arxeps/arxep-2021000-arxep-template.md

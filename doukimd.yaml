@@ -16,7 +16,6 @@ output_dir: build/docs
 assets:
   - images/**
   - favicon.ico
-  - arxeps/LICENSE.txt
   - styles.css
   - CNAME
   - blog/beijing-air-quality-with-arx/*.x

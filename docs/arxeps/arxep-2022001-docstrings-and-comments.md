@@ -314,10 +314,6 @@ print(sum.__doc__)
 
 These topics should be discussed for future implementation.
 
-## Copyright
-
-This document has been placed in the public domain.
-
 ## References
 
 - [Comments][wiki-comments]

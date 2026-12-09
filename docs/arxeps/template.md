@@ -35,10 +35,6 @@ Identify related decisions that can wait.
 Link the proposal pull request, related issues and the final call in GitHub
 Discussions.
 
-## Copyright
-
-This document has been placed in the public domain.
-
 ## References
 
 List the sources cited in the proposal.
