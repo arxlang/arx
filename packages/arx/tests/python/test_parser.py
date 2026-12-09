@@ -32,6 +32,64 @@ def _parse_module(code: str, module_name: str = "main") -> astx.Module:
     return tree
 
 
+@pytest.mark.parametrize(
+    "expression,arity",
+    [
+        ("(1)", None),
+        ("()", 0),
+        ("1,", 1),
+        ("(1,)", 1),
+        ("1, 2", 2),
+        ("(1,\n    2,\n  )", 2),
+    ],
+)
+def test_return_tuple_shape(expression: str, arity: int | None) -> None:
+    """
+    title: Preserve the difference between grouping and tuple construction.
+    parameters:
+      expression: Source expression following return.
+      arity: Number of tuple positions, or None for a grouped scalar.
+    """
+    module = _parse_module(f"fn values() -> i32:\n  return {expression}\n")
+    function = module.nodes[0]
+    assert isinstance(function, astx.FunctionDef)
+    statement = function.body.nodes[0]
+    assert isinstance(statement, astx.FunctionReturn)
+    if arity is None:
+        assert isinstance(statement.value, astx.LiteralInteger)
+    else:
+        assert isinstance(statement.value, astx.TupleExpr)
+        assert len(statement.value.elements) == arity
+        assert statement.value.get_struct()
+
+
+@pytest.mark.parametrize(
+    "body,diagnostic",
+    [
+        ("return 1,", "expects TupleType"),
+        ('return "wrong", 2', "expects TupleType"),
+        ('p: auto = (1, "ok")\n  return p[i], "ok"', "constant integer index"),
+        ('p: auto = (1, "ok")\n  return p[2], "ok"', "outside a tuple"),
+        (
+            'p: auto = (1, "ok")\n  p[0] = 3\n  return p',
+            "tuple elements are immutable",
+        ),
+    ],
+)
+def test_tuple_rejections(body: str, diagnostic: str) -> None:
+    """
+    title: Reject return shape mismatches and invalid position access.
+    parameters:
+      body: Statements for a function returning two typed values.
+      diagnostic: Expected semantic diagnostic.
+    """
+    module = _parse_module(
+        f"fn values(i: i32) -> tuple[i32, str]:\n  {body}\n"
+    )
+    with pytest.raises(SemanticError, match=diagnostic):
+        analyze_arx(module)
+
+
 def test_multiline_expression_group_ignores_continuation_indent() -> None:
     """
     title: Keep nested expression groups and surrounding blocks distinct.

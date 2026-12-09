@@ -521,6 +521,20 @@ class ParserMixinBase:
         """
         raise NotImplementedError
 
+    def parse_tuple_tail(
+        self, first: astx.AST, loc: astx.SourceLocation, *, grouped: bool
+    ) -> astx.TupleExpr:
+        """
+        title: Finish a comma-separated tuple in parentheses or a return.
+        parameters:
+          first: Already parsed first element.
+          loc: Start of the tuple.
+          grouped: Whether parentheses allow continuation lines.
+        returns: Tuple with its elements in source order.
+        """
+        del first, loc, grouped
+        raise NotImplementedError
+
     def parse_return_function(self) -> astx.FunctionReturn:
         """
         title: Parse a return statement.

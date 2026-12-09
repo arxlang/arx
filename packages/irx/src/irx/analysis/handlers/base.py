@@ -1626,7 +1626,46 @@ class SemanticAnalyzerCore(BaseVisitor):
             contains_sequence,
             contains_template_variables,
             is_sequence_element,
+            tuple_element_supported,
         )
+
+        if isinstance(type_, astx.TupleType):
+            type_.element_types = [
+                self._resolve_declared_type(
+                    cast(astx.DataType, member),
+                    node=node,
+                    unknown_message=unknown_message,
+                    storage_required=storage_required,
+                )
+                for member in type_.element_types
+            ]
+            for member in type_.element_types:
+                member_type = cast(astx.DataType, member)
+                if not (
+                    contains_template_variables(member_type)
+                    or tuple_element_supported(member_type)
+                ):
+                    self.context.diagnostics.add(
+                        "unsupported tuple element type "
+                        f"{display_type_name(cast(astx.DataType, member))}",
+                        node=node,
+                        code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+                    )
+            if (
+                isinstance(
+                    node,
+                    (astx.VariableDeclaration, astx.InlineVariableDeclaration),
+                )
+                and node.type_ is type_
+                and isinstance(node.value, (astx.Undefined, type(None)))
+            ):
+                self.context.diagnostics.add(
+                    "tuple bindings require an initializer",
+                    node=node,
+                    code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+                )
+            self._set_type(type_, type_)
+            return type_
 
         if isinstance(type_, astx.CallableType):
             if (

@@ -72,6 +72,8 @@ class CollectionVisitorMixin(VisitorMixinBase):
 
         base_type = self._resolved_ast_type(base)
         if isinstance(base_type, astx.TupleType):
+            self.visit(base)
+            self.result_stack.pop()
             return len(base_type.element_types)
         return None
 

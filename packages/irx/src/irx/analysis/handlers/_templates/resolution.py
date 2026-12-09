@@ -165,8 +165,10 @@ class TemplateResolutionVisitorMixin(TemplateBuildVisitorMixin):
                     (expected_type.return_type, actual_type.return_type),
                 ]
             )
-        if isinstance(expected_type, astx.ListType) and isinstance(
-            actual_type, astx.ListType
+        if (
+            isinstance(expected_type, (astx.ListType, astx.TupleType))
+            and isinstance(actual_type, (astx.ListType, astx.TupleType))
+            and type(expected_type) is type(actual_type)
         ):
             if len(expected_type.element_types) != len(
                 actual_type.element_types

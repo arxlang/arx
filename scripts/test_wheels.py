@@ -250,11 +250,19 @@ fn make() -> Counter:
   ```
   return Counter(value=7)
 
+fn labeled() -> tuple[Counter, str]:
+  ```
+  title: Return an owned counter with its label
+  ```
+  return make(), "counter"
+
 fn use() -> none:
   ```
   title: use
   ```
-  counter: Counter = make()
+  pair: auto = labeled()
+  assert pair[1] == "counter"
+  counter: Counter = pair[0]
   watcher: weak[Counter] = downgrade(counter)
   assert not is_null(upgrade(watcher))
   alias: Counter = counter

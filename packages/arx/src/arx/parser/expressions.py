@@ -633,6 +633,33 @@ class ExpressionParserMixin(ParserMixinBase):
         self.tokens.get_next_token()
         return result
 
+    def parse_tuple_tail(
+        self, first: astx.AST, loc: astx.SourceLocation, *, grouped: bool
+    ) -> astx.TupleExpr:
+        """
+        title: Finish a comma-separated tuple in parentheses or a return.
+        parameters:
+          first: Already parsed first element.
+          loc: Start of the tuple.
+          grouped: Whether parentheses allow continuation lines.
+        returns: Tuple with its elements in source order.
+        """
+        elements = [cast(astx.Expr, first)]
+        while self._is_operator(","):
+            comma = self.tokens.cur_tok.location
+            self._consume_operator(",")
+            token = self.tokens.cur_tok
+            if grouped and self._is_operator(")"):
+                break
+            if not grouped and (
+                token.kind in (TokenKind.indent, TokenKind.eof)
+                or token.location.line != comma.line
+                or self._is_operator(";")
+            ):
+                break
+            elements.append(cast(astx.Expr, self.parse_expression()))
+        return astx.TupleExpr(tuple(elements), loc=loc)
+
     def parse_paren_expr(self) -> astx.AST:
         """
         title: Parse a grouped expression across continuation lines.
@@ -641,8 +668,14 @@ class ExpressionParserMixin(ParserMixinBase):
         previous_layout = self.tokens.ignore_indentation
         self.tokens.ignore_indentation = True
         try:
+            loc = self.tokens.cur_tok.location
             self._consume_operator("(")
-            expr = self.parse_expression()
+            if self._is_operator(")"):
+                expr: astx.AST = astx.TupleExpr((), loc=loc)
+            else:
+                expr = self.parse_expression()
+                if self._is_operator(","):
+                    expr = self.parse_tuple_tail(expr, loc, grouped=True)
         finally:
             # The token after ')' belongs to the surrounding layout.
             self.tokens.ignore_indentation = previous_layout

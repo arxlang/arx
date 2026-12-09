@@ -108,6 +108,11 @@ def class_resource_kind(type_: astx.DataType | None) -> ResourceKind | None:
       type_: Resolved type to examine.
     returns: Strong or weak resource category, if applicable.
     """
+    if isinstance(type_, astx.TupleType) and any(
+        tuple_element_resource(cast(astx.DataType, item)) is not None
+        for item in type_.element_types
+    ):
+        return ResourceKind.CLASS
     if isinstance(type_, astx.CallableType):
         return ResourceKind.CALLABLE
     if isinstance(type_, astx.WeakClassType):
@@ -118,6 +123,44 @@ def class_resource_kind(type_: astx.DataType | None) -> ResourceKind | None:
     ):
         return ResourceKind.CLASS
     return None
+
+
+@private
+@typechecked
+def tuple_element_resource(type_: astx.DataType) -> ResourceKind | None:
+    """
+    title: Resolve the lifetime operation for an immutable tuple slot.
+    parameters:
+      type_: The concrete type stored in the slot.
+    returns: Owned resource category or None for a value stored inline.
+    """
+    if is_string_type(type_):
+        return ResourceKind.STRING
+    if isinstance(type_, (astx.ListType, astx.Bytes, astx.RuntimeSetType)):
+        return ResourceKind.LIST
+    if isinstance(type_, astx.SeriesType):
+        return ResourceKind.SERIES
+    if isinstance(type_, astx.DataFrameType):
+        return ResourceKind.DATAFRAME
+    return class_resource_kind(type_)
+
+
+@private
+@typechecked
+def tuple_element_supported(type_: astx.DataType) -> bool:
+    """
+    title: Check whether a tuple can carry this value across a return.
+    parameters:
+      type_: Resolved position type.
+    returns: Whether the value has a supported layout and lifetime.
+    """
+    return (
+        is_numeric_type(type_)
+        or is_boolean_type(type_)
+        or is_temporal_type(type_)
+        or isinstance(type_, astx.TupleType)
+        or tuple_element_resource(type_) is not None
+    )
 
 
 @public
@@ -1555,18 +1598,7 @@ def is_assignable(
         value,
         astx.TupleType,
     ):
-        if len(target.element_types) != len(value.element_types):
-            return False
-        return all(
-            is_assignable(
-                cast(astx.DataType, target_member),
-                cast(astx.DataType, value_member),
-            )
-            for target_member, value_member in zip(
-                target.element_types,
-                value.element_types,
-            )
-        )
+        return same_type(target, value)
     if isinstance(target, astx.RuntimeSetType) or isinstance(
         value, astx.RuntimeSetType
     ):
@@ -1775,6 +1807,13 @@ def substitute_type(
                 for item in type_.element_types
             ],
             size=type_.size,
+        )
+    if isinstance(type_, astx.TupleType):
+        return astx.TupleType(
+            [
+                substitute_type(cast(astx.DataType, item), bindings)
+                for item in type_.element_types
+            ]
         )
     if isinstance(type_, astx.NullableType):
         return astx.NullableType(substitute_type(type_.value_type, bindings))

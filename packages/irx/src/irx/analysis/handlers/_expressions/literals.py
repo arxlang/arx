@@ -74,6 +74,7 @@ from irx.analysis.text import (
     text_error,
 )
 from irx.analysis.types import (
+    class_resource_kind,
     common_numeric_type,
     display_type_name,
     is_assignable,
@@ -83,6 +84,8 @@ from irx.analysis.types import (
     is_string_type,
     is_temporal_type,
     same_type,
+    tuple_element_resource,
+    tuple_element_supported,
 )
 from irx.analysis.validation import validate_assignment
 from irx.builtins.collections.list import (
@@ -328,6 +331,40 @@ class ExpressionLiteralVisitorMixin(SemanticVisitorMixinBase):
                 code=DiagnosticCodes.SEMANTIC_INVALID_OWNERSHIP,
             )
 
+    @SemanticAnalyzerCore.visit.dispatch
+    def visit(self, node: astx.TupleExpr) -> None:
+        """
+        title: Resolve ordered tuple slots and their ownership.
+        parameters:
+          node: Tuple expression being constructed.
+        """
+        members: list[astx.ExprType] = []
+        for element in node.elements:
+            self.visit(element)
+            if not self._require_value_expression(
+                element, context="tuple element"
+            ):
+                return
+            member = self._expr_type(element)
+            if member is None:
+                return
+            if not tuple_element_supported(member):
+                self.context.diagnostics.add(
+                    "unsupported tuple element type "
+                    f"{display_type_name(member)}",
+                    node=element,
+                    code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+                )
+                return
+            members.append(member)
+        type_ = astx.TupleType(members)
+        self._set_type(node, type_)
+        kind = class_resource_kind(type_)
+        if kind is not None:
+            self._set_resource_ownership(
+                node, ResourceOwnership(kind, OwnershipKind.OWNED)
+            )
+
     def analyze_element_sequence_literal(self, node: astx.AST) -> None:
         """
         title: Analyze the elements of a sequence literal.
@@ -343,7 +380,13 @@ class ExpressionLiteralVisitorMixin(SemanticVisitorMixinBase):
             type_ for type_ in types if type_ is not None
         ]
         if isinstance(node, astx.LiteralTuple):
-            self._set_type(node, astx.TupleType(concrete))
+            tuple_type = astx.TupleType(concrete)
+            self._set_type(node, tuple_type)
+            kind = class_resource_kind(tuple_type)
+            if kind is not None:
+                self._set_resource_ownership(
+                    node, ResourceOwnership(kind, OwnershipKind.OWNED)
+                )
         elif isinstance(node, astx.LiteralList):
             unique: list[astx.ExprType] = []
             for member in concrete:
@@ -1309,6 +1352,7 @@ class ExpressionLiteralVisitorMixin(SemanticVisitorMixinBase):
         info.sequence_access = None
         info.normalized_collection = None
         info.tensor_index = None
+        info.tuple_index = None
         info.constant_list_elements = None
         if info.resolved_text_operation is not None:
             info.resource_ownership = None
@@ -1327,6 +1371,39 @@ class ExpressionLiteralVisitorMixin(SemanticVisitorMixinBase):
                 if not isinstance(index, astx.LiteralNone):
                     self.visit(index)
             self._set_type(node, value_type)
+            return
+        if isinstance(value_type, astx.TupleType):
+            self.visit(node.index)
+            index = numeric_constant(node.index)
+            if (
+                node.is_slice
+                or type(index) is not int
+                or not is_integer_type(self._expr_type(node.index))
+            ):
+                self.context.diagnostics.add(
+                    "tuple access requires a constant integer index",
+                    node=node.index if not node.is_slice else node,
+                    code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+                )
+                return
+            size = len(value_type.element_types)
+            if not -size <= index < size:
+                self.context.diagnostics.add(
+                    f"tuple index {index} outside a tuple of length {size}",
+                    node=node.index,
+                    code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+                )
+                return
+            info.tuple_index = index % size
+            member = cast(
+                astx.DataType, value_type.element_types[info.tuple_index]
+            )
+            self._set_type(node, member)
+            kind = tuple_element_resource(member)
+            if kind is not None:
+                self._set_resource_ownership(
+                    node, ResourceOwnership(kind, OwnershipKind.OWNED)
+                )
             return
         if isinstance(value_type, astx.SchemaMapType):
             self.visit(node.index)

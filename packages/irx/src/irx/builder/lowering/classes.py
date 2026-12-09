@@ -176,14 +176,9 @@ class ClassVisitorMixin(FileVisitorMixin):
                     node, status, error, code="ARX-RUNTIME-CLASS-001"
                 )
             return
-        if (
-            ownership is not None
-            and ownership.resource_kind in ARROW_RESOURCES
-        ):
+        if kind in ARROW_RESOURCES:
             prefix = (
-                "table"
-                if ownership.resource_kind is ResourceKind.DATAFRAME
-                else "chunked_array"
+                "table" if kind is ResourceKind.DATAFRAME else "chunked_array"
             )
             function = self.require_runtime_symbol(
                 "dataframe", f"irx_arrow_{prefix}_{operation}"

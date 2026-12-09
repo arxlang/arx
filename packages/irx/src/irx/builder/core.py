@@ -52,6 +52,7 @@ from irx.analysis.resolved_nodes import (
 )
 from irx.analysis.types import (
     bit_width,
+    class_resource_kind,
     float_promotion_width_for_integer_width,
     is_boolean_type,
     is_float_type,
@@ -1519,6 +1520,19 @@ class VisitorCore(StringIRMixin, BuilderVisitor):
             return None
         if isinstance(type_, (astx.TypeDescriptorType, astx.SchemaMapType)):
             return self._llvm.OPAQUE_POINTER_TYPE
+        if isinstance(type_, astx.TupleType):
+            members = [
+                self._llvm_type_for_ast_type(cast(astx.DataType, member))
+                for member in type_.element_types
+            ]
+            if any(member is None for member in members):
+                return None
+            fields = cast(list[ir.Type], members)
+            if class_resource_kind(type_) is not None:
+                return ir.LiteralStructType(
+                    [self._llvm.OPAQUE_POINTER_TYPE, *fields]
+                ).as_pointer()
+            return ir.LiteralStructType(fields)
         if isinstance(type_, astx.RangeType):
             count_width = (
                 128

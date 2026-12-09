@@ -226,6 +226,12 @@
         "extern"
       ]
     },
+    "tuples": {
+      "type": "tuple[T1, T2, ...] with a fixed number of positions",
+      "expression": "(), (value,), or (first, second, ...)",
+      "return": "return first, second is equivalent to return (first, second)",
+      "subscript": "one constant integer index"
+    },
     "annotations": {
       "start": "@<",
       "end": ">",
@@ -389,6 +395,7 @@
       "set",
       "range",
       "sequence",
+      "tuple",
       "iterable",
       "iterator",
       "series",

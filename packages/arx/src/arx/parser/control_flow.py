@@ -593,5 +593,8 @@ class ControlFlowParserMixin(ParserMixinBase):
         ):
             return astx.FunctionReturn(astx.LiteralNone(), loc=return_loc)
 
+        loc = self.tokens.cur_tok.location
         value = self.parse_expression()
+        if self._is_operator(","):
+            value = self.parse_tuple_tail(value, loc, grouped=False)
         return astx.FunctionReturn(cast(astx.DataType, value), loc=return_loc)
