@@ -190,7 +190,9 @@ Duplicate, conflicting, unsupported, and target-inappropriate modifiers are
 errors. Fields also support their existing visibility/storage policies through
 inline groups. Class modifiers follow the optional base list after `::`. A
 preceding `@<...>` declares parameters local to this class. Supply static
-arguments for a generic base with `Base<T>`. See [classes](classes.md).
+arguments for a generic base with `Base<@{T}>`. Use `@{T}` in type and value
+positions and `@{self.field.type}` in a method signature. See
+[classes](classes.md).
 
 Functions remain keyword-first: `fn name(...) -> [modifiers ::] T:`. The
 optional group controls the callable declaration, not the return type. Module
@@ -219,7 +221,7 @@ function values, and closures are not introduced by these changes.
 
 ```arx
 @<T: i32 | f64>
-fn identity(value: T) -> T:
+fn identity(value: @{T}) -> @{T}:
   return value
 ```
 

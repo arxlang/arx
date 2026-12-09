@@ -87,7 +87,7 @@ fn increment_local(
   return value
 
 @<T: int32 | int64>
-fn fixed_identity(value: const :: T) -> T:
+fn fixed_identity(value: const :: @{T}) -> @{T}:
   result: const :: auto = value
   return result
 

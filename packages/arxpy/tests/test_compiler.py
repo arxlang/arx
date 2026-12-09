@@ -425,8 +425,8 @@ fn main() -> i32:
         ("class Example:", 4),
         ("assert true", 4),
         ("@decorate\nfn native(value: i32) -> i32", 4),
-        ("@<T: i32>\nextern native(value: T) -> T", 5),
-        ("@<T: i32>\nfn native(value: T) -> T:\n  return value", 5),
+        ("@<T: i32>\nextern native(value: @{T}) -> @{T}", 5),
+        ("@<T: i32>\nfn native(value: @{T}) -> @{T}:\n  return value", 5),
     ],
 )
 def test_interface_string_grammar(declaration: str, line: int) -> None:
@@ -447,7 +447,10 @@ def test_interface_string_grammar(declaration: str, line: int) -> None:
 
 @pytest.mark.parametrize(
     ("signature", "line"),
-    [("fn native() -> i32", 4), ("@<T: i32>\nfn native(value: T) -> T", 5)],
+    [
+        ("fn native() -> i32", 4),
+        ("@<T: i32>\nfn native(value: @{T}) -> @{T}", 5),
+    ],
 )
 def test_interface_string_has_no_native_provider(
     signature: str, line: int
@@ -544,9 +547,10 @@ def test_imported_universal_function(tmp_path: Path) -> None:
     """
     (tmp_path / "library.x").write_text(
         "```\ntitle: Universal functions\n```\n"
-        "@<T: Type>\nfn hidden(v: T) -> private :: T:\n  return v\n"
-        "@<T>\nfn forward(v: T) -> public :: T:\n  return hidden<T>(v)\n"
-        "@<T>\nfn count(v: T) -> public :: i64:\n  return len(v)\n",
+        "@<T: Type>\nfn hidden(v: @{T}) -> private :: @{T}:\n  return v\n"
+        "@<T>\nfn forward(v: @{T}) -> public :: @{T}:\n"
+        "  return hidden<@{T}>(v)\n"
+        "@<T>\nfn count(v: @{T}) -> public :: i64:\n  return len(v)\n",
         encoding="utf-8",
     )
     entry = tmp_path / "main.x"
@@ -576,16 +580,16 @@ def test_compile_class_specialization(tmp_path: Path) -> None:
         MODULE_DOCSTRING
         + """@<T: i32 | i64>
 class Box:
-  value: T
+  value: @{T}
 
-  fn __init__(self, value: T = 7) -> none:
+  fn __init__(self, value: @{T} = 7) -> none:
     self.value = value
 
-  fn get(self) -> T:
+  fn get(self) -> @{T}:
     return self.value
 
 @<U: i32>
-class Child(Box<U>):
+class Child(Box<@{U}>):
   marker: i32
 
 fn main() -> i32:

@@ -128,6 +128,13 @@ import (rooted as package_sqrt, exponentiated, shifted) from demo_arx_math
 import sqrt as direct_sqrt from stdlib.math
 import (Schema, BatchBuilder, IPCReader, IPCWriter) from stdlib.arrow
 
+@<T>
+class Reading:
+  sample: @{T}
+
+  fn read(self) -> @{self.sample.type}:
+    return self.sample
+
 fn sqrt(value: f64) -> f64:
   return -1.0
 
@@ -143,6 +150,9 @@ fn append_value(builder: BatchBuilder, col: i32, value: nullable[f64]) -> none:
   return none
 
 fn main() -> i32:
+  reading: Reading[i32] = Reading()
+  reading.sample = 37
+  assert reading.read() == 37
   value: f64 = 4.0
   assert package_sqrt(value=value) == direct_sqrt(value)
   assert sqrt(value) == -1.0

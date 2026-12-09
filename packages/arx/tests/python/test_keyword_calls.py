@@ -142,11 +142,11 @@ class Derived(Base):
   fn select(self, key: i32) -> i32:
     return key + 1
   @<T: i64>
-  fn select(self, key: i32) -> T:
-    return cast(key, T)
+  fn select(self, key: i32) -> @{T}:
+    return cast(key, @{T})
   @<T: f64>
-  fn select(self, key: i32) -> T:
-    return cast(key, T)
+  fn select(self, key: i32) -> @{T}:
+    return cast(key, @{T})
 class Math:
   fn combine(a: i32, b: i32 = 3) -> static :: i32:
     return a * 10 + b
@@ -155,10 +155,10 @@ class Math:
   fn choose(self, decimal: f64) -> i32:
     return 9
   @<T: i32 | f64>
-  fn echo(self, value: T, copy: T = value, marker: i32 = 0) -> T:
+  fn echo(self, value: @{T}, copy: @{T} = value, marker: i32 = 0) -> @{T}:
     return copy
 @<T: i32 | f64>
-fn first(a: T, b: i32, c: T = a) -> T:
+fn first(a: @{T}, b: i32, c: @{T} = a) -> @{T}:
   return c
 fn main() -> i32:
   base: Base = Derived()
@@ -207,11 +207,11 @@ def test_explicit_method_template_overload_errors(
   fn raw(self, key: i32) -> i32:
     return key
   @<T: i32 | i64>
-  fn read(self, key: i32) -> T:
-    return cast(key, T)
+  fn read(self, key: i32) -> @{{T}}:
+    return cast(key, @{{T}})
   @<T: i32 | f64>
-  fn read(self, key: i32) -> T:
-    return cast(key, T)
+  fn read(self, key: i32) -> @{{T}}:
+    return cast(key, @{{T}})
 fn main() -> i32:
   reader: Reader = Reader()
   {call}

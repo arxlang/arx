@@ -3,7 +3,7 @@ title: Template example
 summary: Demonstrates compile-time template specialization for functions.
 ```
 @<T: i32 | f64>
-fn add(lhs: T, rhs: T) -> T:
+fn add(lhs: @{T}, rhs: @{T}) -> @{T}:
   ```
   title: add
   summary: Adds two values that share the same template-bound type.

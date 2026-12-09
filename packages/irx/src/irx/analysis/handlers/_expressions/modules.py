@@ -768,6 +768,49 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
         self._set_type(node, FailedInferenceType())
 
     @SemanticAnalyzerCore.visit.dispatch
+    def visit(self, node: astx.TemplateValueRef) -> None:
+        """
+        title: Resolve the compile-time binding in its declaring scope.
+        parameters:
+          node: Marked value reference.
+        """
+        function = self.context.current_function
+        concrete = (
+            next(
+                (
+                    p.type_
+                    for p in function.template_bindings
+                    if p.name == node.name
+                ),
+                None,
+            )
+            if function is not None
+            else None
+        )
+        owner = self.context.current_class
+        resolver = self.context.annotations
+        if concrete is None and owner is not None and resolver is not None:
+            bound = resolver.applications.get((owner.module_key, owner.name))
+            if bound is not None:
+                concrete = next(
+                    (t for name, t in bound.arguments if name == node.name),
+                    None,
+                )
+        if concrete is not None and not isinstance(
+            concrete, (astx.AnnotationGroup, astx.Literal)
+        ):
+            self._semantic(node).static_metadata = StaticMetadata(
+                describe_type(concrete, node, self.context), node.loc
+            )
+            self._set_type(node, astx.TypeDescriptorType())
+            return
+        self.context.diagnostics.add(
+            f"no template parameter named '{node.name}'",
+            node=node,
+        )
+        self._set_type(node, FailedInferenceType())
+
+    @SemanticAnalyzerCore.visit.dispatch
     def visit(self, node: astx.Identifier) -> None:
         """
         title: Visit Identifier nodes.
@@ -896,36 +939,6 @@ class ExpressionModuleVisitorMixin(SemanticVisitorMixinBase):
                 self._set_module(node, module)
             return
 
-        function = self.context.current_function
-        concrete = (
-            next(
-                (
-                    p.type_
-                    for p in function.template_bindings
-                    if p.name == node.name
-                ),
-                None,
-            )
-            if function is not None
-            else None
-        )
-        owner = self.context.current_class
-        resolver = self.context.annotations
-        if concrete is None and owner is not None and resolver is not None:
-            bound = resolver.applications.get((owner.module_key, owner.name))
-            if bound is not None:
-                concrete = next(
-                    (t for name, t in bound.arguments if name == node.name),
-                    None,
-                )
-        if concrete is not None and not isinstance(
-            concrete, (astx.AnnotationGroup, astx.Literal)
-        ):
-            info.static_metadata = StaticMetadata(
-                describe_type(concrete, node, self.context), node.loc
-            )
-            self._set_type(node, astx.TypeDescriptorType())
-            return
         binding = self.bindings.resolve(node.name)
         if binding and binding.kind in {
             "annotation_class",

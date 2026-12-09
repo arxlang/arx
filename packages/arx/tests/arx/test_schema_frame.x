@@ -81,10 +81,10 @@ fn test_record_and_construction_failure() -> none:
 
 @<**FIELDS>
 class Settings:
-  **FIELDS
+  **@{FIELDS}
 
-  fn __init__(self, **fields: FIELDS) -> none:
-    for key in FIELDS:
+  fn __init__(self, **fields: @{FIELDS}) -> none:
+    for key in @{FIELDS}:
       self[key] = fields[key]
 
 

@@ -233,7 +233,7 @@ supported. Numeric elements are signed/unsigned 8-64-bit integers or
 
 ```arx
 @<T: i32 | i64 | f64>
-fn first(values: sequence[T]) -> T:
+fn first(values: sequence[@{T}]) -> @{T}:
   return values[0]
 ```
 

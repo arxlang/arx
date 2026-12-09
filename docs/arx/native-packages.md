@@ -153,8 +153,8 @@ title: Package-owned sample interface
 
 @<ELEMENT>
 class Samples:
-  fn __init__(self, initial: ELEMENT) -> none
-  fn read(self) -> ELEMENT
+  fn __init__(self, initial: @{ELEMENT}) -> none
+  fn read(self) -> @{ELEMENT}
 ````
 
 Set `native.version = 2` and map the module to its usual artifact feature. Each

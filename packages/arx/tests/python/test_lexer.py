@@ -322,7 +322,7 @@ def test_get_tok_template_parameter_block() -> None:
     title: Test tokenization for template parameter blocks.
     """
     ArxIO.string_to_buffer(
-        "@<T: i32 | f64>\nfn add(value: T) -> T:\n  return value\n"
+        "@<T: i32 | f64>\nfn add(value: @{T}) -> @{T}:\n  return value\n"
     )
     lexer = Lexer()
 

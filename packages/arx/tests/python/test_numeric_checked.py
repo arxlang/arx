@@ -614,7 +614,7 @@ assert minimum64 == -9223372036854775808
 """
     definitions = """import math from stdlib
 @<T: i8 | i16 | i32 | i64>
-fn choose(value: T, other: T = 3) -> T:
+fn choose(value: @{T}, other: @{T} = 3) -> @{T}:
   return math.min(value, other)
 """
     result = run_numeric(tmp_path, body, optimization, definitions)
@@ -970,7 +970,7 @@ def test_generic_union_bound_needs_no_runtime_storage(tmp_path: Path) -> None:
         "assert identity<i64>(9223372036854775807) == 9223372036854775807\n"
         "assert identity<f64>(1.0000000000000002) > 1.0",
         definitions="type Number = i64 | f64\n@<T: Number>\n"
-        "fn identity(value: T) -> T:\n  return value\n",
+        "fn identity(value: @{T}) -> @{T}:\n  return value\n",
     )
     assert result.returncode == 0, result.stderr
 
@@ -990,7 +990,7 @@ def test_exact_decimal_literals_across_contexts(
     definitions = (
         "type Floating = f32 | f64\n"
         "@<T: Floating>\n"
-        "fn precise() -> T:\n"
+        "fn precise() -> @{T}:\n"
         f"  return {exact}\n"
         "fn default_value(value: f32 = " + exact + ") -> f32:\n"
         "  return value\n"
@@ -1042,7 +1042,7 @@ def test_template_union_result_checks_operand_overflow(tmp_path: Path) -> None:
         tmp_path,
         "add<i8, i8>(127, 1)\nprint(123)",
         definitions="type Signed = i8 | i64\n@<A: Signed, B: Signed>\n"
-        "fn add(x: A, y: B) -> Signed:\n  return x + y\n",
+        "fn add(x: @{A}, y: @{B}) -> Signed:\n  return x + y\n",
     )
     assert result.returncode != 0
     report = parse_exception_output(result.stderr)

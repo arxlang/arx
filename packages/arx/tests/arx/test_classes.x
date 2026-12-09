@@ -203,31 +203,31 @@ class Cell(BaseCounter):
   ```
   title: Store an item with the type supplied by the caller
   ```
-  item: value_type
+  item: @{value_type}
 
-  fn __init__(self, item: value_type) -> none:
+  fn __init__(self, item: @{value_type}) -> none:
     self.item = item
 
-  fn read(self) -> value_type:
-    stored: value_type = self.item
+  fn read(self) -> @{value_type}:
+    stored: @{value_type} = self.item
     return stored
 
 @<value_type>
 class Reading(BaseCounter):
-  measurement: value_type
+  measurement: @{value_type}
 
-  fn measure(self) -> value_type:
+  fn measure(self) -> @{value_type}:
     return self.measurement
 
 @<T>
-class CountedCell(Reading<T>):
+class CountedCell(Reading<@{T}>):
   ```
   title: Count reads while retaining the typed base storage
   ```
   reads: i32
 
 @<T>
-class WideCell(CountedCell<T>):
+class WideCell(CountedCell<@{T}>):
   ```
   title: Forward the type parameter to inherited members
   ```
@@ -237,13 +237,13 @@ class Meter(BaseCounter):
   ```
   title: Store a typed count alongside an ordinary inherited field
   ```
-  ticks: COUNT
+  ticks: @{COUNT}
 
 
 @<key, value>
 class Entry:
-  key: key
-  value: value
+  key: @{key}
+  value: @{value}
 
 fn test_annotation_contracts() -> none:
   ```
@@ -275,16 +275,16 @@ fn test_annotation_contracts() -> none:
 
 @<T, N: Value[i64]>
 class Window:
-  fill: T
+  fill: @{T}
 
-  fn __init__(self, fill: T) -> none:
+  fn __init__(self, fill: @{T}) -> none:
     self.fill = fill
 
   fn width(self) -> i64:
-    return N
+    return @{N}
 
   fn forward(self) -> i64:
-    other: Window[T, N] = Window(self.fill)
+    other: Window[@{T}, @{N}] = Window(self.fill)
     return other.width()
 
 
@@ -297,7 +297,7 @@ fn combine(number: i32, strict: bool, extra: i32) -> i32:
 class Mapper:
   calls: i32
 
-  fn map(self, *args: ARGS, **kwargs: KWARGS) -> R:
+  fn map(self, *args: @{ARGS}, **kwargs: @{KWARGS}) -> @{R}:
     return combine(*args, **kwargs)
 
 
@@ -320,7 +320,7 @@ fn test_shape_values() -> none:
 class PackCounter:
   count: i32
 
-  fn zero(self, *args: ARGS, **kwargs: KWARGS) -> i32:
+  fn zero(self, *args: @{ARGS}, **kwargs: @{KWARGS}) -> i32:
     return self.count
 
 fn test_imported_specializations() -> none:
@@ -380,10 +380,10 @@ class Rectangle:
   marker: i32
 
   fn size(self) -> i64:
-    return area(*DIMS)
+    return area(*@{DIMS})
 
 @<*EXTENTS: Value[i64]>
-class WideRectangle(Rectangle<*EXTENTS>):
+class WideRectangle(Rectangle<*@{EXTENTS}>):
   tag: i32
 
 fn test_forward_static_extents() -> none:

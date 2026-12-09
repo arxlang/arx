@@ -4,7 +4,7 @@ summary: One generic consumer over lists, tensors, ranges, and typed columns.
 ```
 
 @<T: i32 | i64 | f64>
-fn first(values: sequence[T]) -> T:
+fn first(values: sequence[@{T}]) -> @{T}:
   ```
   title: Read the first item without converting or copying the collection.
   ```
@@ -21,14 +21,14 @@ fn runtime_item(values: tensor[i64, ...], index: i64) -> i64:
   return values[index]
 
 @<T: i32 | i64 | f64>
-fn column_first(values: series[T]) -> T:
+fn column_first(values: series[@{T}]) -> @{T}:
   ```
   title: Infer template variables nested in Series declarations.
   ```
   return first(values)
 
 @<T: i32 | i64 | f64>
-fn list_first(values: &list[T]) -> T:
+fn list_first(values: &list[@{T}]) -> @{T}:
   ```
   title: Infer template variables nested in owned list declarations.
   ```
@@ -37,7 +37,7 @@ fn list_first(values: &list[T]) -> T:
   return values[0]
 
 @<T: i32 | i64 | f64>
-fn nullable_first(values: sequence[nullable[T]]) -> nullable[T]:
+fn nullable_first(values: sequence[nullable[@{T}]]) -> nullable[@{T}]:
   ```
   title: Preserve the column validity contract separately from numeric bits.
   ```

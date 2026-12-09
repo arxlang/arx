@@ -171,16 +171,21 @@ class PackExpansion(Identifier):
     title: A reference to a method parameter pack in a forwarding call.
     attributes:
       kind: Structural node kind.
+      template: Whether the source is a static template pack.
     """
 
-    def __init__(self, name: str, *, loc: SourceLocation) -> None:
+    def __init__(
+        self, name: str, *, loc: SourceLocation, template: bool = False
+    ) -> None:
         """
         title: Locate a reference to a positional or named pack.
         parameters:
           name: Source name of the pack parameter.
           loc: Start of the expansion.
+          template: Whether expansion uses the template namespace.
         """
         super().__init__(name, loc=loc)
+        self.template: bool = template
         self.kind: ASTKind = ASTKind.PackExpansionKind
 
 

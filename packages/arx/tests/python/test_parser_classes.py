@@ -637,7 +637,7 @@ def test_annotation_arguments_preserve_shape_and_location() -> None:
     """
     tree = _parse_module(
         "type Pair[Any, second: Any]\n"
-        "@<FIRST, SECOND,>\nclass Sample(Parent):\n  value: SECOND\n"
+        "@<FIRST, SECOND,>\nclass Sample(Parent):\n  value: @{SECOND}\n"
         "fn read(x: Sample[\n  list[i32],\n  i64 | none,\n]) -> i32:\n"
         "  return 0\n"
     )
@@ -676,7 +676,7 @@ def test_located_class_application() -> None:
     title: Keep class constraints and locate nested and signed operands.
     """
     module = _parse_module("""@<T: Type, S: i16 | i32, N: Value[i8]>
-class Child(pkg.Base<Box[S], -2, T>):
+class Child(pkg.Base<Box[@{S}], -2, @{T}>):
   size: i32
 
 fn main() -> i32:
@@ -697,7 +697,7 @@ fn main() -> i32:
     nested, number, _ = base.application.arguments
     assert isinstance(nested, astx.AnnotationApply)
     assert isinstance(number, astx.LiteralInteger) and number.value == -2
-    assert number.loc.col == 30
+    assert number.loc.col == 33
     call = main.body.nodes[0].value
     assert isinstance(call, astx.ClassConstruct)
     assert isinstance(call.specialization, astx.AnnotationApply)

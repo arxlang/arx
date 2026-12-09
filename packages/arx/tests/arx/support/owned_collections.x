@@ -10,10 +10,10 @@ class MySeries:
   ```
   title: An instance-sized column of independently owned values
   ```
-  values: private :: list[T]
+  values: private :: list[@{T}]
   limit: private :: i64 = -1
 
-  fn __init__(self, values: &list[T]) -> none:
+  fn __init__(self, values: &list[@{T}]) -> none:
     ```
     title: Copy the caller's scalar values into the column
     ```
@@ -25,24 +25,24 @@ class MySeries:
     ```
     return len(self.values)
 
-  fn get(self, index: i64) -> T:
+  fn get(self, index: i64) -> @{T}:
     ```
     title: Read one element with checked bounds
     ```
     return self.values[index]
 
-  fn replace(self, values: &list[T]) -> none:
+  fn replace(self, values: &list[@{T}]) -> none:
     ```
     title: Publish an independent copy for all aliases of this series
     ```
     self.values = copy(values)
 
-  fn snapshot(self) -> MySeries[T]:
+  fn snapshot(self) -> MySeries[@{T}]:
     ```
     title: Copy the values and preserve the capacity policy
     ```
-    empty: list[T] = []
-    result: MySeries[T] = MySeries(&empty)
+    empty: list[@{T}] = []
+    result: MySeries[@{T}] = MySeries(&empty)
     result.values = copy(self.values)
     result.limit = self.limit
     return result
@@ -53,23 +53,23 @@ class MySeries:
     ```
     self.limit = limit
 
-  fn appended(self, value: T) -> MySeries[T]:
+  fn appended(self, value: @{T}) -> MySeries[@{T}]:
     ```
     title: Prepare an independent column including one more value
     ```
     if self.limit >= 0 and self.size() >= self.limit:
       raise ValueError("column capacity exceeded")
-    values: list[T] = copy(self.values)
+    values: list[@{T}] = copy(self.values)
     values.append(value)
-    empty: list[T] = []
-    result: MySeries[T] = MySeries(&empty)
+    empty: list[@{T}] = []
+    result: MySeries[@{T}] = MySeries(&empty)
     result.values = values
     result.limit = self.limit
     return result
 
   fn __slice__(
     self, start: i64 = 0, stop: i64 = self.size(), step: i64 = 1
-  ) -> MySeries[T]:
+  ) -> MySeries[@{T}]:
     ```
     title: Copy a contiguous slice of the owned values
     parameters:
@@ -91,12 +91,12 @@ class MySeries:
       begin = 0
     if end > size:
       end = size
-    values: list[T] = []
+    values: list[@{T}] = []
     while begin < end:
       values.append(self.values[begin])
       begin = begin + 1
-    empty: list[T] = []
-    result: MySeries[T] = MySeries(&empty)
+    empty: list[@{T}] = []
+    result: MySeries[@{T}] = MySeries(&empty)
     result.values = values
     result.limit = self.limit
     return result
@@ -107,17 +107,17 @@ class MyTensor:
   ```
   title: Fixed-rank row-major tensor
   ```
-  data: private :: list[T]
-  rows: const :: i32 = ROWS
-  cols: const :: i32 = COLS
+  data: private :: list[@{T}]
+  rows: const :: i32 = @{ROWS}
+  cols: const :: i32 = @{COLS}
 
-  fn __init__(self, values: &list[T]) -> none:
+  fn __init__(self, values: &list[@{T}]) -> none:
     ```
     title: Validate the rectangular shape before copying any data
     ```
-    if ROWS < 0 or COLS < 0:
+    if @{ROWS} < 0 or @{COLS} < 0:
       raise ValueError("negative tensor extent")
-    if len(values) != cast(ROWS, i64) * cast(COLS, i64):
+    if len(values) != cast(@{ROWS}, i64) * cast(@{COLS}, i64):
       raise ValueError("tensor shape does not match the input length")
     self.data = copy(values)
 
@@ -127,19 +127,19 @@ class MyTensor:
     ```
     return len(self.data)
 
-  fn get(self, index: i64) -> T:
+  fn get(self, index: i64) -> @{T}:
     ```
     title: Read a checked flat offset
     ```
     return self.data[index]
 
-  fn at(self, row: i64, col: i64) -> T:
+  fn at(self, row: i64, col: i64) -> @{T}:
     ```
     title: Read a coordinate after checking each axis
     ```
-    if row < 0 or row >= ROWS or col < 0 or col >= COLS:
+    if row < 0 or row >= @{ROWS} or col < 0 or col >= @{COLS}:
       raise IndexError("tensor coordinate out of bounds")
-    return self.data[row * cast(COLS, i64) + col]
+    return self.data[row * cast(@{COLS}, i64) + col]
 
 
 fn shape_size(shape: sequence[i64]) -> i64:
@@ -170,14 +170,14 @@ class Volume:
   ```
   title: Owned flat storage with an immutable arbitrary-rank shape
   ```
-  data: private :: list[T]
-  shape: const :: sequence[i64] = DIMS
+  data: private :: list[@{T}]
+  shape: const :: sequence[i64] = @{DIMS}
 
-  fn __init__(self, values: &list[T]) -> none:
+  fn __init__(self, values: &list[@{T}]) -> none:
     ```
     title: Check the extent product before copying the input
     ```
-    if len(values) != shape_size(DIMS):
+    if len(values) != shape_size(@{DIMS}):
       raise ValueError("tensor shape does not match the input length")
     self.data = copy(values)
 
@@ -199,7 +199,7 @@ class Volume:
     ```
     return len(self.data)
 
-  fn get(self, index: i64) -> T:
+  fn get(self, index: i64) -> @{T}:
     ```
     title: Read one checked flat offset
     ```

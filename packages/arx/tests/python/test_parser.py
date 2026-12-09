@@ -1908,7 +1908,7 @@ def test_nullable_union_alias_remains_a_membership_domain() -> None:
     tree = _parse_module(
         "type Maybe = i64 | none | none\n"
         "@<T: Maybe>\n"
-        "fn check(value: T) -> bool:\n"
+        "fn check(value: @{T}) -> bool:\n"
         "  return true\n"
     )
     (function,) = tree.nodes
@@ -2400,7 +2400,7 @@ def test_auto_remains_a_value_identifier_and_inference_marker() -> None:
         "class Auto:\n  auto: auto = 1\n"
         "type auto_type = i32\n"
         "@<auto_T: auto_type>\n"
-        "fn identity(auto: auto_T) -> auto_T:\n  return auto\n"
+        "fn identity(auto: @{auto_T}) -> @{auto_T}:\n  return auto\n"
         "fn auto(value: auto_type) -> auto_type:\n  return value\n"
         "fn apply() -> i32:\n  auto: auto = auto(1)\n  return auto\n"
     )
@@ -2464,10 +2464,10 @@ def test_multiline_callable_headers_keep_body_and_sibling_boundaries() -> None:
         "class Calculator :: abstract:\n"
         "  @<T: i32 | i64>\n"
         "  fn calculate(\n"
-        "    value: const ::\n      T,\n"
-        "    other: var :: T =\n      value,\n"
+        "    value: const ::\n      @{T},\n"
+        "    other: var :: @{T} =\n      value,\n"
         "  )\n  ->\n"
-        "    public\n    static\n    ::\n    T\n  :\n"
+        "    public\n    static\n    ::\n    @{T}\n  :\n"
         "    ```\n    title: Calculate\n    ```\n"
         "    return other\n"
         "  fn abstract_read(\n    self,\n  ) ->\n"
@@ -2547,7 +2547,7 @@ def test_multiline_callable_headers_keep_body_and_sibling_boundaries() -> None:
             "Expected '<' or a decorator name",
         ),
         (
-            "class C:\n  @<T: i32>\n  fn f(self) -> abstract :: T",
+            "class C:\n  @<T: i32>\n  fn f(self) -> abstract :: @{T}",
             "template methods must define a body",
         ),
         (

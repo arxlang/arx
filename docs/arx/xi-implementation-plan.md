@@ -27,9 +27,9 @@ title: Typed boxes and mapper signatures
 
 @<T>
 class Box:
-  value: T
+  value: @{T}
 
-  fn __init__(self, value: T) -> none:
+  fn __init__(self, value: @{T}) -> none:
     self.value = value
 
 
@@ -39,8 +39,8 @@ class Base:
 
 @<[*Args], [**Kwargs], R>
 class Mapper(Base) :: public abstract:
-  fn description(self, *args: Args, **kwargs: Kwargs) -> public abstract :: str
-  fn map(self, *args: Args, **kwargs: Kwargs) -> public abstract :: R
+  fn description(self, *args: @{Args}, **kwargs: @{Kwargs}) -> public abstract :: str
+  fn map(self, *args: @{Args}, **kwargs: @{Kwargs}) -> public abstract :: @{R}
 
 
 fn example(mapper: Mapper[[i32], [strict: bool], bool]) -> bool:
@@ -66,7 +66,7 @@ fn example(mapper: Mapper[[i32], [strict: bool], bool]) -> bool:
   explicit. M5 adds multiple alternatives and rejects overlapping patterns,
   including matches on empty input. A class can declare just `@<[*Args], R>` if
   it only needs positional parameters.
-- `*args: Args` expands an ordered heterogeneous pack. `**kwargs: Kwargs`
+- `*args: @{Args}` expands an ordered heterogeneous pack. `**kwargs: @{Kwargs}`
   expands a pack of named, typed keyword-only parameters. The keyword group uses
   `Field*`: `[strict: bool, limit: i32]` gives two required keywords for that
   specialization and `[]` gives zero. Names bind independently of call order.
@@ -155,7 +155,7 @@ source in executable fixtures starts with its own Douki module docstring.
 # builtins/collections.xi
 @<ELEMENT>
 class list:
-  fn append(self, value: ELEMENT) -> i32
+  fn append(self, value: @{ELEMENT}) -> i32
 ```
 
 Ordinary classes also declare their own parameters. See the
@@ -355,10 +355,10 @@ M1 even if later milestones are postponed.
 
 ## M2. Declare a parameterized Arx class
 
-A package declares `@<RESULT>` before `class Attempt:` and uses `RESULT` for the
-stored result and the return type of `read()`. A subclass declares `@<ITEM>` and
-passes `ITEM` to `Attempt<ITEM>`. An importing application can construct the
-subclass with `str` and `i64` and read the corresponding concrete types. A
+A package declares `@<RESULT>` before `class Attempt:` and uses `@{RESULT}` for
+the stored result and the return type of `read()`. A subclass declares `@<ITEM>`
+and passes `ITEM` to `Attempt<@{ITEM}>`. An importing application can construct
+the subclass with `str` and `i64` and read the corresponding concrete types. A
 template with two parameters, such as `@<KEY, VALUE>`, can likewise use each
 parameter as the type of a separate field.
 
@@ -550,8 +550,8 @@ Applications construct a specialization and use its declared method.
 ```arx
 @<ELEMENT>
 class Samples:
-  fn __init__(self, initial: ELEMENT) -> none
-  fn read(self) -> ELEMENT
+  fn __init__(self, initial: @{ELEMENT}) -> none
+  fn read(self) -> @{ELEMENT}
 ```
 
 ```arx

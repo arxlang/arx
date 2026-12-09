@@ -233,6 +233,17 @@ class Identifier(DataTypeOps):
 
 @public
 @typechecked
+class TemplateValueRef(Identifier):
+    """
+    title: Read a template binding in value position by declaration scope.
+    attributes:
+      name: Spelling of the declared template parameter.
+      type_: Descriptor or compile-time value type.
+    """
+
+
+@public
+@typechecked
 class Variable(Identifier):
     """
     title: AST class for the variable usage.

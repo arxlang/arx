@@ -107,7 +107,7 @@ fn make_range() -> range:
   return range(4)
 
 @<T: i64 | u8>
-fn first_typed_range(values: range[T], fallback: T) -> T:
+fn first_typed_range(values: range[@{T}], fallback: @{T}) -> @{T}:
   ```
   title: Infer a template argument from a typed range
   ```

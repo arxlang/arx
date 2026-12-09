@@ -718,7 +718,7 @@ def scalar_module_ir() -> tuple[ArxBuilder, str]:
         "optional: nullable[i32] = none\n"
         "valid_false: nullable[bool] = false\n"
         "@<T: i32 | i64>\n"
-        "fn read_counter(value: T) -> i64:\n"
+        "fn read_counter(value: @{T}) -> i64:\n"
         "  return counter\n"
         "fn bump() -> none:\n"
         "  counter = counter + 1\n"
@@ -1528,7 +1528,7 @@ def test_literal_loop_runs_with_bounded_stack(
         dedent(
             """
             @<T: i32 | f64>
-            fn add(x: T, y: T) -> T:
+            fn add(x: @{T}, y: @{T}) -> @{T}:
               return x + y
 
             fn main() -> i32:
@@ -1715,7 +1715,7 @@ def test_contextual_float_arithmetic_translates_resolved_widths(
       generic: Whether the identity call infers its type from a generic bound.
     """
     identity = (
-        "@<T: f64>\nfn identity(value: T) -> T:\n"
+        "@<T: f64>\nfn identity(value: @{T}) -> @{T}:\n"
         if generic
         else "fn identity(value: f64) -> f64:\n"
     )
@@ -1724,13 +1724,13 @@ def test_contextual_float_arithmetic_translates_resolved_widths(
         + identity
         + "  return value\n"
         "@<T: f32 | f64>\n"
-        "fn generic(value: T) -> T:\n"
+        "fn generic(value: @{T}) -> @{T}:\n"
         "  return value\n"
         "fn returned() -> f64:\n"
         "  return -(1e100 + 2.0)\n"
         "class Bounds:\n"
         "  @<T: f64>\n"
-        "  fn echo(value: T) -> public static :: T:\n"
+        "  fn echo(value: @{T}) -> public static :: @{T}:\n"
         "    return value\n"
         "fn expression() -> f64:\n"
         "  value: f64 = 0.0 - 1.0\n"
@@ -2755,9 +2755,9 @@ def test_invalid_local_list_moves(body: str, message: str) -> None:
         ),
         (
             "@<T: i32>\n"
-            "fn consume(value: T) -> i64:\n"
-            "  src: list[T] = [value]\n"
-            "  dst: list[T] = src\n"
+            "fn consume(value: @{T}) -> i64:\n"
+            "  src: list[@{T}] = [value]\n"
+            "  dst: list[@{T}] = src\n"
             "  return len(src)\n"
             "fn main() -> i32:\n"
             "  return cast(consume<i32>(1), i32)\n"
@@ -2928,7 +2928,7 @@ def test_iterator_constraint_uses_exact_item_type() -> None:
     """
     ArxIO.string_to_buffer(
         "@<I: iterable[i64]>\n"
-        "fn consume(values: I) -> i32:\n  return 0\n"
+        "fn consume(values: @{I}) -> i32:\n  return 0\n"
         "fn main() -> i32:\n  return consume(range(3))\n"
     )
     with pytest.raises(SemanticError, match=r"iterable\[Int64\]"):
@@ -3260,12 +3260,12 @@ def test_nested_template_list_borrow_inference(arguments: str) -> None:
       arguments: Arguments supplied to the call.
     """
     parameters = (
-        "values: &list[T], seed: T"
+        "values: &list[@{T}], seed: @{T}"
         if arguments.startswith("&")
-        else "seed: T, values: &list[T]"
+        else "seed: @{T}, values: &list[@{T}]"
     )
     ArxIO.string_to_buffer(
-        f"@<T: i32 | i64>\nfn pick({parameters}) -> T:\n"
+        f"@<T: i32 | i64>\nfn pick({parameters}) -> @{{T}}:\n"
         "  return values[0]\n"
         "fn main() -> i32:\n"
         "  typed: i64 = 7\n"
@@ -3345,7 +3345,7 @@ def test_inferred_declarations_translate(binding: str) -> None:
         f"  fn read(self) -> i32:\n"
         f"    return self.value\n"
         f"@<T: i32 | i64>\n"
-        f"fn identity(value: const :: T) -> T:\n"
+        "fn identity(value: const :: @{T}) -> @{T}:\n"
         f"  result: const :: auto = value\n"
         f"  return result\n"
         f"fn optional() -> nullable[i32]:\n"
@@ -3442,7 +3442,7 @@ def test_constant_binding_writes_fail_before_lowering(
         ),
         (
             "@<T: i32 | i64>\n"
-            "fn fixed(value: const :: T) -> T:\n"
+            "fn fixed(value: const :: @{T}) -> @{T}:\n"
             "  value += 1\n  return value\n",
             "fixed<i32>(1)",
         ),
@@ -3682,8 +3682,8 @@ def test_callable_modifiers_and_multiline_headers_translate() -> None:
         "    private ::\n    i32\n  :\n    return value\n"
         "  fn read(self) -> public :: i32:\n    return self.hidden(1)\n"
         "  @<T: i32 | i64>\n"
-        "  fn calculate(\n    value: const :: T,\n  ) ->\n"
-        "    public static ::\n    T\n  :\n    return value\n"
+        "  fn calculate(\n    value: const :: @{T},\n  ) ->\n"
+        "    public static ::\n    @{T}\n  :\n    return value\n"
         "fn helper(\n  value: i32 = 0,\n) ->\n  private ::\n  i32\n:\n"
         "  return value\n"
         "fn main() -> public :: i32:\n"
@@ -3747,9 +3747,9 @@ def test_imported_template_can_call_its_private_module_helper(
     (tmp_path / "library.x").write_text(
         "```\ntitle: Private template helpers\n```\n"
         "@<T: i32 | i64>\n"
-        "fn hidden(value: const :: T) -> private :: T:\n  return value\n"
+        "fn hidden(value: const :: @{T}) -> private :: @{T}:\n  return value\n"
         "@<T: i32 | i64>\n"
-        "fn visible(value: const :: T) -> public :: T:\n"
+        "fn visible(value: const :: @{T}) -> public :: @{T}:\n"
         "  return hidden(value)\n",
         encoding="utf-8",
     )
@@ -3779,7 +3779,7 @@ def test_imported_iterable_template_specializes_in_owner(
         "offset: i32 = 2\n"
         "fn start() -> private :: i32:\n  return offset\n"
         "@<I: iterable[i32]>\n"
-        "fn visible(values: I) -> i32:\n"
+        "fn visible(values: @{I}) -> i32:\n"
         "  total: i32 = start() + offset\n"
         "  for item in values:\n"
         "    total += item\n"
@@ -3941,8 +3941,8 @@ def test_annotation_class_import_identity(tmp_path: Path) -> None:
     """
     (tmp_path / "cells.x").write_text(
         "```\ntitle: User class\n```\n"
-        "@<KEY, VALUE>\nclass Cell:\n  value: VALUE\n"
-        "  fn read(self) -> VALUE:\n    return self.value\n",
+        "@<KEY, VALUE>\nclass Cell:\n  value: @{VALUE}\n"
+        "  fn read(self) -> @{VALUE}:\n    return self.value\n",
         encoding="utf-8",
     )
     (tmp_path / "derived.xi").write_text(
@@ -3952,7 +3952,7 @@ def test_annotation_class_import_identity(tmp_path: Path) -> None:
     )
     (tmp_path / "derived.x").write_text(
         "```\ntitle: Inherited definition\n```\n"
-        "@<K, V>\nclass Derived(Parent<K, V>):\n  visits: i32\n",
+        "@<K, V>\nclass Derived(Parent<@{K}, @{V}>):\n  visits: i32\n",
         encoding="utf-8",
     )
     source = (
@@ -4022,8 +4022,8 @@ def test_invalid_annotation_application(use: str, message: str) -> None:
       message: Expected diagnostic text.
     """
     ArxIO.string_to_buffer(
-        "@<STORED_TYPE>\nclass Cell:\n  value: STORED_TYPE\n"
-        "@<STORED_TYPE>\nclass Different:\n  value: STORED_TYPE\n"
+        "@<STORED_TYPE>\nclass Cell:\n  value: @{STORED_TYPE}\n"
+        "@<STORED_TYPE>\nclass Different:\n  value: @{STORED_TYPE}\n"
         "type Shape[stored_type: Any]\n"
         f"fn main() -> i32:\n  {use}\n  return 0\n"
     )
@@ -4036,8 +4036,8 @@ def test_invalid_annotation_application(use: str, message: str) -> None:
     [
         ("@<T>\nclass Bad(Parent):", "requires explicit arguments"),
         ("class Bad(Parent<i32>, Other):", "requires explicit arguments"),
-        ("@<T>\nclass Bad(Plain<T>):", "requires a generic base"),
-        ("@<T>\nclass Bad(Bad<T>):", "cyclic class type definition"),
+        ("@<T>\nclass Bad(Plain<@{T}>):", "requires a generic base"),
+        ("@<T>\nclass Bad(Bad<@{T}>):", "cyclic class type definition"),
     ],
 )
 def test_invalid_class_type_definition(header: str, diagnostic: str) -> None:
@@ -4101,7 +4101,7 @@ def test_static_keyword_pack_errors(
     """
     ArxIO.string_to_buffer(
         "@<[**K]>\nclass Service:\n  n: i32\n"
-        "  fn read(self, **kwargs: K) -> i32:\n    return 0\n"
+        "  fn read(self, **kwargs: @{K}) -> i32:\n    return 0\n"
         f"fn main() -> i32:\n  s: Service[{signature}] = Service()\n"
         f"  return s.read({call})\n"
     )
@@ -4115,7 +4115,7 @@ def test_keyword_pack_override_requires_same_call_shape() -> None:
     """
     ArxIO.string_to_buffer(
         "@<[**K]>\nclass Base :: abstract:\n"
-        "  fn read(self, **kwargs: K) -> abstract :: i32\n"
+        "  fn read(self, **kwargs: @{K}) -> abstract :: i32\n"
         "class Derived(Base<[n: i32]>):\n"
         "  fn read(self, n: i32) -> i32:\n    return n\n"
         "fn main() -> i32:\n  s: Derived = Derived()\n"
@@ -4165,9 +4165,10 @@ def test_imported_native_subclass_signature(tmp_path: Path) -> None:
     (tmp_path / "models.x").write_text(
         "```\ntitle: Native subclasses\n```\n"
         "import list as Base from builtins.collections\n"
-        "@<T>\nclass History(Base<T>):\n  fn record(self, item: T) -> none:\n"
+        "@<T>\nclass History(Base<@{T}>):\n"
+        "  fn record(self, item: @{T}) -> none:\n"
         "    self.append(item)\n"
-        "@<U>\nclass Journal(History<U>):\n  label: i32 = 1\n",
+        "@<U>\nclass Journal(History<@{U}>):\n  label: i32 = 1\n",
         encoding="utf-8",
     )
     source = (
@@ -4209,7 +4210,7 @@ def test_imported_name_does_not_supply_class_parameters() -> None:
     """
     ArxIO.string_to_buffer(
         "import List from stdlib.typing\n"
-        "@<List>\nclass Box:\n  item: List\n"
+        "@<List>\nclass Box:\n  item: @{List}\n"
         "fn main() -> i32:\n  box: Box[i32] = Box()\n"
         "  box.item = 7\n  return box.item - 7\n"
     )
@@ -4221,11 +4222,12 @@ def test_imported_name_does_not_supply_class_parameters() -> None:
 @pytest.mark.parametrize(
     "source",
     [
-        "@<T{bound}>\nfn identity(x: T) -> T:\n  return x\n"
+        "@<T{bound}>\nfn identity(x: @{T}) -> @{T}:\n  return x\n"
         "fn main() -> i32:\n  return identity<i32>(identity(1))\n",
         "fn add(x: i32, y: i32) -> i32:\n  return x + y\n"
         "@<[*A{bound}, **K{bound}], R{bound}>\n"
-        "fn forward(*args: A, **row: K) -> R:\n  return add(*args, **row)\n"
+        "fn forward(*args: @{A}, **row: @{K}) -> @{R}:\n"
+        "  return add(*args, **row)\n"
         "fn main() -> i32:\n  return forward<[i32, y: i32], i32>(2, y=3)\n",
     ],
 )
@@ -4237,7 +4239,7 @@ def test_universal_spelling_generates_identical_ir(source: str) -> None:
     """
     modules = []
     for bound in ("", ": Type"):
-        ArxIO.string_to_buffer(source.format(bound=bound))
+        ArxIO.string_to_buffer(source.replace("{bound}", bound))
         text = ArxBuilder().translate(Parser().parse(Lexer().lex()))
         llvm.parse_assembly(text).verify()
         modules.append(text)
@@ -4246,9 +4248,9 @@ def test_universal_spelling_generates_identical_ir(source: str) -> None:
 
 BOX = """@<T>
 class Box:
-  item: T
+  item: @{T}
 
-  fn get(self) -> T:
+  fn get(self) -> @{T}:
     return self.item
 """
 SIZED = "@<N: Value[i8]>\nclass Sized:\n  size: i32\n"
@@ -4261,17 +4263,17 @@ SIZED = "@<N: Value[i8]>\nclass Sized:\n  size: i32\n"
         (BOX, "class D(Box<X>):\n  x: i32", "unknown annotation name 'X'"),
         (
             BOX.replace("@<T>", "@<T: i32>"),
-            "@<X: i32 | i64>\nclass D(Box<X>):\n  x: i32",
+            "@<X: i32 | i64>\nclass D(Box<@{X}>):\n  x: i32",
             "does not satisfy",
         ),
         (
             BOX.replace("@<T>", "@<T: i32 | i64>"),
-            "@<X>\nclass D(Box<X>):\n  x: i32",
+            "@<X>\nclass D(Box<@{X}>):\n  x: i32",
             "does not satisfy",
         ),
         (
             BOX,
-            "  @<T>\n  fn f(self, n: T) -> T:\n    return n",
+            "  @<T>\n  fn f(self, n: @{T}) -> @{T}:\n    return n",
             "shadows class binder",
         ),
         (
@@ -4287,7 +4289,7 @@ SIZED = "@<N: Value[i8]>\nclass Sized:\n  size: i32\n"
         ),
         (
             SIZED,
-            "@<M: Value[i16]>\nclass D(Sized<M>):\n  x: i32",
+            "@<M: Value[i16]>\nclass D(Sized<@{M}>):\n  x: i32",
             "range of Int8",
         ),
         (SIZED, "class D(Sized<i32>):\n  x: i32", "expected Value"),
@@ -4353,7 +4355,7 @@ def test_required_specialized_base_initializer() -> None:
     """
     source = (
         BOX
-        + """  fn __init__(self, item: T) -> none:
+        + """  fn __init__(self, item: @{T}) -> none:
     self.item = item
 
 class Child(Box<i32>):
@@ -4434,7 +4436,7 @@ fn main() -> i32:
         ),
         (
             "@<[**FIELDS]>\nclass Base:\n  x: i32\n"
-            "@<*ARGS>\nclass Bad(Base<ARGS>):\n  y: i32",
+            "@<*ARGS>\nclass Bad(Base<@{ARGS}>):\n  y: i32",
             "pack forwarding in base arguments",
         ),
         (
@@ -4445,7 +4447,7 @@ fn main() -> i32:
             "@<*DIMS: Value[i8]>\nclass Shape:\n"
             "  fn axis(self, DIMS: i8) -> i64:\n    return len(DIMS)\n"
             "type Pair = Shape[2, 3]",
-            "cannot shadow pack",
+            "collection length requires a collection value, got Int8",
         ),
         (
             "type Contract[ELEMENT: Any]\n@<Contract>\n"
@@ -4479,7 +4481,6 @@ def test_local_class_parameter_errors(
         ("**K: i32 | bool", "n: i32, bad: str", "does not satisfy bound"),
         ("[*A, **K], R", "..., i32", "expected Group"),
         ("[*A, **K], R", "[]", "expects 2"),
-        ("*A", "**missing", "incompatible static spread"),
     ],
 )
 def test_pack_shape_failures(
@@ -4503,12 +4504,12 @@ def test_pack_shape_failures(
 @pytest.mark.parametrize(
     ("body", "message"),
     [
-        ("return target<id: i32, **S>(**row)", "duplicate keyword"),
-        ("return target<*S>(**row)", "incompatible static spread"),
-        ("return target<**S>(*row)", "incompatible forwarded pack"),
-        ("return target<**S>(id=0, **row)", "duplicate argument"),
+        ("return target<id: i32, **@{S}>(**row)", "duplicate keyword"),
+        ("return target<*@{S}>(**row)", "incompatible static spread"),
+        ("return target<**@{S}>(*row)", "incompatible forwarded pack"),
+        ("return target<**@{S}>(id=0, **row)", "duplicate argument"),
         ("return id", "id"),
-        ("row: i32 = 3\n  return target<**S>(**row)", "cannot shadow pack"),
+        ("row: i32 = 3\n  return target<**@{S}>(**row)", "cannot shadow pack"),
     ],
 )
 def test_pack_forwarding_failures(body: str, message: str) -> None:
@@ -4520,8 +4521,8 @@ def test_pack_forwarding_failures(body: str, message: str) -> None:
       message: Expected semantic diagnostic.
     """
     ArxIO.string_to_buffer(
-        "@<**K>\nfn target(**args: K) -> i32:\n  return 1\n"
-        f"@<**S>\nfn forward(**row: S) -> i32:\n  {body}\n"
+        "@<**K>\nfn target(**args: @{K}) -> i32:\n  return 1\n"
+        f"@<**S>\nfn forward(**row: @{{S}}) -> i32:\n  {body}\n"
         "fn main() -> i32:\n  return forward<id: i32>(id=2)\n"
     )
     with pytest.raises(SemanticError, match=message):

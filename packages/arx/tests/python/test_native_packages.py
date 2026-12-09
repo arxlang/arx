@@ -570,7 +570,7 @@ def test_native_package_module_sources(tmp_path: Path, mode: str) -> None:
         )
         implementation.write_text(
             DOC + "type Status = i32\n"
-            "@<T>\nclass Counter:\n  value: T\n"
+            "@<T>\nclass Counter:\n  value: @{T}\n"
             "fn live_count() -> Status:\n"
             "  result: Counter[Status] = Counter()\n"
             "  result.value = fixture_alive()\n  return result.value\n"
@@ -784,7 +784,7 @@ def test_native_class_lifetime(tmp_path: Path) -> None:
         ),
         (
             "samples.xi",
-            "value: ELEMENT",
+            "value: @{ELEMENT}",
             "value: str",
             "unsupported native class signature",
         ),
@@ -1102,7 +1102,7 @@ def test_package_template_cannot_claim_compute_provider(
     """
     source = project(tmp_path)
     interface = source.parent / "native_fixture" / "platform.xi"
-    interface.write_text(DOC + "@<T: f64>\nfn sqrt(value: T) -> T\n")
+    interface.write_text(DOC + "@<T: f64>\nfn sqrt(value: @{T}) -> @{T}\n")
     compiler = Compiler()
     with pytest.raises(CompileError) as error:
         compiler.check(compiler.parse_file(interface))

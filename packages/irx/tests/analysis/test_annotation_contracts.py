@@ -113,7 +113,9 @@ def test_imported_value_contract_specializes_inherited_method() -> None:
     base = astx.ClassDefStmt(
         "Window",
         annotation_contract=contract("Window", value_slot("N")),
-        methods=[returning("width", astx.Arguments(), astx.Identifier("N"))],
+        methods=[
+            returning("width", astx.Arguments(), astx.TemplateValueRef("N"))
+        ],
     )
     library = make_parsed_module("windows", base)
     shape = contract("View", value_slot("SIZE"))
@@ -354,7 +356,9 @@ def test_explicit_mapping_keeps_base_value_bindings() -> None:
         "Base",
         annotation_contract=contract("Base", value_slot("size")),
         methods=[
-            returning("length", astx.Arguments(), astx.Identifier("size"))
+            returning(
+                "length", astx.Arguments(), astx.TemplateValueRef("size")
+            )
         ],
     )
     derived = astx.ClassDefStmt(
@@ -366,7 +370,9 @@ def test_explicit_mapping_keeps_base_value_bindings() -> None:
         ],
         annotation_contract=contract("Derived", value_slot("count")),
         methods=[
-            returning("capacity", astx.Arguments(), astx.Identifier("count"))
+            returning(
+                "capacity", astx.Arguments(), astx.TemplateValueRef("count")
+            )
         ],
     )
     module = make_module("app", base, derived)
@@ -1064,7 +1070,9 @@ def test_symbolic_pack_forwarding(
         DECL,
         value_type={8: astx.Int8(), 16: astx.Int16()}[width],
     )
-    call = astx.FunctionCall("identity", [astx.PackExpansion("D", loc=USE)])
+    call = astx.FunctionCall(
+        "identity", [astx.PackExpansion("D", loc=USE, template=True)]
+    )
     base = astx.ClassDefStmt(
         "Base",
         annotation_contract=contract("Base", slot),
@@ -1203,14 +1211,14 @@ def test_metadata_lowering_uses_static_storage() -> None:
       static projection.
     """
     fields = astx.AnnotationSlot("F", "Field", "*", DECL)
-    schema = returning("schema", astx.Arguments(), astx.Identifier("F"))
+    schema = returning("schema", astx.Arguments(), astx.TemplateValueRef("F"))
     schema.prototype.return_type = astx.SchemaMapType()
     schema.prototype.template_contract = contract("schema", fields)
     key = astx.LiteralString("δ", loc=USE)
     dtype = returning(
         "dtype",
         astx.Arguments(),
-        astx.SubscriptExpr(astx.Identifier("F"), key),
+        astx.SubscriptExpr(astx.TemplateValueRef("F"), key),
     )
     dtype.prototype.return_type = astx.TypeDescriptorType()
     dtype.prototype.template_contract = contract("dtype", fields)
@@ -1343,3 +1351,21 @@ def test_mapped_layout_uses_imported_template_identity() -> None:
             if isinstance(node, astx.ClassDefStmt) and node.name == column.name
         )
         assert isinstance(concrete.attributes[0].type_, scalar)
+
+
+@pytest.mark.parametrize("cycle", [False, True])
+def test_dependent_field_diagnostic(cycle: bool) -> None:
+    """
+    title: Locate unknown fields and cycles at the concrete field query.
+    parameters:
+      cycle: Whether the dependent field refers back to itself.
+    """
+    field = astx.FieldTypeQuery("value" if cycle else "missing", loc=USE)
+    declaration = astx.ClassDefStmt(
+        "Box", attributes=[astx.VariableDeclaration("value", field)]
+    )
+    with pytest.raises(SemanticError) as raised:
+        analyze(make_module("app", declaration))
+    assert "app.x:7:9" in str(raised.value)
+    expected = "cyclic field-type query" if cycle else "unknown receiver field"
+    assert expected in str(raised.value)

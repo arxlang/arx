@@ -11,6 +11,7 @@ import astx
 from irx.typecheck import typechecked
 from public import private
 
+from arx.exceptions import ParserException
 from arx.lexer import Token, TokenKind, TokenList
 from arx.parser.state import (
     ModuleHeaders,
@@ -36,6 +37,7 @@ class ParserMixinBase:
       value_scopes: Value scopes.
       tokens: Tokens in source order.
       headers: '...'
+      class_binders: Names declared by the current class header.
       in_annotation_scope: Whether unresolved names may refer to contract
         slots.
       forward_aliases: Alias names visible before their definitions.
@@ -43,6 +45,7 @@ class ParserMixinBase:
     """
 
     forward_aliases: set[str]
+    class_binders: frozenset[str] = frozenset()
     in_annotation_scope: bool = False
     bin_op_precedence: dict[str, int]
     indent_level: int
@@ -354,6 +357,31 @@ class ParserMixinBase:
 
     @private
     @typechecked
+    def parse_binder_reference(
+        self, span: astx.SourceLocation | None = None
+    ) -> str:
+        """
+        title: Consume an explicitly marked template name.
+        parameters:
+          span: Source span to extend through the closing brace.
+        returns: Declared binder name.
+        """
+        del span
+        raise NotImplementedError
+
+    def unmarked_binder(self, name: str, loc: astx.SourceLocation) -> None:
+        """
+        title: Diagnose implicit template lookup at the identifier.
+        parameters:
+          name: Declared template parameter.
+          loc: Source coordinates of its use.
+        """
+        raise ParserException(
+            f"template parameter '{name}' requires @{{{name}}}",
+            loc,
+            code="ARX-PARSE-TEMPLATE-REF",
+        )
+
     def parse_annotation_name(self) -> astx.AnnotationName:
         """
         title: Read a qualified annotation name.

@@ -190,14 +190,22 @@ class AnnotationName(AnyType):
     attributes:
       kind: Node or slot kind.
       parts: Ordered path segments from the source.
+      module_only: Whether the name resolves in the module namespace.
     """
 
-    def __init__(self, parts: tuple[str, ...], *, loc: SourceLocation) -> None:
+    def __init__(
+        self,
+        parts: tuple[str, ...],
+        *,
+        loc: SourceLocation,
+        module_only: bool = False,
+    ) -> None:
         """
         title: Preserve the qualified path and its physical location.
         parameters:
           parts: Ordered path segments from the source.
           loc: Physical source coordinates.
+          module_only: Resolve an ordinary name outside the template scope.
         """
         super().__init__(loc=loc)
         if not parts or not all(parts):
@@ -206,6 +214,7 @@ class AnnotationName(AnyType):
             )
         self.kind: ASTKind = ASTKind.AnnotationNameKind
         self.parts: tuple[str, ...] = parts
+        self.module_only: bool = module_only
 
     def get_struct(self, simplified: bool = False) -> ReprStruct:
         """
@@ -216,6 +225,37 @@ class AnnotationName(AnyType):
         """
         return self._prepare_struct(
             "AnnotationName", ".".join(self.parts), simplified
+        )
+
+
+@public
+@typechecked
+class FieldTypeQuery(AnyType):
+    """
+    title: Query the declared type of an instance field in receiver scope.
+    attributes:
+      field_name: Name of the selected field.
+    """
+
+    def __init__(self, field_name: str, *, loc: SourceLocation) -> None:
+        """
+        title: Preserve the selected member and its diagnostic location.
+        parameters:
+          field_name: Field on the enclosing receiver.
+          loc: Source location of the field name.
+        """
+        super().__init__(loc=loc)
+        self.field_name: str = field_name
+
+    def get_struct(self, simplified: bool = False) -> ReprStruct:
+        """
+        title: Render the receiver field query.
+        parameters:
+          simplified: Whether to use compact output.
+        returns: The declared field selection.
+        """
+        return self._prepare_struct(
+            "FieldTypeQuery", self.field_name, simplified
         )
 
 

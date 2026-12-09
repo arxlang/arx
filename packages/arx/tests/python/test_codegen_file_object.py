@@ -426,12 +426,12 @@ def test_template_program_builds_and_runs(tmp_path: Path) -> None:
         dedent(
             """
             @<T: i32 | f64>
-            fn add(lhs: T, rhs: T) -> T:
+            fn add(lhs: @{T}, rhs: @{T}) -> @{T}:
               return lhs + rhs
 
             class Math:
               @<T: i32 | f64>
-              fn identity(value: T) -> public static :: T:
+              fn identity(value: @{T}) -> public static :: @{T}:
                 return value
 
             fn main() -> int32:

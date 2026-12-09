@@ -326,6 +326,11 @@ class DeclarationParserMixin(ParserMixinBase):
             contract = astx.AnnotationContractDecl(
                 class_name, patterns, loc=prefixes.loc or class_loc
             )
+        self.class_binders = frozenset(
+            p.name
+            for pattern in (contract.alternatives if contract else ())
+            for p in astx.pattern_parameters(pattern)
+        )
         bases: list[astx.ClassType] = []
         if self._is_operator("("):
             self._consume_operator("(")
@@ -384,6 +389,7 @@ class DeclarationParserMixin(ParserMixinBase):
             attributes, methods = self.parse_class_body()
         finally:
             self.in_annotation_scope = False
+            self.class_binders = frozenset()
         declaration = astx.ClassDefStmt(
             class_name,
             bases=bases,
