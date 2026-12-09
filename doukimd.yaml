@@ -98,10 +98,12 @@ navigation:
       items:
         - title: Proposal index
           path: arxeps/index.md
-        - title: "2021000 — Proposal workflow"
-          path: arxeps/arxep-2021000-arxep-template.md
+        - title: "2021000 — Arx syntax baseline"
+          path: arxeps/arxep-2021000-arx-syntax.md
         - title: "2022001 — Docstring and comments"
           path: arxeps/arxep-2022001-docstrings-and-comments.md
+        - title: Submission workflow
+          path: arxeps/workflow.md
         - title: Proposal template
           path: arxeps/template.md
     - id: blog

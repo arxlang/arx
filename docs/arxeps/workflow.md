@@ -1,14 +1,4 @@
-# ArxEP 2021000 — Arx Enhancement Proposal Template
-
-- **Author** Ivan Ogasawara
-- **Status** Accepted
-- **Type** Informational
-- **Created** 2021-01-27
-- **Resolution** None recorded
-
-The [original proposal][original] used “ArxEP 1” in its heading and 2021000 in
-the index and filename. This edition uses the indexed number and describes how
-to follow the process in the Arx repository.
+# How to submit an Arx Enhancement Proposal
 
 ## When to write a proposal
 
@@ -28,7 +18,7 @@ Document shipped behavior in the relevant user guide.
 1. An idea can start informally in [GitHub Discussions][discussions] or an [Arx
    issue][issues]. Once it needs a formal proposal, a champion writes the
    document, leads the discussion and seeks agreement among the people affected.
-2. In a fork of `arxlang/arx`, copy `docs/arxeps/template.md` to
+2. In a fork of `arxlang/arx`, copy the [proposal template](template.md) to
    `docs/arxeps/arxep-YYYYXXX-short-title.md`. Use the year and leave `XXX` in
    place until a core developer assigns the three-digit sequence. Set the status
    to **Draft** and open a pull request against `arxlang/arx:main`.
@@ -77,7 +67,9 @@ its rationale available to readers.
 
 ## Origins
 
-The process draws on [SymPEPs](https://github.com/sympy/SymPEPs),
+Ivan Ogasawara documented this process in the [original ArxEP
+2021000][original], accepted as an Informational proposal in 2021. It draws on
+[SymPEPs](https://github.com/sympy/SymPEPs),
 [Python PEPs](https://peps.python.org/), [NumPy NEPs](https://numpy.org/neps/)
 and [Matplotlib MEPs](https://matplotlib.org/stable/devel/MEP/index.html).
 

@@ -128,5 +128,4 @@ Actions workflows. Use direct commands or plain Python/xonsh statements.
   semantic-release.
 - Report bugs or start discussing an idea in the
   [Arx issue tracker](https://github.com/arxlang/arx/issues). For significant
-  changes, follow the
-  [Arx Enhancement Proposal workflow](arxeps/arxep-2021000-arxep-template.md).
+  changes, follow the [Arx Enhancement Proposal workflow](arxeps/workflow.md).
