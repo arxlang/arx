@@ -1,4 +1,4 @@
-# ArxEP 2021000 — Arx syntax baseline
+# ArxEP 0001 — Arx syntax baseline
 
 - **Author** Ivan Ogasawara
 - **Type** Informational
@@ -175,11 +175,9 @@ types such as `bytes`, `date` and `timestamp`.
 
 ## Revision history
 
-The [original 2021 proposal][original] was accepted as the proposal workflow.
-Its heading used “ArxEP 1” and the index used 2021000. This draft keeps that
-indexed number for the first syntax baseline in the monorepo. The
-[submission workflow](workflow.md) preserves the original process, including the
-final call for comments.
+The [original 2021 proposal][original] was titled “ArxEP 1” and indexed
+as 2021000. Its accepted [submission workflow](workflow.md) has its own page.
+This draft uses the first number in the monorepo, 0001, for the syntax baseline.
 
 [review]: https://github.com/arxlang/arx/pull/316
 [baseline]:

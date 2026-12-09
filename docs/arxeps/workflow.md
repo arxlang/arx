@@ -19,13 +19,15 @@ Document shipped behavior in the relevant user guide.
    issue][issues]. Once it needs a formal proposal, a champion writes the
    document, leads the discussion and seeks agreement among the people affected.
 2. In a fork of `arxlang/arx`, copy the [proposal template](template.md) to
-   `docs/arxeps/arxep-YYYYXXX-short-title.md`. Use the year and leave `XXX` in
-   place until a core developer assigns the three-digit sequence. Set the status
-   to **Draft** and open a pull request against `arxlang/arx:main`.
-3. A core developer assigns the next available number in increasing order once
-   the proposal is in scope. Replace the placeholder in the title and filename,
-   add the proposal to the [index](index.md) and the ArxEPs sidebar in
-   `doukimd.yaml`, and keep the assigned number regardless of the outcome.
+   `docs/arxeps/arxep-NNNN-short-title.md`. Leave `NNNN` in the title and
+   filename, set the status to **Draft**, and open a pull request against
+   `arxlang/arx:main`.
+3. Once the proposal is in scope, a core developer assigns the next number after
+   the highest one in the [index](index.md) or already assigned in an open PR.
+   Use one sequence across all years, starting at `0001` and padding each number
+   to four digits. Replace `NNNN` in the title and filename, then add the
+   proposal to the index and the ArxEPs sidebar in `doukimd.yaml`. Each proposal
+   keeps its number regardless of the outcome.
 4. Review the proposal on its pull request. Link the PR, related issues and
    other discussion threads in the document's **Discussions** section. Record
    the reasons for revisions and the alternatives considered. The participants
@@ -34,11 +36,12 @@ Document shipped behavior in the relevant user guide.
 ## Call for acceptance
 
 When the participants appear to agree, open a topic in [Arx GitHub
-Discussions][discussions] titled `Proposal to accept ArxEP <number> — <title>`.
-Link the version under review, summarize how significant objections were
-resolved, and give a closing date at least **seven days** after the
-announcement. Link the topic from the proposal's **Discussions** section. Anyone
-may announce the call, and the comment period can be extended.
+Discussions][discussions] titled `Proposal to accept ArxEP NNNN — <title>`,
+using the assigned four-digit number. Link the version under review, summarize
+how significant objections were resolved, and give a closing date at least
+**seven days** after the announcement. Link the topic from the proposal's
+**Discussions** section. Anyone may announce the call, and the comment period
+can be extended.
 
 If a substantive objection remains, keep the proposal in **Draft**, address the
 objection, and make a fresh call when consensus returns. If the period finishes

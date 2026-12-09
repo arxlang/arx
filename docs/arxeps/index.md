@@ -12,10 +12,10 @@ request.
 
 ## Proposal index
 
-| ArxEP   | Title                                                              | Type            | Status   |
-| ------- | ------------------------------------------------------------------ | --------------- | -------- |
-| 2021000 | [Arx syntax baseline][baseline]                                    | Informational   | Draft    |
-| 2022001 | [Docstring and comments](arxep-2022001-docstrings-and-comments.md) | Standards Track | Accepted |
+| ArxEP | Title                                                           | Type            | Status   |
+| ----- | --------------------------------------------------------------- | --------------- | -------- |
+| 0001  | [Arx syntax baseline][baseline]                                 | Informational   | Draft    |
+| 0002  | [Docstring and comments](arxep-0002-docstrings-and-comments.md) | Standards Track | Accepted |
 
 ## Earlier discussions
 
@@ -25,7 +25,7 @@ to this repository. Two threads there provide background for future proposals:
 classes][classes].
 
 [issues]: https://github.com/arxlang/arx/issues
-[baseline]: arxep-2021000-arx-syntax.md
+[baseline]: arxep-0001-arx-syntax.md
 [process]: workflow.md
 [source]:
   https://github.com/arxlang/arxeps/tree/23229e49168bd4d3aa040c28e9671e5a3d4dd895

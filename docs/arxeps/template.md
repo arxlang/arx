@@ -1,4 +1,4 @@
-# ArxEP YYYYXXX — Proposal title
+# ArxEP NNNN — Proposal title
 
 - **Authors** Names of the champion and co-authors
 - **Status** Draft

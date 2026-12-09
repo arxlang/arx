@@ -1,4 +1,4 @@
-# ArxEP 2022001 — Docstring and comments
+# ArxEP 0002 — Docstring and comments
 
 - **Author** Ivan Ogasawara
 - **Status** Accepted
@@ -6,8 +6,8 @@
 - **Created** 2022-03-01
 - **Resolution** None recorded
 
-This is the historical proposal. Its examples include syntax considered during
-design. For current behavior, see the
+The original collection indexed this proposal as 2022001. Its examples include
+syntax considered during design. For current behavior, see the
 [Arx docstring guide](../arx/docstrings.md) and
 [code style guide](../arx/code-style.md). The [original proposal
 PR][proposal-pr] records its review.
