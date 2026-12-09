@@ -2350,11 +2350,13 @@ class SemanticInfo:
       bound_callables: Call hooks selected for each target signature.
       field_invocation: Resolved call through a projected field.
       default_adapter: '...'
+      tuple_index: '...'
     """
 
     range_construction: ResolvedRangeConstruction | None = None
     static_metadata: StaticMetadata | None = None
     metadata_query: Literal["count", "lookup", "nullable"] | None = None
+    tuple_index: int | None = None
     range_access: bool = False
     materialization: ResolvedMaterialization | None = None
     sequence_access: ResolvedSequenceAccess | None = None

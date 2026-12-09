@@ -15,6 +15,7 @@ from astx.collections.common import (
     CollectionIsEmpty as CollectionIsEmpty,
 )
 from astx.collections.common import CollectionLength as CollectionLength
+from astx.collections.common import TupleExpr as TupleExpr
 from astx.collections.list import ListAppend as ListAppend
 from astx.collections.list import ListCreate as ListCreate
 from astx.collections.list import ListExpr as ListExpr
@@ -34,4 +35,5 @@ __all__ = (
     "ListIndex",
     "ListLength",
     "SetExpr",
+    "TupleExpr",
 )

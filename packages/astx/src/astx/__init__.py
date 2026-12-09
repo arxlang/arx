@@ -145,6 +145,7 @@ from astx.collections import (
     ListIndex,
     ListLength,
     SetExpr,
+    TupleExpr,
 )
 from astx.comprehensions import (
     Comprehension,
@@ -660,6 +661,7 @@ __all__ = [
     "ThrowStmt",
     "Time",
     "Timestamp",
+    "TupleExpr",
     "TupleType",
     "TypeAliasDecl",
     "TypeCastExpr",

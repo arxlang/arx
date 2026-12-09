@@ -88,6 +88,7 @@ _BUILTIN_TYPE_NAMES = (
     | frozenset(
         {
             "Callable",
+            "tuple",
             "sequence",
             "series",
             "nullable",
@@ -740,6 +741,30 @@ class TypeParserMixin(ParserMixinBase):
             elif descriptor_visible:
                 self.tokens.get_next_token()
                 type_ = astx.TypeDescriptorType(loc=type_location)
+            elif type_name == "tuple":
+                self.tokens.get_next_token()
+                self._consume_operator("[")
+                previous = self.tokens.ignore_indentation
+                self.tokens.ignore_indentation = True
+                members: list[astx.ExprType] = []
+                try:
+                    self._skip_import_layout()
+                    while not self._is_operator("]"):
+                        members.append(
+                            self.parse_type(
+                                allow_template_vars=allow_template_vars,
+                                allow_union=True,
+                                type_context=TypeUseContext.NESTED,
+                            )
+                        )
+                        if self._is_operator("]"):
+                            break
+                        self._consume_operator(",")
+                finally:
+                    self.tokens.ignore_indentation = previous
+                self._consume_operator("]")
+                type_ = astx.TupleType(members)
+                type_.loc = type_location
             elif type_name == "Callable":
                 type_ = self.parse_callable_type(
                     allow_template_vars=allow_template_vars

@@ -171,7 +171,7 @@ def contextualize_literal(
             element = cast(astx.DataType, target.element_type)
         for item in value.elements:
             contextualize_literal(item, element)
-    elif isinstance(value, astx.LiteralTuple) and isinstance(
+    elif isinstance(value, (astx.LiteralTuple, astx.TupleExpr)) and isinstance(
         target, astx.TupleType
     ):
         for item, type_ in zip(value.elements, target.element_types):

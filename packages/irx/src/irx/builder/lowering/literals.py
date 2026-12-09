@@ -10,6 +10,7 @@ import astx
 
 from llvmlite import ir
 
+from irx.analysis.ownership import resource_ownership
 from irx.analysis.resolved_nodes import (
     ResolvedClassConstruction,
     SemanticInfo,
@@ -32,6 +33,7 @@ from irx.builder.lowering.ranges import lower_range_query
 from irx.builder.lowering.sequences import lower_sequence_query
 from irx.builder.lowering.sets import lower_set_operation
 from irx.builder.lowering.text import lower_text_operation
+from irx.builder.lowering.tuples import lower_tuple, lower_tuple_index
 from irx.typecheck import typechecked
 
 if TYPE_CHECKING:
@@ -532,6 +534,9 @@ class LiteralVisitorMixin(ClassVisitorMixin):
         parameters:
           node: Syntax node to process.
         """
+        if resource_ownership(node) is not None:
+            lower_tuple(cast("Visitor", self), node)
+            return
         llvm_elems: list[ir.Value] = []
         for elem in node.elements:
             self.visit(elem)
@@ -540,26 +545,17 @@ class LiteralVisitorMixin(ClassVisitorMixin):
                 raise Exception("LiteralTuple: invalid element lowering.")
             llvm_elems.append(value)
 
-        count = len(llvm_elems)
-        if count == 0:
-            struct_ty = ir.LiteralStructType([])
-            self.result_stack.append(ir.Constant(struct_ty, []))
-            return
+        shape = ir.LiteralStructType([value.type for value in llvm_elems])
+        self.result_stack.append(ir.Constant(shape, llvm_elems))
 
-        first_ty = llvm_elems[0].type
-        homogeneous = all(value.type == first_ty for value in llvm_elems)
-        all_constants = all(
-            isinstance(value, ir.Constant) for value in llvm_elems
-        )
-        if homogeneous and all_constants:
-            struct_ty = ir.LiteralStructType([first_ty] * count)
-            self.result_stack.append(ir.Constant(struct_ty, llvm_elems))
-            return
-
-        raise TypeError(
-            "LiteralTuple: only empty or homogeneous constant tuples "
-            "are supported"
-        )
+    @VisitorCore.visit.dispatch
+    def visit(self, node: astx.TupleExpr) -> None:
+        """
+        title: Construct one immutable tuple from evaluated expressions.
+        parameters:
+          node: Tuple expression with resolved element types.
+        """
+        lower_tuple(cast("Visitor", self), node)
 
     @VisitorCore.visit.dispatch
     def visit(self, node: astx.LiteralDict) -> None:
@@ -635,6 +631,9 @@ class LiteralVisitorMixin(ClassVisitorMixin):
         ) or lower_collection_access(self, node):
             return
         info = getattr(node, "semantic", None)
+        if isinstance(info, SemanticInfo) and info.tuple_index is not None:
+            lower_tuple_index(cast("Visitor", self), node, info.tuple_index)
+            return
         if isinstance(info, SemanticInfo) and info.tensor_index is not None:
             self.visit(info.tensor_index)
             return

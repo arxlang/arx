@@ -9,8 +9,11 @@ from __future__ import annotations
 
 from typing import cast
 
+from public import public
+
 import astx
 
+from astx.base import NO_SOURCE_LOCATION, SourceLocation
 from astx.tools.typing import typechecked
 
 
@@ -247,3 +250,49 @@ __all__ = [
     "CollectionIsEmpty",
     "CollectionLength",
 ]
+
+
+@public
+@typechecked
+class TupleExpr(astx.base.DataType):
+    """
+    title: A fixed tuple of expressions evaluated in source order.
+    attributes:
+      elements: Expressions occupying the tuple positions.
+      type_: Placeholder until the element types are resolved.
+    """
+
+    elements: tuple[astx.base.Expr, ...]
+    type_: astx.base.ExprType
+
+    def __init__(
+        self,
+        elements: tuple[astx.base.Expr, ...],
+        loc: SourceLocation = NO_SOURCE_LOCATION,
+    ) -> None:
+        """
+        title: Preserve the tuple positions until semantic analysis.
+        parameters:
+          elements: Ordered element expressions.
+          loc: Source location of the tuple.
+        """
+        super().__init__(loc=loc)
+        self.elements = elements
+        self.type_ = astx.types.AnyType()
+
+    def get_struct(self, simplified: bool = False) -> astx.base.ReprStruct:
+        """
+        title: Represent each tuple element in source order.
+        parameters:
+          simplified: Select the compact representation.
+        returns: Structured tuple expression.
+        """
+        return self._prepare_struct(
+            "TupleExpr",
+            {
+                "elements": [
+                    item.get_struct(simplified) for item in self.elements
+                ]
+            },
+            simplified,
+        )

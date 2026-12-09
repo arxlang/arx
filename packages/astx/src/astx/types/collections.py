@@ -277,6 +277,7 @@ class TupleType(CollectionType):
         parameters:
           element_types: Types of element.
         """
+        super().__init__()
         self.element_types = element_types
 
     def __str__(self) -> str:

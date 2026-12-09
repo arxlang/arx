@@ -197,6 +197,13 @@ def resolve_list_store(
         return False
     storage: astx.Identifier | astx.FieldAccess = root
     storage_type: astx.DataType | None = symbol.type_
+    if isinstance(storage_type, astx.TupleType):
+        context.diagnostics.add(
+            "tuple elements are immutable",
+            node=target,
+            code=DiagnosticCodes.SEMANTIC_INVALID_ASSIGNMENT_TARGET,
+        )
+        return True
     if isinstance(storage_type, astx.ClassType):
         analyzer.visit(root)
         base = collection_base_access(

@@ -83,11 +83,11 @@ def test_literal_tuple_homogeneous_ints(
 
 
 @pytest.mark.parametrize("builder_class", [LLVMBuilder])
-def test_literal_tuple_heterogeneous_unsupported(
+def test_literal_tuple_heterogeneous(
     builder_class: type[Builder],
 ) -> None:
     """
-    title: Heterogeneous LiteralTuple rejection
+    title: Heterogeneous LiteralTuple preserves position types
     parameters:
       builder_class: Builder implementation under test.
     """
@@ -95,12 +95,11 @@ def test_literal_tuple_heterogeneous_unsupported(
     visitor = cast(LLVMVisitor, builder.translator)
     visitor.result_stack.clear()
 
-    with pytest.raises(TypeError, match="homogeneous"):
-        visitor.visit(
-            astx.LiteralTuple(
-                elements=(
-                    astx.LiteralInt32(1),
-                    astx.LiteralFloat32(2.0),
-                )
-            )
+    visitor.visit(
+        astx.LiteralTuple(
+            elements=(astx.LiteralInt32(1), astx.LiteralFloat32(2.0))
         )
+    )
+    value = visitor.result_stack.pop()
+    assert isinstance(value, ir.Constant)
+    assert value.type.elements == (ir.IntType(32), ir.FloatType())

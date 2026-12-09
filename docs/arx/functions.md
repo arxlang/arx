@@ -35,6 +35,37 @@ fn add(x: i32, y: i32) -> i32:
   return x + y
 ````
 
+## Returning a tuple
+
+Use `tuple[i32, str]` for a fixed pair with an integer in position zero and a
+string in position one. A comma packs the elements into one immutable value.
+`return count, label` and `return (count, label)` are equivalent. `(count)`
+groups a scalar, `(count,)` packs a singleton, and `()` is the empty tuple.
+
+````arx
+```
+title: Read both positions of a returned tuple
+```
+fn describe(count: i32) -> tuple[i32, str]:
+  ```
+  title: Return a count and its label
+  ```
+  return count, "items"
+
+fn main() -> i32:
+  ```
+  title: Read the label and return the count
+  ```
+  result: auto = describe(3)
+  print(result[1])
+  return result[0]
+````
+
+Each element is evaluated once, from left to right. If an element raises, Arx
+releases values already acquired by the tuple. A constant integer index selects
+a statically typed position. Negative indices count from the end. Arx rejects a
+dynamic index, an out-of-range index, and assignment to a tuple position.
+
 ## Calling Functions
 
 An argument list may end with a trailing comma, whether the call fits on one
