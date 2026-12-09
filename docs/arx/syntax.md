@@ -191,7 +191,8 @@ errors. Fields also support their existing visibility/storage policies through
 inline groups. Class modifiers follow the optional base list after `::`. A
 preceding `@<...>` declares parameters local to this class. Supply static
 arguments for a generic base with `Base<@{T}>`. Use `@{T}` in type and value
-positions and `@{self.field.type}` in a method signature. See
+positions. A static pack lookup puts the key inside the braces, as in
+`@{FIELDS["retries"]}`. Use `@{self.field.type}` in a method signature. See
 [classes](classes.md).
 
 Functions remain keyword-first: `fn name(...) -> [modifiers ::] T:`. The

@@ -76,8 +76,8 @@ fn test_construction_failure() -> none:
 
 @<**FIELDS>
 class Settings:
-  retries: @{FIELDS}["retries"]
-  strict: @{FIELDS}["strict"]
+  retries: @{FIELDS["retries"]}
+  strict: @{FIELDS["strict"]}
 
   fn __init__(self, **fields: @{FIELDS}) -> none:
     self.retries = fields["retries"]

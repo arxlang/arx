@@ -39,9 +39,15 @@ class ExpressionParserMixin(ParserMixinBase):
         returns: Parsed the primary expression.
         """
         if self._is_operator("@"):
-            loc = copy.copy(self.tokens.cur_tok.location)
-            name = self.parse_binder_reference(loc)
-            return astx.TemplateValueRef(name, loc=loc)
+            reference = self.parse_template_reference()
+            if isinstance(reference, astx.AnnotationApply):
+                pack = astx.TemplateValueRef(
+                    reference.target.parts[0], loc=reference.target.loc
+                )
+                return astx.SubscriptExpr(
+                    pack, reference.arguments[0], loc=reference.loc
+                )
+            return astx.TemplateValueRef(reference.parts[0], loc=reference.loc)
         if self.tokens.cur_tok.kind == TokenKind.kw_class:
             raise ParserException(
                 "Class declarations are only allowed at module scope."

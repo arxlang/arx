@@ -617,16 +617,18 @@ class TypeParserMixin(ParserMixinBase):
 
     @private
     @typechecked
-    def parse_binder_reference(
+    def parse_template_reference(
         self, span: astx.SourceLocation | None = None
-    ) -> str:
+    ) -> astx.AnnotationName | astx.AnnotationApply:
         """
-        title: Parse a marked reference to a binder in the current type scope.
+        title: Parse a template name and optional static index inside braces.
         parameters:
           span: Source span to extend through the closing brace.
-        returns: Declared binder name.
+        returns: Located binder name or single-key projection.
         """
         loc = self.tokens.cur_tok.location
+        if span is None:
+            span = copy.copy(loc)
         marked = self._is_operator("@")
         if marked:
             self._consume_operator("@")
@@ -650,12 +652,42 @@ class TypeParserMixin(ParserMixinBase):
                 code="ARX-PARSE-TEMPLATE-REF",
             )
         self.tokens.get_next_token()
+        target = astx.AnnotationName((name,), loc=span)
+        reference: astx.AnnotationName | astx.AnnotationApply = target
+        if self._is_operator("["):
+            self._consume_operator("[")
+            key_loc = self.tokens.cur_tok.location
+            if self._is_operator("@"):
+                key_loc = copy.copy(key_loc)
+                key_name = self.parse_binder_reference(key_loc)
+                key = astx.TemplateValueRef(key_name, loc=key_loc)
+            elif self.tokens.cur_tok.kind in {
+                TokenKind.string_literal,
+                TokenKind.int_literal,
+            } or self._is_operator("-"):
+                key = self.parse_shape_argument()
+            else:
+                raise ParserException(
+                    "template projection requires a static string or integer "
+                    "key, or an explicit template value reference",
+                    key_loc,
+                    code="ARX-PARSE-TEMPLATE-REF",
+                )
+            reference = astx.AnnotationApply(
+                target, (key,), loc=span, end_loc=self.tokens.cur_tok.location
+            )
+            self._consume_operator("]")
         close = self.tokens.cur_tok.location
         self._consume_operator("}")
-        if span is not None:
-            span.end_line = close.line
-            span.end_col = close.col + 1
-        return name
+        span.end_line = close.line
+        span.end_col = close.col + 1
+        if self._is_operator("["):
+            raise ParserException(
+                f"put the index inside the braces: @{{{name}[...]}}",
+                self.tokens.cur_tok.location,
+                code="ARX-PARSE-TEMPLATE-REF",
+            )
+        return reference
 
     def parse_type(
         self,
@@ -735,17 +767,14 @@ class TypeParserMixin(ParserMixinBase):
                         "a field type is already complete", member.location
                     )
             else:
-                type_location = copy.copy(type_location)
-                name = self.parse_binder_reference(type_location)
-                bound = self._lookup_template_bound(name)
-                target = astx.AnnotationName((name,), loc=type_location)
-                if self._is_operator("["):
-                    type_ = self.parse_annotation_application(target)
-                elif bound is None:
-                    type_ = target
-                else:
-                    type_ = astx.TemplateTypeVar(name, bound=bound)
-                    type_.loc = type_location
+                type_ = self.parse_template_reference()
+                if isinstance(type_, astx.AnnotationName):
+                    name = type_.parts[0]
+                    bound = self._lookup_template_bound(name)
+                    if bound is not None:
+                        variable = astx.TemplateTypeVar(name, bound=bound)
+                        variable.loc = type_.loc
+                        type_ = variable
         elif self.tokens.cur_tok.kind == TokenKind.none_literal:
             self.tokens.get_next_token()  # eat none
             type_ = astx.NoneType(loc=type_location)

@@ -366,6 +366,24 @@ class ParserMixinBase:
           span: Source span to extend through the closing brace.
         returns: Declared binder name.
         """
+        reference = self.parse_template_reference(span)
+        if isinstance(reference, astx.AnnotationApply):
+            raise ParserException(
+                "expected a whole template parameter", reference.loc
+            )
+        return reference.parts[0]
+
+    @private
+    @typechecked
+    def parse_template_reference(
+        self, span: astx.SourceLocation | None = None
+    ) -> astx.AnnotationName | astx.AnnotationApply:
+        """
+        title: Consume a braced template reference and optional static key.
+        parameters:
+          span: Source span to extend through the closing brace.
+        returns: Located binder name or single-key projection.
+        """
         del span
         raise NotImplementedError
 

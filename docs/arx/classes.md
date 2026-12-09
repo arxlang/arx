@@ -254,13 +254,13 @@ fn accepts_missing_scores() -> bool:
 ```
 
 Here `accepts_missing_scores()` returns `true`. In a type annotation,
-`@{SCHEMA}["score"]` selects `nullable[f64]`. For example, a cursor can declare
-`last_id: var :: @{SCHEMA}["id"]` to track a processed ID using the exact type
+`@{SCHEMA["score"]}` selects `nullable[f64]`. For example, a cursor can declare
+`last_id: var :: @{SCHEMA["id"]}` to track a processed ID using the exact type
 chosen by its schema. A missing literal key fails when the class is specialized.
 Labels use identifier syntax. Keys match the exact decoded Unicode spelling,
 including case. Static strings must be valid UTF-8 without embedded NUL.
 
-In an expression, `@{SCHEMA}["score"]` gives the selected type descriptor. Use
+In an expression, `@{SCHEMA["score"]}` gives the selected type descriptor. Use
 `len(frame.schema)` to count fields and `frame.schema[key]` to look up a runtime
 string. A missing runtime key raises `KeyError`. Descriptors compare by complete
 type, including nested types and the declaring module of a class. Their
@@ -271,7 +271,7 @@ by ordered labels and descriptors. Both are read-only through aliases. Passing
 ### Class fields and column selection
 
 Declare each instance field by name. A named template pack can supply a field's
-type, as in `last_id: @{SCHEMA}["id"]`. A standalone pack expansion in a class
+type, as in `last_id: @{SCHEMA["id"]}`. A standalone pack expansion in a class
 body is a parse error.
 
 The

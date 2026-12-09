@@ -238,6 +238,7 @@
       "targets": ["class"],
       "parameters": "local binders or bracket groups",
       "binder_reference": "@{NAME}",
+      "pack_projection": "@{NAME[key]}",
       "receiver_field_type": "@{self.field.type}",
       "slot": "name [: bound], *name [: bound] [+] or **name [: bound] [+]",
       "runtime_layout": "a final nonempty pack may end with + | ... inside @<parameters>",

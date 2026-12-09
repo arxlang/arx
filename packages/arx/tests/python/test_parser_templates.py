@@ -517,7 +517,7 @@ def test_schema_rejections(expression: str, message: str) -> None:
     module = _parse(
         "@<**FIELDS>\nclass Frame:\n"
         "  schema: const :: Map[str, Type] = @{FIELDS}\n"
-        '  fn advance(self, x: @{FIELDS}["id"]) -> none:\n    return\n'
+        '  fn advance(self, x: @{FIELDS["id"]}) -> none:\n    return\n'
         "fn main() -> i32:\n  f: Frame[id: i32] = Frame()\n"
         "  alias: Map[str, Type] = f.schema\n"
         f"  {expression}\n  return 0\n"
@@ -526,19 +526,37 @@ def test_schema_rejections(expression: str, message: str) -> None:
         analyze(module)
 
 
-def test_runtime_name_in_type_projection() -> None:
+@pytest.mark.parametrize("prefix", ["x: ", "return "])
+@pytest.mark.parametrize(
+    ("reference", "message", "at"),
+    [
+        ('@{FIELDS}["retries"]', "put the index inside", "["),
+        ("@{FIELDS[key]}", "requires a static", "key"),
+    ],
+)
+def test_invalid_template_projection(
+    prefix: str, reference: str, message: str, at: str
+) -> None:
     """
-    title: Require a static key when a projection determines storage.
+    title: Locate invalid projections in type and value positions.
+    parameters:
+      prefix: Source position for a type or value.
+      reference: Invalid lookup of the template pack.
+      message: Expected diagnostic.
+      at: Token where the parser should report the error.
     """
-    module = _parse(
-        "@<**FIELDS>\nclass Frame:\n"
-        "  fn use(self, key: str) -> i32:\n"
-        "    x: @{FIELDS}[key] = 1\n    return x\n"
-        "fn main() -> i32:\n  f: Frame[id: i32] = Frame()\n"
-        '  return f.use("id")\n'
+    line = f"    {prefix}{reference}"
+    with pytest.raises(ParserException, match=message) as raised:
+        _parse(
+            "@<**FIELDS>\nclass Frame:\n"
+            "  fn use(self, key: str) -> Type:\n" + line + "\n"
+        )
+    assert raised.value.code == "ARX-PARSE-TEMPLATE-REF"
+    assert raised.value.location is not None
+    assert (raised.value.location.line, raised.value.location.col) == (
+        4,
+        line.index(at) + 1,
     )
-    with pytest.raises(SemanticError, match="requires a static string key"):
-        analyze(module)
 
 
 @pytest.mark.parametrize("spread", ["*@{FIELDS}", "**@{FIELDS}"])
@@ -572,7 +590,7 @@ def test_empty_positional_type_projection() -> None:
     title: Reject indexing a statically empty positional type pack.
     """
     module = _parse(
-        "@<*ARGS>\nfn dtype() -> Type:\n  return @{ARGS}[0]\n"
+        "@<*ARGS>\nfn dtype() -> Type:\n  return @{ARGS[0]}\n"
         "fn main() -> i32:\n  t: Type = dtype<>()\n  return 0\n"
     )
     with pytest.raises(SemanticError, match="type pack index out of bounds"):
@@ -648,7 +666,7 @@ def test_mapped_schema_constraints(storage: str, message: str) -> None:
       message: Failure expected for the selected schema.
     """
     module = _parse(
-        '@<[**F]>\nclass Record:\n  a: @{F}["a"]\n'
+        '@<[**F]>\nclass Record:\n  a: @{F["a"]}\n'
         "@<T>\nclass Unary:\n  data: @{T}\n"
         "@<T: i32>\nclass Numeric:\n  data: @{T}\n"
         "@<T, U>\nclass Binary:\n  data: @{T}\n"
@@ -668,17 +686,17 @@ def test_mapped_schema_constraints(storage: str, message: str) -> None:
             "at least",
         ),
         (
-            '@<**F>\nclass Record:\n  id: @{F}["id"]',
+            '@<**F>\nclass Record:\n  id: @{F["id"]}',
             "r: Record[id: i32] = Record()\n  r.id = true",
             "mismatch|Cannot assign|cannot assign",
         ),
         (
-            '@<**F>\nclass Record:\n  id: @{F}["id"]',
+            '@<**F>\nclass Record:\n  id: @{F["id"]}',
             "r: Record[id: i32, hidden: bool] = Record()\n  r.hidden",
             "has no attribute 'hidden'",
         ),
         (
-            '@<**F>\nclass Record:\n  id: @{F}["id"]\n'
+            '@<**F>\nclass Record:\n  id: @{F["id"]}\n'
             "  fn __init__(self, **items: @{F}) -> none:\n    return",
             "r: Record[id: i32] = Record(1)",
             "keyword-only constructor",

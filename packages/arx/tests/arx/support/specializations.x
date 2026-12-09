@@ -108,13 +108,16 @@ class IdCursor:
   ```
   title: Track the last processed identifier using its declared schema type
   ```
-  last_id: var :: @{SCHEMA}["id"]
+  last_id: var :: @{SCHEMA["id"]}
 
-  fn advance(self, next_id: @{SCHEMA}["id"]) -> none:
+  fn advance(self, next_id: @{SCHEMA["id"]}) -> none:
     self.last_id = next_id
 
-  fn current(self) -> @{SCHEMA}["id"]:
+  fn current(self) -> @{SCHEMA["id"]}:
     return self.last_id
+
+  fn id_type(self) -> Type:
+    return @{SCHEMA["id"]}
 
 
 @<T>
@@ -132,9 +135,9 @@ class ColumnInfo:
     return T
 
 
-@<*ARGS>
-fn first_type() -> Type:
-  return @{ARGS}[0]
+@<INDEX: Value[i64], *TYPES>
+fn type_at() -> Type:
+  return @{TYPES[@{INDEX}]}
 
 
 fn score_nullable(id: Type, score: Type) -> bool:

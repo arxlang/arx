@@ -10,7 +10,7 @@ import (
   IdCursor,
   Tag as RemoteTag,
   declared_type,
-  first_type,
+  type_at,
   inspect_schema,
 ) from tests.arx.support.specializations
 
@@ -227,6 +227,7 @@ fn test_schema_metadata() -> none:
   cursor: IdCursor[id: i32] = IdCursor()
   cursor.advance(7)
   assert cursor.current() == 7
+  assert cursor.id_type() == column.dtype
   assert len(schema) == 2
   assert len(empty.schema) == 0
   assert schema != reverse.schema
@@ -244,7 +245,7 @@ fn test_schema_metadata() -> none:
   assert flag
   assert column.declared() == column.dtype
   assert column.with_value(9) == 9
-  assert first_type<bool, i32>() == declared_type<bool>()
+  assert type_at<1, bool, i32>() == declared_type<i32>()
   assert not column.dtype.nullable
   assert schema[key].nullable
   try:
