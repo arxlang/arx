@@ -16,6 +16,7 @@ output_dir: build/docs
 assets:
   - images/**
   - favicon.ico
+  - arxeps/LICENSE.txt
   - styles.css
   - CNAME
   - blog/beijing-air-quality-with-arx/*.x
@@ -32,6 +33,8 @@ navigation:
   navbar:
     - title: Home
       path: index.md
+    - title: ArxEPs
+      path: arxeps/index.md
     - title: Blog
       path: blog/index.md
     - title: Arx
@@ -89,6 +92,19 @@ navigation:
               path: partners.md
             - title: Sponsor
               path: sponsor.md
+    - id: arxeps
+      title: Arx Enhancement Proposals
+      paths:
+        - arxeps/
+      items:
+        - title: Proposal index
+          path: arxeps/index.md
+        - title: "2021000 — Proposal workflow"
+          path: arxeps/arxep-2021000-arxep-template.md
+        - title: "2022001 — Docstring and comments"
+          path: arxeps/arxep-2022001-docstrings-and-comments.md
+        - title: Proposal template
+          path: arxeps/template.md
     - id: blog
       title: Blog
       paths:

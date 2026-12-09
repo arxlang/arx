@@ -126,4 +126,7 @@ Actions workflows. Use direct commands or plain Python/xonsh statements.
 - Report checks that could not run and why.
 - Use a Conventional Commit title; releases use squash merge and
   semantic-release.
-- Report bugs and proposals at <https://github.com/arxlang/arx/issues>.
+- Report bugs or start discussing an idea in the
+  [Arx issue tracker](https://github.com/arxlang/arx/issues). For significant
+  changes, follow the
+  [Arx Enhancement Proposal workflow](arxeps/arxep-2021000-arxep-template.md).
