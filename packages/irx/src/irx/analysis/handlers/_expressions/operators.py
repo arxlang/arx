@@ -791,11 +791,6 @@ class ExpressionOperatorVisitorMixin(SemanticVisitorMixinBase):
             access = self._semantic(node.lhs).normalized_collection
             if (
                 isinstance(access, astx.FieldAccess)
-                and access.value is node.lhs.value
-            ):
-                node.lhs = access
-            elif (
-                isinstance(access, astx.FieldAccess)
                 and isinstance(access.value, astx.MethodCall)
                 and access.value.method_name == "__columns__"
             ) or (

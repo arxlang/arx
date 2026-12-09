@@ -40,6 +40,7 @@ class ParserCore(ParserMixinBase):
       headers: Shared annotation declarations for a paired module.
       forward_aliases: Alias names visible before their definitions.
       dataframe_names: Visible builtin dataframe constructor names.
+      class_binders: Template parameters declared by the enclosing class.
     """
 
     bin_op_precedence: dict[str, int] = {}
@@ -99,6 +100,7 @@ class ParserCore(ParserMixinBase):
         self.namespace_roots = set()
         self.builtin_type_bindings = {}
         self.template_type_scopes = []
+        self.class_binders: frozenset[str] = frozenset()
         self.type_aliases = {}
         self.forward_aliases: set[str] = set()
         self.value_scopes = [set()]
@@ -117,6 +119,7 @@ class ParserCore(ParserMixinBase):
         self.namespace_roots = set()
         self.builtin_type_bindings = {}
         self.template_type_scopes = []
+        self.class_binders = frozenset()
         self.type_aliases = {}
         self.value_scopes = [set()]
         self.tokens = TokenList([])
@@ -208,7 +211,7 @@ class ParserCore(ParserMixinBase):
                 allow_module_docstring = False
                 continue
 
-            if self._is_operator("@"):
+            if self._is_operator("@") and self._peek_token().value != "{":
                 prefixes = self.parse_declaration_prefixes()
                 if interface and prefixes.decorators:
                     raise ParserException(
@@ -641,6 +644,7 @@ class ParserCore(ParserMixinBase):
             return True
 
         return token.kind == TokenKind.operator and token.value in {
+            "@",
             "(",
             "[",
             "{",
@@ -675,7 +679,25 @@ class ParserCore(ParserMixinBase):
         try:
             try:
                 arguments = self.parse_static_arguments(">")
-            except ParserException:
+            except ParserException as error:
+                if error.code == "ARX-PARSE-TEMPLATE-REF":
+                    # A comparison can contain an ordinary variable that also
+                    # names a binder. Commit the diagnostic only for a call.
+                    depth = 1
+                    for i in range(
+                        saved_position, len(self.tokens.tokens) - 1
+                    ):
+                        token = self.tokens.tokens[i]
+                        if token.value == "<":
+                            depth += 1
+                        elif token.value == ">":
+                            depth -= 1
+                            if depth == 0:
+                                if self.tokens.tokens[i + 1].value == "(":
+                                    raise
+                                break
+                        elif token.kind == TokenKind.kw_function:
+                            break
                 return None
             if self._is_operator("("):
                 committed = True

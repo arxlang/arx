@@ -113,7 +113,9 @@ def test_imported_value_contract_specializes_inherited_method() -> None:
     base = astx.ClassDefStmt(
         "Window",
         annotation_contract=contract("Window", value_slot("N")),
-        methods=[returning("width", astx.Arguments(), astx.Identifier("N"))],
+        methods=[
+            returning("width", astx.Arguments(), astx.TemplateValueRef("N"))
+        ],
     )
     library = make_parsed_module("windows", base)
     shape = contract("View", value_slot("SIZE"))
@@ -354,7 +356,9 @@ def test_explicit_mapping_keeps_base_value_bindings() -> None:
         "Base",
         annotation_contract=contract("Base", value_slot("size")),
         methods=[
-            returning("length", astx.Arguments(), astx.Identifier("size"))
+            returning(
+                "length", astx.Arguments(), astx.TemplateValueRef("size")
+            )
         ],
     )
     derived = astx.ClassDefStmt(
@@ -366,7 +370,9 @@ def test_explicit_mapping_keeps_base_value_bindings() -> None:
         ],
         annotation_contract=contract("Derived", value_slot("count")),
         methods=[
-            returning("capacity", astx.Arguments(), astx.Identifier("count"))
+            returning(
+                "capacity", astx.Arguments(), astx.TemplateValueRef("count")
+            )
         ],
     )
     module = make_module("app", base, derived)
@@ -1064,7 +1070,9 @@ def test_symbolic_pack_forwarding(
         DECL,
         value_type={8: astx.Int8(), 16: astx.Int16()}[width],
     )
-    call = astx.FunctionCall("identity", [astx.PackExpansion("D", loc=USE)])
+    call = astx.FunctionCall(
+        "identity", [astx.PackExpansion("D", loc=USE, template=True)]
+    )
     base = astx.ClassDefStmt(
         "Base",
         annotation_contract=contract("Base", slot),
@@ -1203,14 +1211,14 @@ def test_metadata_lowering_uses_static_storage() -> None:
       static projection.
     """
     fields = astx.AnnotationSlot("F", "Field", "*", DECL)
-    schema = returning("schema", astx.Arguments(), astx.Identifier("F"))
+    schema = returning("schema", astx.Arguments(), astx.TemplateValueRef("F"))
     schema.prototype.return_type = astx.SchemaMapType()
     schema.prototype.template_contract = contract("schema", fields)
     key = astx.LiteralString("δ", loc=USE)
     dtype = returning(
         "dtype",
         astx.Arguments(),
-        astx.SubscriptExpr(astx.Identifier("F"), key),
+        astx.SubscriptExpr(astx.TemplateValueRef("F"), key),
     )
     dtype.prototype.return_type = astx.TypeDescriptorType()
     dtype.prototype.template_contract = contract("dtype", fields)
@@ -1285,10 +1293,13 @@ def test_mapped_layout_uses_imported_template_identity() -> None:
         ),
         attributes=[
             astx.VariableDeclaration(
-                "F",
-                astx.AnnotationSpread("F", True, loc=USE),
+                label,
+                astx.AnnotationApply(
+                    name("F"), (astx.LiteralString(label, loc=USE),), loc=USE
+                ),
                 mutability=mutable,
             )
+            for label in ("score", "id")
         ],
     )
     mapped = astx.AnnotationApply(
@@ -1343,3 +1354,46 @@ def test_mapped_layout_uses_imported_template_identity() -> None:
             if isinstance(node, astx.ClassDefStmt) and node.name == column.name
         )
         assert isinstance(concrete.attributes[0].type_, scalar)
+
+
+@pytest.mark.parametrize("root", ["template", "ordinary", "standalone"])
+def test_reject_pack_as_class_field(root: str) -> None:
+    """
+    title: Reject field synthesis from host ASTs before specialization.
+    parameters:
+      root: Class supplied as a module member or a standalone AST.
+    """
+    shape = contract("Test", astx.AnnotationSlot("F", "Field", "*", DECL))
+    spread = astx.AnnotationSpread("F", True, loc=USE)
+    cls = astx.ClassDefStmt(
+        "Test",
+        annotation_contract=shape if root == "template" else None,
+        attributes=[
+            astx.VariableDeclaration(
+                "F", spread, mutability=astx.MutabilityKind.mutable
+            )
+        ],
+    )
+    with pytest.raises(
+        SemanticError, match="pack expansions cannot declare class fields"
+    ) as raised:
+        analyze(cls if root == "standalone" else make_module("app", cls))
+    assert "app.x:7:9" in str(raised.value)
+
+
+@pytest.mark.parametrize("cycle", [False, True])
+def test_dependent_field_diagnostic(cycle: bool) -> None:
+    """
+    title: Locate unknown fields and cycles at the concrete field query.
+    parameters:
+      cycle: Whether the dependent field refers back to itself.
+    """
+    field = astx.FieldTypeQuery("value" if cycle else "missing", loc=USE)
+    declaration = astx.ClassDefStmt(
+        "Box", attributes=[astx.VariableDeclaration("value", field)]
+    )
+    with pytest.raises(SemanticError) as raised:
+        analyze(make_module("app", declaration))
+    assert "app.x:7:9" in str(raised.value)
+    expected = "cyclic field-type query" if cycle else "unknown receiver field"
+    assert expected in str(raised.value)

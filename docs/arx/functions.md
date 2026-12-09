@@ -163,12 +163,12 @@ names. Mixed-case names remain valid and case-sensitive.
 
 ```arx
 @<T>
-fn identity(value: T) -> T:
+fn identity(value: @{T}) -> @{T}:
   return value
 
 @<T: Type>
-fn forward(value: T) -> T:
-  return identity<T>(value)
+fn forward(value: @{T}) -> @{T}:
+  return identity<@{T}>(value)
 ```
 
 Place the opening `<` directly after the callee name. A space before `<` leaves
@@ -205,11 +205,11 @@ type Real = (
 @<T: Real>
 fn add(
   x: (
-    T
+    @{T}
   ),
-  y: T
+  y: @{T}
 ) -> private :: (
-  T
+  @{T}
 ):
   ```
   title: add
@@ -318,8 +318,8 @@ and get the default from `search`.
 Capture accepts a named function or a callable value with a known signature. For
 a callable object, first assign it to a fixed `Callable` type to select its
 `__call__` overload. That fixed type determines which arguments can be
-forwarded. A value typed as `Callable[..., R]` has no static parameter list to
-capture.
+forwarded. A value typed as `Callable[..., @{R}]` has no static parameter list
+to capture.
 
 ## Function Decorators
 
@@ -410,7 +410,7 @@ keyword forwarding. [Class constructors](classes.md) bind keywords through
 ## Typed method packs
 
 A function or method can declare `@<[*ARGS, **KWARGS], R>` and accept
-`*args: ARGS` and `**kwargs: KWARGS`. A method can also use packs declared by
-its class. Each named entry becomes a required keyword parameter. See
+`*args: @{ARGS}` and `**kwargs: @{KWARGS}`. A method can also use packs declared
+by its class. Each named entry becomes a required keyword parameter. See
 [the Shifter example](classes.md#statically-typed-method-packs) for a method
 that forwards both kinds of pack to a free function.

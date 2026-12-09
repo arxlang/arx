@@ -198,7 +198,9 @@ class TypeParserMixin(ParserMixinBase):
             parts.append(str(self.tokens.cur_tok.value))
             self.tokens.get_next_token()
             if not self._is_operator("."):
-                return astx.AnnotationName(tuple(parts), loc=loc)
+                return astx.AnnotationName(
+                    tuple(parts), loc=loc, module_only=True
+                )
             self._consume_operator(".")
 
     @private
@@ -289,13 +291,9 @@ class TypeParserMixin(ParserMixinBase):
             named = self._is_operator("*")
             if named:
                 self._consume_operator("*")
-            token = self.tokens.cur_tok
-            if token.kind != TokenKind.identifier:
-                raise ParserException(
-                    "expected a static pack name", token.location
-                )
-            self.tokens.get_next_token()
-            return astx.AnnotationSpread(str(token.value), named, loc=loc)
+            loc = copy.copy(loc)
+            name = self.parse_binder_reference(loc)
+            return astx.AnnotationSpread(name, named, loc=loc)
         if not angle and self.tokens.cur_tok.kind == TokenKind.string_literal:
             literal = astx.LiteralString(
                 str(self.tokens.cur_tok.value), loc=loc
@@ -323,6 +321,8 @@ class TypeParserMixin(ParserMixinBase):
             if angle
             else TypeUseContext.NESTED,
         )
+        if isinstance(item, astx.FieldTypeQuery):
+            return item
         item.loc = copy.copy(loc)
         previous = self.tokens.position - 2
         while self.tokens.tokens[previous].kind == TokenKind.indent:
@@ -617,23 +617,77 @@ class TypeParserMixin(ParserMixinBase):
 
     @private
     @typechecked
-    def parse_binder_reference(self) -> str:
+    def parse_template_reference(
+        self, span: astx.SourceLocation | None = None
+    ) -> astx.AnnotationName | astx.AnnotationApply:
         """
-        title: Parse a marked reference to a binder in the current type scope.
-        returns: Declared binder name.
+        title: Parse a template name and optional static index inside braces.
+        parameters:
+          span: Source span to extend through the closing brace.
+        returns: Located binder name or single-key projection.
         """
         loc = self.tokens.cur_tok.location
-        self._consume_operator("@")
+        if span is None:
+            span = copy.copy(loc)
+        marked = self._is_operator("@")
+        if marked:
+            self._consume_operator("@")
+        if not marked or not self._is_operator("{"):
+            token = self.tokens.cur_tok
+            if token.kind == TokenKind.identifier:
+                self.unmarked_binder(str(token.value), token.location)
+            raise ParserException("expected @{NAME}", loc)
         self._consume_operator("{")
         token = self.tokens.cur_tok
         if token.kind != TokenKind.identifier:
             raise ParserException("expected a template parameter name", loc)
         name = str(token.value)
-        if self._lookup_template_bound(name) is None:
-            raise ParserException(f"unbound template parameter '{name}'", loc)
+        if (
+            name not in self.class_binders
+            and self._lookup_template_bound(name) is None
+        ):
+            raise ParserException(
+                f"no template parameter named '{name}'",
+                token.location,
+                code="ARX-PARSE-TEMPLATE-REF",
+            )
         self.tokens.get_next_token()
+        target = astx.AnnotationName((name,), loc=span)
+        reference: astx.AnnotationName | astx.AnnotationApply = target
+        if self._is_operator("["):
+            self._consume_operator("[")
+            key_loc = self.tokens.cur_tok.location
+            if self._is_operator("@"):
+                key_loc = copy.copy(key_loc)
+                key_name = self.parse_binder_reference(key_loc)
+                key = astx.TemplateValueRef(key_name, loc=key_loc)
+            elif self.tokens.cur_tok.kind in {
+                TokenKind.string_literal,
+                TokenKind.int_literal,
+            } or self._is_operator("-"):
+                key = self.parse_shape_argument()
+            else:
+                raise ParserException(
+                    "template projection requires a static string or integer "
+                    "key, or an explicit template value reference",
+                    key_loc,
+                    code="ARX-PARSE-TEMPLATE-REF",
+                )
+            reference = astx.AnnotationApply(
+                target, (key,), loc=span, end_loc=self.tokens.cur_tok.location
+            )
+            self._consume_operator("]")
+        close = self.tokens.cur_tok.location
         self._consume_operator("}")
-        return name
+        span.end_line = close.line
+        span.end_col = close.col + 1
+        if self._is_operator("["):
+            raise ParserException(
+                f"put the index inside the braces: @{{{name}[...]}}",
+                self.tokens.cur_tok.location,
+                code="ARX-PARSE-TEMPLATE-REF",
+            )
+        return reference
 
     def parse_type(
         self,
@@ -682,11 +736,45 @@ class TypeParserMixin(ParserMixinBase):
                 self.tokens.ignore_indentation = previous_layout
             self._consume_operator(")")
         elif self._is_operator("@") and allow_template_vars:
-            name = self.parse_binder_reference()
-            bound = self._lookup_template_bound(name)
-            assert bound is not None
-            type_ = astx.TemplateTypeVar(name, bound=bound)
-            type_.loc = type_location
+            if (
+                self._peek_token().value == "{"
+                and self._peek_token(1).value == "self"
+                and self._peek_token(2).value == "."
+            ):
+                self._consume_operator("@")
+                self._consume_operator("{")
+                self.tokens.get_next_token()
+                self._consume_operator(".")
+                member = self.tokens.cur_tok
+                if member.kind != TokenKind.identifier:
+                    raise ParserException(
+                        "expected a receiver field name", member.location
+                    )
+                self.tokens.get_next_token()
+                self._consume_operator(".")
+                if self.tokens.cur_tok.value != "type":
+                    raise ParserException(
+                        "expected .type in a field query",
+                        self.tokens.cur_tok.location,
+                    )
+                self.tokens.get_next_token()
+                self._consume_operator("}")
+                type_ = astx.FieldTypeQuery(
+                    str(member.value), loc=member.location
+                )
+                if self._is_operator("["):
+                    raise ParserException(
+                        "a field type is already complete", member.location
+                    )
+            else:
+                type_ = self.parse_template_reference()
+                if isinstance(type_, astx.AnnotationName):
+                    name = type_.parts[0]
+                    bound = self._lookup_template_bound(name)
+                    if bound is not None:
+                        variable = astx.TemplateTypeVar(name, bound=bound)
+                        variable.loc = type_.loc
+                        type_ = variable
         elif self.tokens.cur_tok.kind == TokenKind.none_literal:
             self.tokens.get_next_token()  # eat none
             type_ = astx.NoneType(loc=type_location)
@@ -715,6 +803,14 @@ class TypeParserMixin(ParserMixinBase):
             if allow_template_vars:
                 template_bound = self._lookup_template_bound(type_name)
 
+            if (
+                template_bound is not None or type_name in self.class_binders
+            ) and not (
+                type_name in self.known_class_names
+                or type_name in self.type_aliases
+                or type_name in self.imported_type_names
+            ):
+                self.unmarked_binder(type_name, type_location)
             descriptor_name = (
                 type_name == "Type"
                 and self._peek_token().value not in (".", "[")
@@ -923,19 +1019,13 @@ class TypeParserMixin(ParserMixinBase):
                     )
                 elif type_name in _BUILTIN_TYPE_MAP:
                     type_ = copy.deepcopy(_BUILTIN_TYPE_MAP[type_name])
-                elif template_bound is not None:
-                    type_ = astx.TemplateTypeVar(
-                        type_name,
-                        bound=template_bound,
-                    )
-                    type_.loc = type_location
                 elif (
                     self.in_annotation_scope
                     and type_name != builtins.BUILTIN_FILE
                     and type_name not in builtins.EXCEPTION_BUILTIN_NAMES
                 ):
                     type_ = astx.AnnotationName(
-                        (type_name,), loc=type_location
+                        (type_name,), loc=type_location, module_only=True
                     )
                 elif (
                     self.headers is not None
@@ -952,7 +1042,7 @@ class TypeParserMixin(ParserMixinBase):
                     and type_name not in self.type_aliases
                 ):
                     type_ = astx.AnnotationName(
-                        (type_name,), loc=type_location
+                        (type_name,), loc=type_location, module_only=True
                     )
                 elif type_name in self.type_aliases:
                     type_ = self._clone_type_for_alias(type_name)
@@ -967,7 +1057,7 @@ class TypeParserMixin(ParserMixinBase):
                     type_ = astx.ClassType(type_name)
                 elif type_name in self.forward_aliases:
                     type_ = astx.AnnotationName(
-                        (type_name,), loc=type_location
+                        (type_name,), loc=type_location, module_only=True
                     )
                 else:
                     raise ParserException(

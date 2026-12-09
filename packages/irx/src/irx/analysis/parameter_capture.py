@@ -26,7 +26,11 @@ def pack_reference(type_: astx.DataType) -> str | None:
       type_: Written annotation on a starred value parameter.
     returns: Unqualified name when the reference can bind locally.
     """
-    if isinstance(type_, astx.AnnotationName) and len(type_.parts) == 1:
+    if (
+        isinstance(type_, astx.AnnotationName)
+        and not type_.module_only
+        and len(type_.parts) == 1
+    ):
         return type_.parts[0]
     if isinstance(type_, astx.TemplateTypeVar):
         return type_.name

@@ -229,12 +229,12 @@ def resolve_schema_selection(
     if isinstance(actual, FailedInferenceType) or actual is None:
         analyzer._set_type(node, actual)
         return True
-    result_key = (
-        (actual.module_key or "", actual.name)
-        if isinstance(actual, astx.ClassType)
-        else None
-    )
     if multiple:
+        result_key = (
+            (actual.module_key or "", actual.name)
+            if isinstance(actual, astx.ClassType)
+            else None
+        )
         fields = (
             schema_argument(resolver.applications.get(result_key))
             if result_key
@@ -260,7 +260,14 @@ def resolve_schema_selection(
         return attach_checked_operation(analyzer, node, call)
     label = selected.labels[0]
     assert label is not None
-    if result_key is None or resolver.record_fields.get(result_key) != {label}:
+    result = analyzer._resolve_class_from_type(
+        actual, node=node, unknown_message="unknown class {name}"
+    )
+    if (
+        result is None
+        or result.layout is None
+        or result.layout.visible_field_slots.keys() != {label}
+    ):
         analyzer.context.diagnostics.add(
             "column selection must return a record with the selected field",
             node=node,
@@ -440,31 +447,6 @@ def resolve_collection_access(
         return attach_collection_operation(analyzer, node, normalized)
     receiver = analyzer._expr_type(node.value)
     if isinstance(receiver, astx.ClassType):
-        resolver = analyzer.context.annotations
-        fields = (
-            resolver.record_fields.get(
-                (receiver.module_key or "", receiver.name)
-            )
-            if resolver
-            else None
-        )
-        if fields is not None and not node.is_slice:
-            if (
-                not isinstance(node.index, astx.LiteralString)
-                or node.index.value not in fields
-            ):
-                analyzer.context.diagnostics.add(
-                    "record access requires a known static label",
-                    node=node.index,
-                )
-                analyzer._set_type(node, FailedInferenceType())
-                return True
-            field = astx.FieldAccess(node.value, node.index.value)
-            field.loc = node.loc
-            if TYPE_CHECKING:
-                assert isinstance(analyzer, SemanticAnalyzer)
-            analyzer.resolve_receiver_field(field)
-            return attach_checked_operation(analyzer, node, field)
         cls = analyzer._resolve_class_from_type(
             receiver, node=node, unknown_message="unknown class {name}"
         )

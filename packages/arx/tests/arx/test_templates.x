@@ -5,11 +5,12 @@ summary: Cover generic function inference and explicit specialization.
 
 import (
   ColumnInfo,
+  Rearranged,
   FrameInfo,
   IdCursor,
   Tag as RemoteTag,
   declared_type,
-  first_type,
+  type_at,
   inspect_schema,
 ) from tests.arx.support.specializations
 
@@ -25,11 +26,11 @@ type Real = (
 @<T: Real>
 fn add(
   lhs: (
-    T
+    @{T}
   ),
-  rhs: T
+  rhs: @{T}
 ) -> (
-  T
+  @{T}
 ):
   ```
   title: add
@@ -43,7 +44,7 @@ class Math:
   summary: Hosts one static generic identity helper.
   ```
   @<T: Real>
-  fn identity(value: T) -> public static :: T:
+  fn identity(value: @{T}) -> public static :: @{T}:
     ```
     title: identity
     summary: Returns one value unchanged through a static method.
@@ -51,7 +52,7 @@ class Math:
     return value
 
 @<T: nullable[f64]>
-fn optional_identity(value: T) -> T:
+fn optional_identity(value: @{T}) -> @{T}:
   ```
   title: optional_identity
   summary: Preserves validity through one explicit nullable specialization.
@@ -109,7 +110,7 @@ fn test_composed_numeric_bounds() -> none:
   assert Math.identity(cast(5, u64)) == cast(5, u64)
 
 @<T>
-fn identity(value: T) -> T:
+fn identity(value: @{T}) -> @{T}:
   ```
   title: identity
   summary: Return the selected type unchanged.
@@ -117,15 +118,15 @@ fn identity(value: T) -> T:
   return value
 
 @<Item: Type>
-fn forward(value: Item) -> Item:
+fn forward(value: @{Item}) -> @{Item}:
   ```
   title: forward
   summary: Forward a type argument from an explicit universal parameter.
   ```
-  return identity<Item>(value)
+  return identity<@{Item}>(value)
 
 @<A: SignedInteger, B: SignedInteger>
-fn add_mixed(a: A, b: B) -> SignedInteger:
+fn add_mixed(a: @{A}, b: @{B}) -> SignedInteger:
   ```
   title: add_mixed
   summary: Add independently selected integer widths.
@@ -133,7 +134,7 @@ fn add_mixed(a: A, b: B) -> SignedInteger:
   return a + b
 
 @<T: list[i32]>
-fn first(values: &T) -> i32:
+fn first(values: &@{T}) -> i32:
   ```
   title: first
   summary: Borrow a list through a singleton type bound.
@@ -146,7 +147,7 @@ class Echo:
   summary: Exercise an unrestricted instance method.
   ```
   @<T: Type>
-  fn echo(self, value: T) -> T:
+  fn echo(self, value: @{T}) -> @{T}:
     ```
     title: echo
     summary: Return the argument with its selected type.
@@ -181,7 +182,7 @@ fn offset(base: i64, delta: i64 = 1) -> i64:
   return base + delta
 
 @<[*ARGS, **KWARGS], R>
-fn shift(*args: ARGS, **kwargs: KWARGS) -> R:
+fn shift(*args: @{ARGS}, **kwargs: @{KWARGS}) -> @{R}:
   return offset(*args, **kwargs)
 
 @<**FIELDS>
@@ -189,12 +190,12 @@ class Shifter:
   marker: i32
 
   @<*INPUTS>
-  fn apply(self, *args: INPUTS, **row: FIELDS) -> i64:
-    return self.forward<[*INPUTS, **FIELDS]>(*args, **row)
+  fn apply(self, *args: @{INPUTS}, **row: @{FIELDS}) -> i64:
+    return self.forward<[*@{INPUTS}, **@{FIELDS}]>(*args, **row)
 
   @<[*ARGS: Type, **KWARGS: Type]>
-  fn forward(self, *args: ARGS, **kwargs: KWARGS) -> i64:
-    return shift<[*ARGS, **KWARGS], i64>(*args, **kwargs)
+  fn forward(self, *args: @{ARGS}, **kwargs: @{KWARGS}) -> i64:
+    return shift<[*@{ARGS}, **@{KWARGS}], i64>(*args, **kwargs)
 
 fn test_explicit_mixed_packs() -> none:
   ```
@@ -226,13 +227,25 @@ fn test_schema_metadata() -> none:
   cursor: IdCursor[id: i32] = IdCursor()
   cursor.advance(7)
   assert cursor.current() == 7
+  assert cursor.id_type() == column.dtype
   assert len(schema) == 2
   assert len(empty.schema) == 0
   assert schema != reverse.schema
   assert schema["id"] == column.dtype
+  pair: auto = Rearranged<bool, i64>()
+  pair.first = 4294967296
+  number: i64 = pair.inherited()
+  assert number == 4294967296
+  checked: tuple[i64, bool] = pair.checked<i32>(1)
+  assert checked[0] == number
+  assert checked[1]
+  reversed_pair: auto = Rearranged<i64, bool>()
+  reversed_pair.first = true
+  flag: bool = reversed_pair.inherited()
+  assert flag
   assert column.declared() == column.dtype
   assert column.with_value(9) == 9
-  assert first_type<bool, i32>() == declared_type<bool>()
+  assert type_at<1, bool, i32>() == declared_type<i32>()
   assert not column.dtype.nullable
   assert schema[key].nullable
   try:

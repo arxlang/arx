@@ -6,6 +6,8 @@ summary: Parse primary, postfix, unary, and binary expressions plus literal
 
 from __future__ import annotations
 
+import copy
+
 from typing import cast
 
 import astx
@@ -37,9 +39,15 @@ class ExpressionParserMixin(ParserMixinBase):
         returns: Parsed the primary expression.
         """
         if self._is_operator("@"):
-            raise ParserException(
-                "Declaration prefixes are only allowed before declarations."
-            )
+            reference = self.parse_template_reference()
+            if isinstance(reference, astx.AnnotationApply):
+                pack = astx.TemplateValueRef(
+                    reference.target.parts[0], loc=reference.target.loc
+                )
+                return astx.SubscriptExpr(
+                    pack, reference.arguments[0], loc=reference.loc
+                )
+            return astx.TemplateValueRef(reference.parts[0], loc=reference.loc)
         if self.tokens.cur_tok.kind == TokenKind.kw_class:
             raise ParserException(
                 "Class declarations are only allowed at module scope."
@@ -209,15 +217,26 @@ class ExpressionParserMixin(ParserMixinBase):
                 if keyword_pack:
                     self._consume_operator("*")
                 token = self.tokens.cur_tok
-                if (
-                    token.kind != TokenKind.identifier
-                    or not self.in_annotation_scope
-                ):
-                    raise ParserException(
-                        "expected a local parameter pack", loc
-                    )
-                self.tokens.get_next_token()
-                expansion = astx.PackExpansion(str(token.value), loc=loc)
+                marked = self._is_operator("@")
+                if marked:
+                    loc = copy.copy(loc)
+                    name = self.parse_binder_reference(loc)
+                else:
+                    if (
+                        token.kind != TokenKind.identifier
+                        or not self.in_annotation_scope
+                    ):
+                        raise ParserException(
+                            "expected a local parameter pack", loc
+                        )
+                    name = str(token.value)
+                    if not self._name_is_shadowed(name) and (
+                        name in self.class_binders
+                        or self._lookup_template_bound(name) is not None
+                    ):
+                        self.unmarked_binder(name, token.location)
+                    self.tokens.get_next_token()
+                expansion = astx.PackExpansion(name, loc=loc, template=marked)
                 if keyword_pack:
                     keywords.append(
                         astx.KeywordArgument("**", expansion, loc=loc)
@@ -778,6 +797,11 @@ class ExpressionParserMixin(ParserMixinBase):
         id_name = cast(str, self.tokens.cur_tok.value)
         id_loc = self.tokens.cur_tok.location
 
+        if (
+            id_name in self.class_binders
+            or self._lookup_template_bound(id_name) is not None
+        ) and not self._name_is_shadowed(id_name):
+            self.unmarked_binder(id_name, id_loc)
         self.tokens.get_next_token()
         id_name = self.parse_imported_namespace_name(id_name)  # eat identifier
 
@@ -1198,9 +1222,12 @@ class ExpressionParserMixin(ParserMixinBase):
           negation.
         """
         if self._is_operator("@"):
-            raise ParserException(
-                "Declaration prefixes are only allowed before declarations."
-            )
+            if self._peek_token().value == "<":
+                raise ParserException(
+                    "Declaration prefixes are only allowed "
+                    "before declarations."
+                )
+            return self.parse_postfix()
 
         if (
             self.tokens.cur_tok.kind != TokenKind.operator

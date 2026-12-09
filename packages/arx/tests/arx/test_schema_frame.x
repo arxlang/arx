@@ -4,7 +4,7 @@ title: Typed heterogeneous frame construction, selection and atomic append
 
 import (downgrade, upgrade) from stdlib.memory
 import MySeries from tests.arx.support.owned_collections
-import (MyDF, Record, project_reversed) from tests.arx.support.schema_frame
+import (MyDF, project_reversed) from tests.arx.support.schema_frame
 
 fn test_owned_frame() -> none:
   ids: list[i64] = [7]
@@ -59,12 +59,7 @@ fn test_owned_frame() -> none:
   original.replace(&ids)
   assert frame.first("id").size() == 3
 
-fn test_record_and_construction_failure() -> none:
-  record: Record[[name: str, priority: i32]] = Record()
-  record["name"] = "build"
-  record.priority = 3
-  assert record.name == "build"
-  assert record["priority"] == 3
+fn test_construction_failure() -> none:
   ids: list[i64] = [1]
   scores: list[f32] = []
   left: MySeries[i64] = MySeries<i64>(&ids)
@@ -81,11 +76,12 @@ fn test_record_and_construction_failure() -> none:
 
 @<**FIELDS>
 class Settings:
-  **FIELDS
+  retries: @{FIELDS["retries"]}
+  strict: @{FIELDS["strict"]}
 
-  fn __init__(self, **fields: FIELDS) -> none:
-    for key in FIELDS:
-      self[key] = fields[key]
+  fn __init__(self, **fields: @{FIELDS}) -> none:
+    self.retries = fields["retries"]
+    self.strict = fields["strict"]
 
 
 class Tracked:
@@ -95,8 +91,13 @@ class Tracked:
     Tracked.released = Tracked.released + 1
 
 
+class Pending:
+  left: Tracked
+  right: Tracked
+
+
 fn partial_record() -> none:
-  pending: Record[[left: Tracked, right: Tracked]] = Record()
+  pending: Pending = Pending()
   pending.left = Tracked()
   raise ValueError("partial record")
 
@@ -104,7 +105,7 @@ fn partial_record() -> none:
 fn test_record_ownership() -> none:
   settings: Settings[retries: i32, strict: bool] = Settings(strict=true, retries=4)
   assert settings.retries == 4
-  assert settings["strict"]
+  assert settings.strict
   Tracked.released = 0
   try:
     partial_record()

@@ -13,6 +13,7 @@ import astx
 
 from public import private
 
+from irx.analysis.annotations import validate_explicit_fields
 from irx.analysis.class_lifecycle import (
     COPY_HOOK,
     INITIALIZER_HOOK,
@@ -74,6 +75,10 @@ class DeclarationClassMemberVisitorMixin(DeclarationClassMethodVisitorMixin):
         """
         if TYPE_CHECKING:
             assert isinstance(self, SemanticAnalyzer)
+        if not validate_explicit_fields(
+            class_.declaration, self.context, class_.module_key
+        ):
+            return ()
         attribute_names: set[str] = set()
         method_groups: dict[str, list[SemanticClassMember]] = {}
         members: list[SemanticClassMember] = []

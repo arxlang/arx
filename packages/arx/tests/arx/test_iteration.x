@@ -78,7 +78,7 @@ fn test_class_materialization() -> none:
   assert values[2] == 2
 
 @<I: iterable[i32]>
-fn total_items(values: I) -> i32:
+fn total_items(values: @{I}) -> i32:
   ```
   title: Sum values from any concrete iterable of i32
   ```
@@ -88,7 +88,7 @@ fn total_items(values: I) -> i32:
   return total
 
 @<I: iterator[i32]>
-fn take_item(cursor: I) -> i32:
+fn take_item(cursor: @{I}) -> i32:
   ```
   title: Advance a concrete iterator of i32
   ```

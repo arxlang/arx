@@ -425,7 +425,8 @@ def test_native_and_nominal_schema_specializations() -> None:
         ("type Shape[x: Any] | [x: Value[i64]]", "disagree"),
         (
             "@<**COLUMNS+ | ...>\nclass Row:\n"
-            "  fn record(self, **values: COLUMNS) -> none:\n    return none",
+            "  fn record(self, **values: @{COLUMNS}) -> none:\n"
+            "    return none",
             "every alternative",
         ),
         (

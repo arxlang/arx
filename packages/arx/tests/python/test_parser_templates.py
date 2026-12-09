@@ -21,7 +21,7 @@ def test_parse_template_extern_requires_semantic_capability() -> None:
     """
     title: Parse extern type variables without granting arbitrary native calls.
     """
-    tree = _parse("@<T: f64>\nextern sqrt(value: T) -> T\n")
+    tree = _parse("@<T: f64>\nextern sqrt(value: @{T}) -> @{T}\n")
     prototype = tree.nodes[0]
     assert isinstance(prototype, astx.FunctionPrototype)
     assert prototype.is_extern
@@ -59,7 +59,7 @@ def test_parse_template_function_metadata_and_calls(
             @<
               T: i32 | f64
             >
-            fn add(lhs: T, rhs: T) -> T:
+            fn add(lhs: @{T}, rhs: @{T}) -> @{T}:
               return lhs + rhs
 
             fn main() -> i32:
@@ -127,10 +127,10 @@ def test_parse_composed_alias_bounds() -> None:
         "type Float = f32 | f64\n"
         "type Real = Integer | Float\n"
         "@<T: Integer>\n"
-        "fn whole(value: T) -> T:\n"
+        "fn whole(value: @{T}) -> @{T}:\n"
         "  return value\n"
         "@<T: Real>\n"
-        "fn number(value: T) -> T:\n"
+        "fn number(value: @{T}) -> @{T}:\n"
         "  return value\n"
     )
     integers = [
@@ -164,7 +164,7 @@ def test_template_bound_diagnostic_keeps_nullable_series() -> None:
         "```\ntitle: Nullable Series template bound\n```\n"
         "@<T: (\n  f64 | nullable[f64]\n  | series[f64]\n"
         "  | series[nullable[f64]]\n)>\n"
-        "fn identity(value: T) -> T:\n  return value\n"
+        "fn identity(value: @{T}) -> @{T}:\n  return value\n"
         "fn main() -> i32:\n  identity(true)\n  return 0\n"
     )
     with pytest.raises(SemanticError) as error:
@@ -187,7 +187,7 @@ def test_parse_template_method_with_inline_modifiers() -> None:
             """
             class Math:
               @<T: i32 | f64>
-              fn identity(value: T) -> public static :: T:
+              fn identity(value: @{T}) -> public static :: @{T}:
                 return value
 
             fn main() -> i32:
@@ -236,7 +236,7 @@ def test_parse_template_method_with_inline_modifiers() -> None:
             "empty template parameter block",
         ),
         (
-            "@<T: i32 | f64> fn add(value: T) -> T:\n  return value\n",
+            "@<T: i32 | f64> fn add(value: @{T}) -> @{T}:\n  return value\n",
             "template parameter block must appear on its own line",
         ),
         (
@@ -310,7 +310,7 @@ def test_universal_parameter_locations(suffix: str) -> None:
     """
     module = _parse(
         f"@<\n  Item{suffix}, # comment\n>\n"
-        "fn identity(value: Item) -> Item:\n  return value\n"
+        "fn identity(value: @{Item}) -> @{Item}:\n  return value\n"
     )
     (param,) = astx.get_template_params(module.nodes[0])
     assert isinstance(param.bound, astx.UniversalTypeBound)
@@ -337,7 +337,7 @@ def test_union_argument_identity() -> None:
     """
     module = _parse(
         "type Small = i8 | i16\ntype Width = Small | i32\n"
-        "@<T>\nfn identity(value: T) -> T:\n  return value\n"
+        "@<T>\nfn identity(value: @{T}) -> @{T}:\n  return value\n"
         "fn main() -> i32:\n  item: Width = 500\n"
         "  identity(item)\n  identity<Width>(item)\n"
         "  identity<\n    i32 | (i16 | i8),\n  >(item)\n"
@@ -363,7 +363,7 @@ def test_exact_bound_diagnostic(bound: str, argument: str) -> None:
       argument: Explicit argument outside the domain.
     """
     module = _parse(
-        f"@<T: {bound}>\nfn identity(x: T) -> T:\n  return x\n"
+        f"@<T: {bound}>\nfn identity(x: @{{T}}) -> @{{T}}:\n  return x\n"
         f"fn main() -> i32:\n  identity<{argument}>(7)\n  return 0\n"
     )
     with pytest.raises(SemanticError, match="does not satisfy bound") as err:
@@ -386,7 +386,7 @@ def test_exact_bound_diagnostic(bound: str, argument: str) -> None:
         ("T, U: i32", "x", "f(1)", "Cannot infer template argument"),
         ("T, U", "x", "f<i32>(1)", "template arguments but expects 2"),
         ("T: Type | i32", "x", "f(1)", "use 'Type' alone"),
-        ("T", "f<nullable[T]>(x)", "f(1)", "recursive universal template"),
+        ("T", "f<nullable[@{T}]>(x)", "f(1)", "recursive universal template"),
     ],
 )
 def test_universal_bound_rejections(
@@ -401,7 +401,7 @@ def test_universal_bound_rejections(
       message: Required diagnostic.
     """
     module = _parse(
-        f"@<{header}>\nfn f(x: T) -> T:\n  return {body}\n"
+        f"@<{header}>\nfn f(x: @{{T}}) -> @{{T}}:\n  return {body}\n"
         f"fn main() -> i32:\n  {call}\n  return 0\n"
     )
     with pytest.raises(SemanticError, match=message):
@@ -415,7 +415,8 @@ def test_type_is_contextual() -> None:
     analyze(_parse("type Type = i32\nfn f(x: Type) -> Type:\n  return x\n"))
     with pytest.raises(ParserException, match="ambiguous bound 'Type'"):
         _parse(
-            "import Type from lib\n@<T: Type>\nfn f(x: T) -> T:\n  return x\n"
+            "import Type from lib\n@<T: Type>\nfn f(x: @{T}) -> @{T}:\n"
+            "  return x\n"
         )
 
 
@@ -450,7 +451,7 @@ def test_invalid_concrete_parameter_borrow() -> None:
     title: Reject an unsupported borrow after selecting a universal parameter.
     """
     module = _parse(
-        "@<T>\nfn f(value: &T) -> i32:\n  return 0\n"
+        "@<T>\nfn f(value: &@{T}) -> i32:\n  return 0\n"
         "fn main() -> i32:\n  value: i32 = 1\n  return f<str>(&value)\n"
     )
     with pytest.raises(SemanticError, match="borrowed parameters require"):
@@ -463,8 +464,8 @@ def test_static_and_value_spreads_are_distinct() -> None:
     """
     function = _parse(
         "@<[*A, **K: i32 | i64], R>\n"
-        "fn forward(*args: A, **row: K) -> R:\n"
-        "  return send<[*A, **K], extra: i32 | i64>(*args, **row)\n"
+        "fn forward(*args: @{A}, **row: @{K}) -> @{R}:\n"
+        "  return send<[*@{A}, **@{K}], extra: i32 | i64>(*args, **row)\n"
     ).nodes[0]
     assert isinstance(function, astx.FunctionDef)
     contract = function.prototype.template_contract
@@ -489,10 +490,10 @@ def test_static_and_value_spreads_are_distinct() -> None:
     first, second = inner.arguments
     assert isinstance(first, astx.AnnotationSpread) and not first.named
     assert isinstance(second, astx.AnnotationSpread) and second.named
-    assert (first.loc.line, first.loc.col, second.loc.col) == (3, 16, 20)
+    assert (first.loc.line, first.loc.col, second.loc.col) == (3, 16, 23)
     location = static.label_locs[1]
     assert location is not None
-    assert (location.col, field.loc.col) == (26, 33)
+    assert (location.col, field.loc.col) == (32, 39)
     assert isinstance(call.args[0], astx.PackExpansion)
     assert isinstance(call.keywords[0].value, astx.PackExpansion)
 
@@ -515,8 +516,8 @@ def test_schema_rejections(expression: str, message: str) -> None:
     """
     module = _parse(
         "@<**FIELDS>\nclass Frame:\n"
-        "  schema: const :: Map[str, Type] = FIELDS\n"
-        '  fn advance(self, x: FIELDS["id"]) -> none:\n    return\n'
+        "  schema: const :: Map[str, Type] = @{FIELDS}\n"
+        '  fn advance(self, x: @{FIELDS["id"]}) -> none:\n    return\n'
         "fn main() -> i32:\n  f: Frame[id: i32] = Frame()\n"
         "  alias: Map[str, Type] = f.schema\n"
         f"  {expression}\n  return 0\n"
@@ -525,22 +526,40 @@ def test_schema_rejections(expression: str, message: str) -> None:
         analyze(module)
 
 
-def test_runtime_name_in_type_projection() -> None:
+@pytest.mark.parametrize("prefix", ["x: ", "return "])
+@pytest.mark.parametrize(
+    ("reference", "message", "at"),
+    [
+        ('@{FIELDS}["retries"]', "put the index inside", "["),
+        ("@{FIELDS[key]}", "requires a static", "key"),
+    ],
+)
+def test_invalid_template_projection(
+    prefix: str, reference: str, message: str, at: str
+) -> None:
     """
-    title: Require a static key when a projection determines storage.
+    title: Locate invalid projections in type and value positions.
+    parameters:
+      prefix: Source position for a type or value.
+      reference: Invalid lookup of the template pack.
+      message: Expected diagnostic.
+      at: Token where the parser should report the error.
     """
-    module = _parse(
-        "@<**FIELDS>\nclass Frame:\n"
-        "  fn use(self, key: str) -> i32:\n"
-        "    x: FIELDS[key] = 1\n    return x\n"
-        "fn main() -> i32:\n  f: Frame[id: i32] = Frame()\n"
-        '  return f.use("id")\n'
+    line = f"    {prefix}{reference}"
+    with pytest.raises(ParserException, match=message) as raised:
+        _parse(
+            "@<**FIELDS>\nclass Frame:\n"
+            "  fn use(self, key: str) -> Type:\n" + line + "\n"
+        )
+    assert raised.value.code == "ARX-PARSE-TEMPLATE-REF"
+    assert raised.value.location is not None
+    assert (raised.value.location.line, raised.value.location.col) == (
+        4,
+        line.index(at) + 1,
     )
-    with pytest.raises(SemanticError, match="requires a static string key"):
-        analyze(module)
 
 
-@pytest.mark.parametrize("spread", ["*FIELDS", "**FIELDS"])
+@pytest.mark.parametrize("spread", ["*@{FIELDS}", "**@{FIELDS}"])
 def test_standalone_schema_spread(spread: str) -> None:
     """
     title: Require an argument list to receive a pack expansion.
@@ -551,12 +570,27 @@ def test_standalone_schema_spread(spread: str) -> None:
         _parse("@<**FIELDS>\nclass Info:\n  value: Type = " + spread + "\n")
 
 
+@pytest.mark.parametrize("stars", ["*", "**"])
+def test_class_body_rejects_pack_fields(stars: str) -> None:
+    """
+    title: Reject pack-generated attributes at the first star.
+    parameters:
+      stars: Positional or named expansion in a class body.
+    """
+    with pytest.raises(
+        ParserException, match="pack expansions cannot declare class fields"
+    ) as raised:
+        _parse(f"@<{stars}FIELDS>\nclass Test:\n  {stars}@{{FIELDS}}\n")
+    location = raised.value.location
+    assert location is not None and (location.line, location.col) == (3, 3)
+
+
 def test_empty_positional_type_projection() -> None:
     """
     title: Reject indexing a statically empty positional type pack.
     """
     module = _parse(
-        "@<*ARGS>\nfn dtype() -> Type:\n  return ARGS[0]\n"
+        "@<*ARGS>\nfn dtype() -> Type:\n  return @{ARGS[0]}\n"
         "fn main() -> i32:\n  t: Type = dtype<>()\n  return 0\n"
     )
     with pytest.raises(SemanticError, match="type pack index out of bounds"):
@@ -586,12 +620,12 @@ def test_frame_selection_contract(body: str, message: str) -> None:
     """
     module = _parse(
         "@<**F+>\nclass Frame:\n"
-        "  @<**S>\n  fn __project__(self) -> Frame[**F]:\n    return self\n"
-        "  @<**S>\n  fn __columns__(self) -> Frame[**F]:\n    return self\n"
+        "  @<**S>\n  fn __project__(self) -> Frame[**@{F}]:\n    return self\n"
+        "  @<**S>\n  fn __columns__(self) -> Frame[**@{F}]:\n    return self\n"
         "  fn __slice__(self, start: i64 = 0, stop: i64 = 0, "
         "step: i64 = 1) -> bool:\n"
         "    return true\n"
-        "  fn append(self, **row: F) -> none:\n    return\n"
+        "  fn append(self, **row: @{F}) -> none:\n    return\n"
         "fn use(f: Frame[id: i64, score: f32], key: str) -> none:\n"
         f"  {body}\n"
     )
@@ -619,8 +653,8 @@ def test_slice_hook_bounds(start: str) -> None:
 @pytest.mark.parametrize(
     ("storage", "message"),
     [
-        ("Record[MapTypes[F, Binary]]", "unary type template"),
-        ("Record[MapTypes[F, Numeric]]", "bound|constraint"),
+        ("Record[MapTypes[@{F}, Binary]]", "unary type template"),
+        ("Record[MapTypes[@{F}, Numeric]]", "bound|constraint"),
         ("Record[MapTypes[i32, Unary]]", "named schema"),
     ],
 )
@@ -632,10 +666,10 @@ def test_mapped_schema_constraints(storage: str, message: str) -> None:
       message: Failure expected for the selected schema.
     """
     module = _parse(
-        "@<[**F]>\nclass Record:\n  **F\n"
-        "@<T>\nclass Unary:\n  data: T\n"
-        "@<T: i32>\nclass Numeric:\n  data: T\n"
-        "@<T, U>\nclass Binary:\n  data: T\n"
+        '@<[**F]>\nclass Record:\n  a: @{F["a"]}\n'
+        "@<T>\nclass Unary:\n  data: @{T}\n"
+        "@<T: i32>\nclass Numeric:\n  data: @{T}\n"
+        "@<T, U>\nclass Binary:\n  data: @{T}\n"
         f"@<**F>\nclass Test:\n  data: {storage}\n"
         "fn use(t: Test[a: i32, b: bool]) -> none:\n  return\n"
     )
@@ -646,27 +680,30 @@ def test_mapped_schema_constraints(storage: str, message: str) -> None:
 @pytest.mark.parametrize(
     ("declaration", "body", "message"),
     [
-        ("@<**F+>\nclass Frame:\n  **F", "f: Frame[] = Frame()", "at least"),
-        ("@<T>\nclass Value:\n  **T", "return", "named schema pack"),
         (
-            "@<**F>\nclass Record:\n  **F",
-            'r: Record[id: i32] = Record()\n  r["missing"]',
-            "known static label",
+            "@<**F+>\nclass Frame:\n  schema: const :: Map[str, Type] = @{F}",
+            "f: Frame[] = Frame()",
+            "at least",
         ),
         (
-            "@<**F>\nclass Record:\n  **F",
+            '@<**F>\nclass Record:\n  id: @{F["id"]}',
             "r: Record[id: i32] = Record()\n  r.id = true",
             "mismatch|Cannot assign|cannot assign",
         ),
         (
-            "@<**F>\nclass Record:\n  **F\n"
-            "  fn __init__(self, **items: F) -> none:\n    return",
+            '@<**F>\nclass Record:\n  id: @{F["id"]}',
+            "r: Record[id: i32, hidden: bool] = Record()\n  r.hidden",
+            "has no attribute 'hidden'",
+        ),
+        (
+            '@<**F>\nclass Record:\n  id: @{F["id"]}\n'
+            "  fn __init__(self, **items: @{F}) -> none:\n    return",
             "r: Record[id: i32] = Record(1)",
             "keyword-only constructor",
         ),
         (
             "@<**F>\nclass Record:\n  fn read(self) -> none:\n"
-            "    while true:\n      for key in F:\n        break",
+            "    while true:\n      for key in @{F}:\n        break",
             "r: Record[id: i32] = Record()",
             "cannot target a static schema loop",
         ),
@@ -692,12 +729,140 @@ def test_column_snapshot_is_not_assignable(target: str) -> None:
       target: Ordinary selection of a snapshotted field.
     """
     module = _parse(
-        "@<[**F]>\nclass Record:\n  **F\n"
+        "class Score:\n  score: f32\n"
         "@<**F>\nclass Frame:\n"
-        "  @<**S>\n  fn __columns__(self) -> Record[S]:\n"
-        "    result: Record[S] = Record()\n    return result\n"
+        "  @<**S>\n  fn __columns__(self) -> Score:\n"
+        "    return Score()\n"
         "fn use(frame: Frame[score: f32]) -> none:\n"
         f"  {target} = 1.5\n"
     )
     with pytest.raises(SemanticError, match="cannot assign to a column"):
         analyze(module)
+
+
+@pytest.mark.parametrize(
+    ("statement", "identifier"),
+    [
+        ("return T", "T"),
+        ("return @T", "T"),
+        ("value: T = 0", "T"),
+        ("return helper<T>()", "T"),
+        ("return helper<**T>()", "T"),
+        ("@{missing}", "missing"),
+        ("return helper<**@{missing}>()", "missing"),
+    ],
+)
+def test_explicit_reference_diagnostics(
+    statement: str, identifier: str
+) -> None:
+    """
+    title: Locate stale and undeclared references at the offending name.
+    parameters:
+      statement: Statement in a generic function.
+      identifier: Source name responsible for the diagnostic.
+    """
+    source = "@<T>\nfn f() -> Type:\n  " + statement + "\n"
+    with pytest.raises(ParserException) as raised:
+        _parse(source)
+    error = raised.value
+    assert error.code == "ARX-PARSE-TEMPLATE-REF"
+    assert error.location is not None
+    assert (error.location.line, error.location.col) == (
+        3,
+        statement.index(identifier) + 3,
+    )
+    if identifier == "T":
+        assert "@{T}" in error.message
+
+
+def test_explicit_reference_spans_and_shadowing() -> None:
+    """
+    title: Preserve the explicit reference span alongside ordinary bindings.
+    """
+    module = _parse(
+        "@<T>\nfn sample(x: i32, T: i32) -> Type:\n"
+        "  @{T}\n  flag: bool = x<T\n  return @{T}\n"
+    )
+    function = module.nodes[0]
+    assert isinstance(function, astx.FunctionDef)
+    reference = function.body.nodes[0]
+    assert isinstance(reference, astx.TemplateValueRef)
+    assert (reference.loc.line, reference.loc.col, reference.loc.end_col) == (
+        3,
+        3,
+        7,
+    )
+    analyze(module)
+
+
+def test_runtime_argument_cannot_name_a_static_result() -> None:
+    """
+    title: Diagnose a parameter used as a static return type at its name.
+    """
+    with pytest.raises(ParserException) as raised:
+        _parse("fn bad(key: i32) -> @{key}:\n  return key\n")
+    assert "no template parameter named 'key'" in raised.value.message
+    assert raised.value.location is not None
+    assert raised.value.location.col == 23
+
+
+@pytest.mark.parametrize(
+    ("declaration", "message"),
+    [
+        (
+            "class Box:\n  x: static :: i32 = 7\n"
+            "  fn get(self) -> @{self.x.type}:\n    return 0\n",
+            "static field",
+        ),
+        (
+            "class Box:\n  x: i32\n"
+            "  fn get() -> static :: @{self.x.type}:\n    return 0\n",
+            "instance receiver",
+        ),
+        (
+            "class Parent:\n  x: private :: i32\nclass Box(Parent):\n"
+            "  fn get(self) -> @{self.x.type}:\n    return 0\n",
+            "private field",
+        ),
+    ],
+)
+def test_field_query_access(declaration: str, message: str) -> None:
+    """
+    title: Apply instance field visibility and storage rules to queries.
+    parameters:
+      declaration: Class and method using a receiver field query.
+      message: Reason the field is inaccessible through this receiver.
+    """
+    with pytest.raises(SemanticError, match=message):
+        analyze(_parse(declaration))
+
+
+def test_field_query_through_plain_intermediate_class() -> None:
+    """
+    title: Retain inherited substitutions across an ordinary subclass.
+    """
+    source = (
+        "@<T>\nclass Base:\n  payload: @{T}\n"
+        "class IntegerBox(Base<i64>):\n  count: auto = 4\n"
+        "class Child(IntegerBox):\n"
+        "  fn payload_value(self) -> @{self.payload.type}:\n"
+        "    return self.payload\n"
+        "  fn size(self) -> @{self.count.type}:\n    return self.count\n"
+        "fn main() -> i32:\n  child: Child = Child()\n"
+        "  child.payload = 4294967296\n  n: i64 = child.payload_value()\n"
+        "  return child.size()\n"
+    )
+    analyze(_parse(source))
+
+
+def test_same_name_for_nominal_type_and_template_parameter() -> None:
+    """
+    title: Resolve module types and template parameters by written spelling.
+    """
+    module = _parse(
+        "class T:\n  flag: bool\n"
+        "@<T>\nclass Box:\n  ordinary: T\n  bound: @{T}\n"
+        "fn main() -> i32:\n  box: Box[i32] = Box()\n"
+        "  box.ordinary = T()\n  box.bound = 7\n  return box.bound\n"
+    )
+    analyze(module)

@@ -59,7 +59,7 @@ fn mixed(label: str) -> tuple[i32, str]:
   return (7, label + "!")
 
 @<T>
-fn single(value: T) -> tuple[T]:
+fn single(value: @{T}) -> tuple[@{T}]:
   ```
   title: Pack one value with a trailing comma
   ```

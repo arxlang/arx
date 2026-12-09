@@ -36,14 +36,14 @@ modifiers move into the return tail:
 ```arx
 class Math:
   @<T: i32 | f64>
-  fn identity(value: T) -> public static :: T:
+  fn identity(value: @{T}) -> public static :: @{T}:
     return value
 ```
 
 ## Generic classes
 
-Declare class parameters on a separate line with `@<...>`. A bare `T` has the
-same meaning as `T: Type`. Use `T: i32` to require that exact type,
+Declare class parameters on a separate line with `@<...>`. Inside that header,
+`T` has the same meaning as `T: Type`. Use `T: i32` to require that exact type,
 `T: i32 | i64` to allow either type, and `N: Value[i32]` for a compile-time
 integer in the signed 32-bit range. Method parameters introduced by a second
 `@<...>` have their own scope and must have distinct names from class binders.
@@ -51,12 +51,12 @@ integer in the signed 32-bit range. Method parameters introduced by a second
 ```arx
 @<T>
 class Box:
-  item: T
+  item: @{T}
 
-  fn __init__(self, item: T) -> none:
+  fn __init__(self, item: @{T}) -> none:
     self.item = item
 
-  fn get(self) -> T:
+  fn get(self) -> @{T}:
     return self.item
 
 fn example() -> i32:
@@ -78,14 +78,14 @@ in its defining module.
 ```arx
 @<A, B, N: Value[i32]>
 class Pair:
-  first: A
-  second: B
+  first: @{A}
+  second: @{B}
 
   fn width(self) -> i32:
-    return N
+    return @{N}
 
 @<X, Y>
-class Swapped(Pair<Y, X, 4>):
+class Swapped(Pair<@{Y}, @{X}, 4>):
   tag: i32
 
 class IntPair(Pair<i32, i32, 4>):
@@ -104,10 +104,14 @@ members.
 
 ## Declaring parameters locally
 
-A class template declares its parameters in `@<...>`. Use those names in field
-and method annotations. A subclass declares its own parameters and passes
-arguments to the base in the base list. Importing or subclassing a generic class
-never introduces its parameter names into the local scope.
+A class template declares its parameters in `@<...>`. Write `@{T}` to use a
+declared parameter in a type or expression. A method can declare its return type
+as `@{self.item.type}`. The compiler reads the declared type of `item` after
+specializing the class and its bases. An ordinary parameter named `T` and the
+template reference `@{T}` can appear in the same method. A subclass declares its
+own parameters and passes arguments to the base in the base list. Importing or
+subclassing a generic class never introduces its parameter names into the local
+scope.
 
 ````arx
 ```
@@ -116,17 +120,17 @@ title: Typed results for numbered attempts
 
 @<RESULT>
 class Attempt:
-  result: RESULT
+  result: @{RESULT}
 
-  fn read(self) -> RESULT:
+  fn read(self) -> @{RESULT}:
     return self.result
 
 
 @<ITEM>
-class NumberedAttempt(Attempt<ITEM>):
+class NumberedAttempt(Attempt<@{ITEM}>):
   number: i32
 
-  fn __init__(self, number: i32, result: ITEM) -> none:
+  fn __init__(self, number: i32, result: @{ITEM}) -> none:
     self.number = number
     self.result = result
 
@@ -143,8 +147,8 @@ fn main() -> i32:
 ````
 
 `NumberedAttempt<str>(1, "ready")` binds the local `ITEM` to `str` and calls the
-initializer. The explicit base `Attempt<ITEM>` binds `Attempt`’s own `RESULT` to
-that same type. The inherited field `result` therefore stores a `str` and
+initializer. The explicit base `Attempt<@{ITEM}>` binds `Attempt`’s own `RESULT`
+to that same type. The inherited field `result` therefore stores a `str` and
 `read()` returns a `str`. The annotation `NumberedAttempt[str]` names that
 concrete type. In the second call the initializer, field and return type all use
 `i64`. The attempt number stays `i32` in both.
@@ -159,13 +163,13 @@ expression. Each distinct value selects its own specialization.
 ```arx
 @<T, N: Value[i64]>
 class Window:
-  fill: T
+  fill: @{T}
 
-  fn __init__(self, fill: T) -> none:
+  fn __init__(self, fill: @{T}) -> none:
     self.fill = fill
 
   fn width(self) -> i64:
-    return N
+    return @{N}
 
 
 fn example() -> i64:
@@ -189,7 +193,7 @@ fn offset(base: i64, delta: i64 = 1) -> i64:
   return base + delta
 
 @<[*ARGS, **KWARGS], R>
-fn shift(*args: ARGS, **kwargs: KWARGS) -> R:
+fn shift(*args: @{ARGS}, **kwargs: @{KWARGS}) -> @{R}:
   return offset(*args, **kwargs)
 
 @<**FIELDS>
@@ -197,8 +201,8 @@ class Shifter:
   marker: i32
 
   @<*INPUTS>
-  fn apply(self, *args: INPUTS, **row: FIELDS) -> i64:
-    return shift<[*INPUTS, **FIELDS], i64>(*args, **row)
+  fn apply(self, *args: @{INPUTS}, **row: @{FIELDS}) -> i64:
+    return shift<[*@{INPUTS}, **@{FIELDS}], i64>(*args, **row)
 
 fn example() -> i64:
   shifter: auto = Shifter<delta: i64>()
@@ -214,12 +218,12 @@ once in written order. A bound such as `**FIELDS: i32 | i64` checks each field.
 
 Each bracket group permits fixed positions, then one optional positional pack
 and one optional named pack. Separate groups like `[**LEFT], [**RIGHT]` keep
-independent schemas. Passing a bare pack as a static argument preserves its
-group. Spreading it inserts the entries into the surrounding list. An integer
-pack such as `*DIMS: Value[i64]` can supply static extents in `Base<*DIMS>` or
-integer operands in `area(*DIMS)`. In an expression, bare `DIMS` is a read-only
-sequence with static storage. A class can declare
-`shape: const :: sequence[i64] = DIMS`, read `len(self.shape)`, and index
+independent schemas. Passing a whole pack such as `@{ARGS}` as a static argument
+preserves its group. Spreading it inserts the entries into the surrounding list.
+An integer pack such as `*DIMS: Value[i64]` can supply static extents in
+`Base<*@{DIMS}>` or integer operands in `area(*@{DIMS})`. In an expression,
+`@{DIMS}` is a read-only sequence with static storage. A class can declare
+`shape: const :: sequence[i64] = @{DIMS}`, read `len(self.shape)`, and index
 `self.shape[axis]`. An empty pack retains its declared integer width.
 
 Supply the complete static arguments for functions and methods declaring packs.
@@ -231,9 +235,10 @@ templates retain type inference.
 ### Schema projection and metadata
 
 A named type pack can describe an empty frame. A field declared as
-`schema: const :: Map[str, Type] = SCHEMA` holds the ordered schema for the
-specialization. An individual type binder can supply `dtype: const :: Type = T`.
-Both values have program lifetime and remain usable after the instance drops.
+`schema: const :: Map[str, Type] = @{SCHEMA}` holds the ordered schema for the
+specialization. An individual type binder can supply
+`dtype: const :: Type = @{T}`. Both values have program lifetime and remain
+usable after the instance drops.
 
 For example, a frame can expose the types it accepts before its first row
 arrives.
@@ -241,7 +246,7 @@ arrives.
 ```arx
 @<**SCHEMA>
 class FrameInfo:
-  schema: const :: Map[str, Type] = SCHEMA
+  schema: const :: Map[str, Type] = @{SCHEMA}
 
 fn accepts_missing_scores() -> bool:
   frame: FrameInfo[id: i32, score: nullable[f64]] = FrameInfo()
@@ -249,37 +254,25 @@ fn accepts_missing_scores() -> bool:
 ```
 
 Here `accepts_missing_scores()` returns `true`. In a type annotation,
-`SCHEMA["score"]` selects `nullable[f64]`. For example, a cursor can declare
-`last_id: var :: SCHEMA["id"]` to track a processed ID using the exact type
+`@{SCHEMA["score"]}` selects `nullable[f64]`. For example, a cursor can declare
+`last_id: var :: @{SCHEMA["id"]}` to track a processed ID using the exact type
 chosen by its schema. A missing literal key fails when the class is specialized.
 Labels use identifier syntax. Keys match the exact decoded Unicode spelling,
 including case. Static strings must be valid UTF-8 without embedded NUL.
 
-In an expression, `SCHEMA["score"]` gives the selected type descriptor. Use
+In an expression, `@{SCHEMA["score"]}` gives the selected type descriptor. Use
 `len(frame.schema)` to count fields and `frame.schema[key]` to look up a runtime
 string. A missing runtime key raises `KeyError`. Descriptors compare by complete
 type, including nested types and the declaring module of a class. Their
 `.nullable` field reports whether the outer type admits `none`. Schemas compare
 by ordered labels and descriptors. Both are read-only through aliases. Passing
-`describe(**SCHEMA)` supplies each descriptor by keyword.
+`describe(**@{SCHEMA})` supplies each descriptor by keyword.
 
-### Owned records and column selection
+### Class fields and column selection
 
-A class can expand a named type pack into instance fields. Each field has the
-type supplied for its label. The usual class ownership rules apply to reads,
-assignments and destruction.
-
-```arx
-@<[**FIELDS]>
-class Record:
-  **FIELDS
-
-fn job_priority() -> i32:
-  job: Record[[name: str, priority: i32]] = Record()
-  job.name = "build"
-  job["priority"] = 3
-  return job.priority
-```
+Declare each instance field by name. A named template pack can supply a field's
+type, as in `last_id: @{SCHEMA["id"]}`. A standalone pack expansion in a class
+body is a parse error.
 
 The
 [compiled two-column example](https://github.com/arxlang/arx/blob/main/packages/arx/tests/arx/support/schema_frame.x)
@@ -290,15 +283,16 @@ columns intact. The projection helper swaps their positions and element types.
 
 A user-defined class with a named template pack can opt in to label selection
 with instance methods. For one label, `__columns__` accepts the selected named
-template pack and returns a record containing that field. For a list of labels,
-`__project__` receives the pack in selection order and returns the corresponding
-frame specialization. Missing, repeated, dynamic and empty label selections fail
-during semantic analysis. A declared member takes precedence in dot syntax.
-Brackets can always name a column. The `__slice__` method declares defaulted
-`i64` parameters named `start`, `stop` and `step`. Written bounds are passed by
-name. An omitted bound uses the method’s own default, so a frame can use its row
-count as the stop. The result preserves the receiver type. The two-column
-example implements unit-stride slices and supports zero rows.
+template pack and returns a class instance with one explicitly declared field
+matching that label. For a list of labels, `__project__` receives the pack in
+selection order and returns the corresponding frame specialization. Missing,
+repeated, dynamic and empty label selections fail during semantic analysis. A
+declared member takes precedence in dot syntax. Brackets can always name a
+column. The `__slice__` method declares defaulted `i64` parameters named
+`start`, `stop` and `step`. Written bounds are passed by name. An omitted bound
+uses the method’s own default, so a frame can use its row count as the stop. The
+result preserves the receiver type. The two-column example implements
+unit-stride slices and supports zero rows.
 
 ### Static and runtime collection layouts
 
@@ -532,7 +526,7 @@ advancement. Template calls specialize on the concrete type.
 
 ```arx
 @<I: iterable[i32]>
-fn sum_items(values: I) -> i32:
+fn sum_items(values: @{I}) -> i32:
   total: i32 = 0
   for value in values:
     total = total + value
@@ -687,10 +681,10 @@ declaration.
 
 ```arx
 @<ITEM>
-class History(list<ITEM>):
+class History(list<@{ITEM}>):
   count: i32 = 0
 
-  fn record(self, item: ITEM) -> none:
+  fn record(self, item: @{ITEM}) -> none:
     self.append(item)
     self.count += 1
 ```

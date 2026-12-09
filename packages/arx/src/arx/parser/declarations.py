@@ -326,6 +326,11 @@ class DeclarationParserMixin(ParserMixinBase):
             contract = astx.AnnotationContractDecl(
                 class_name, patterns, loc=prefixes.loc or class_loc
             )
+        self.class_binders = frozenset(
+            p.name
+            for pattern in (contract.alternatives if contract else ())
+            for p in astx.pattern_parameters(pattern)
+        )
         bases: list[astx.ClassType] = []
         if self._is_operator("("):
             self._consume_operator("(")
@@ -384,6 +389,7 @@ class DeclarationParserMixin(ParserMixinBase):
             attributes, methods = self.parse_class_body()
         finally:
             self.in_annotation_scope = False
+            self.class_binders = frozenset()
         declaration = astx.ClassDefStmt(
             class_name,
             bases=bases,
@@ -528,23 +534,9 @@ class DeclarationParserMixin(ParserMixinBase):
                     self.parse_method_decl(prefixes.template_params)
                 )
             elif self._is_operator("*"):
-                spread = self.parse_shape_argument()
-                if not (
-                    self.in_annotation_scope
-                    and isinstance(spread, astx.AnnotationSpread)
-                    and spread.named
-                ):
-                    raise ParserException(
-                        "class field expansion requires a named schema pack",
-                        spread.loc,
-                    )
-                attributes.append(
-                    astx.VariableDeclaration(
-                        spread.name,
-                        spread,
-                        loc=spread.loc,
-                        mutability=astx.MutabilityKind.mutable,
-                    )
+                raise ParserException(
+                    "pack expansions cannot declare class fields",
+                    self.tokens.cur_tok.location,
                 )
             elif self.is_declaration_start():
                 if prefixes.template_params:

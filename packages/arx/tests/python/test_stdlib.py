@@ -76,7 +76,7 @@ def test_installed_generic_math_literal_inference(
                 "import math from stdlib\n"
                 "@<T: f64 | nullable[f64] | "
                 "series[f64] | series[nullable[f64]]>\n"
-                "fn rooted(value: T) -> T:\n"
+                "fn rooted(value: @{T}) -> @{T}:\n"
                 "  return math.sqrt(value)\n"
             ),
         },

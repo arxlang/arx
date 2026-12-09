@@ -256,12 +256,12 @@ def test_configured_callable(tmp_path: Path) -> None:
         DOC
         + """@<[*ARGS, **KWARGS], R>
 class Constant:
-  result: R
+  result: @{R}
 
-  fn __init__(self, result: R) -> none:
+  fn __init__(self, result: @{R}) -> none:
     self.result = result
 
-  fn __call__(self, *args: ARGS, **kwargs: KWARGS) -> R:
+  fn __call__(self, *args: @{ARGS}, **kwargs: @{KWARGS}) -> @{R}:
     return self.result
 
 fn digits(right: i32, left: i32) -> i32:
@@ -333,7 +333,7 @@ class Borrowed:
 
 class Generic:
   @<T: i32 | i64>
-  fn __call__(self, key: T) -> T:
+  fn __call__(self, key: @{{T}}) -> @{{T}}:
     return key
 
 fn main() -> i32:

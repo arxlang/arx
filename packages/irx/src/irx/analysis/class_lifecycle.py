@@ -635,13 +635,6 @@ def validate_hook(
                 analyzer, arg, "constructor defaults must be literals"
             )
 
-    resolver = analyzer.context.annotations
-    fields = (
-        resolver.record_fields.get((owner.module_key, owner.name), frozenset())
-        if resolver
-        else frozenset()
-    )
-
     def inspect(node: astx.AST, parent: astx.AST | None = None) -> None:
         """
         title: Allow the receiver only as the base of a field access.
@@ -652,12 +645,6 @@ def validate_hook(
         if isinstance(node, astx.Identifier) and node.name == "self":
             if not (
                 (isinstance(parent, astx.FieldAccess) and parent.value is node)
-                or (
-                    isinstance(parent, astx.SubscriptExpr)
-                    and parent.value is node
-                    and isinstance(parent.index, astx.LiteralString)
-                    and parent.index.value in fields
-                )
                 # Method lookup later distinguishes native descriptor access
                 # from dispatch on a partially constructed or dying object.
                 or (
