@@ -921,6 +921,32 @@ def parameter_leaves(
 
 @private
 @typechecked
+def validate_explicit_fields(
+    cls: astx.ClassDefStmt, context: SemanticContext, module_key: str
+) -> bool:
+    """
+    title: Require individually declared attributes before computing a layout.
+    parameters:
+      cls: Generic or concrete class declaration.
+      context: Semantic diagnostics for this compilation.
+      module_key: Declaring module.
+    returns: Whether the class is free of field pack expansions.
+    """
+    valid = True
+    for attribute in cls.attributes:
+        if isinstance(attribute.type_, astx.AnnotationSpread):
+            context.diagnostics.add(
+                "pack expansions cannot declare class fields",
+                node=attribute.type_,
+                module_key=module_key,
+                code=DiagnosticCodes.SEMANTIC_TYPE_MISMATCH,
+            )
+            valid = False
+    return valid
+
+
+@private
+@typechecked
 @dataclass
 class AnnotationResolver:
     """
@@ -935,8 +961,6 @@ class AnnotationResolver:
       namespaces: Module aliases mapped to resolved module keys.
       generated: Completed concrete class declarations.
       origins: Source class for each concrete class.
-      record_fields: Labels explicitly expanded in each concrete
-        record layout.
       applications: Concrete arguments indexed by nominal class identity.
       pending: Classes generated during function specialization.
       completed: Checked layouts awaiting insertion into their module.
@@ -987,7 +1011,6 @@ class AnnotationResolver:
     prepared: bool = False
     completed: list[Key] = field(default_factory=list)
     origins: dict[Key, Key] = field(default_factory=dict)
-    record_fields: dict[Key, frozenset[str]] = field(default_factory=dict)
     active: dict[Key, Key] = field(default_factory=dict)
 
     callable_scopes: dict[int, dict[str, astx.DataType]] = field(
@@ -1042,6 +1065,7 @@ class AnnotationResolver:
         candidates: dict[Key, None] = {}
         for key, cls in self.classes.items():
             if cls.annotation_contract is not None:
+                validate_explicit_fields(cls, self.context, key[0])
                 if not isinstance(
                     cls.annotation_contract, astx.AnnotationContractDecl
                 ):
@@ -1134,16 +1158,6 @@ class AnnotationResolver:
                 for s in parameter_leaves(pattern.slots)
                 if s.name and s.cardinality != "required"
             }
-            for attribute in cls.attributes:
-                spread = attribute.type_
-                if isinstance(spread, astx.AnnotationSpread) and (
-                    not spread.named or kinds.get(spread.name) != "Field"
-                ):
-                    self.context.diagnostics.add(
-                        "class field expansion requires a named schema pack",
-                        node=spread,
-                        module_key=key[0],
-                    )
             for method in cls.methods:
                 with self.context.in_module(key[0]):
                     validate_pack_parameters(
@@ -1557,7 +1571,6 @@ class AnnotationResolver:
                             if label is not None
                         },
                     )
-                    fields = tree.expand_fields(declaration)
                     if self.prepare_bases(declaration, tree) is None:
                         return None
                     prepared = cast(
@@ -1569,8 +1582,6 @@ class AnnotationResolver:
                 info.facts = info.facts.with_fact(BOUND_ANNOTATION, bound)
                 setattr(prepared, "semantic", info)
                 self.generated[concrete] = prepared
-                if fields is not None:
-                    self.record_fields[concrete] = fields
             finally:
                 del self.active[key]
                 if concrete not in self.generated:
@@ -1728,52 +1739,6 @@ class AnnotationTree:
             astx.DataType,
             scope.rewrite(member.type_, site=AnnotationSite.FIELD),
         )
-
-    def expand_fields(
-        self, declaration: astx.ClassDefStmt
-    ) -> frozenset[str] | None:
-        """
-        title: Materialize declared named spreads as ordinary owned fields.
-        parameters:
-          declaration: Private copy of the class being specialized.
-        returns: Expanded label set, or None for a class without a field
-          spread.
-        """
-        labels: set[str] | None = None
-        fields: list[astx.VariableDeclaration] = []
-        for member in declaration.attributes:
-            spread = member.type_
-            if not isinstance(spread, astx.AnnotationSpread):
-                fields.append(member)
-                continue
-            if labels is None:
-                labels = set()
-            group = self.slots.get(spread.name)
-            if (
-                not isinstance(group, astx.AnnotationGroup)
-                or group.entry_kind != "Field"
-            ):
-                self.resolver.context.diagnostics.add(
-                    "class field expansion requires a named schema pack",
-                    node=spread,
-                )
-                continue
-            for label, entry in zip(
-                group.labels, group.arguments, strict=True
-            ):
-                assert label is not None
-                labels.add(label)
-                fields.append(
-                    astx.VariableDeclaration(
-                        label,
-                        entry,
-                        mutability=member.mutability,
-                        visibility=member.visibility,
-                        loc=spread.loc,
-                    )
-                )
-        declaration.attributes.nodes = fields
-        return frozenset(labels) if labels is not None else None
 
     def mapped_fields(self, value: astx.AnnotationApply) -> astx.DataType:
         """

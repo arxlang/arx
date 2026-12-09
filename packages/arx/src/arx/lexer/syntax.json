@@ -242,6 +242,7 @@
       "slot": "name [: bound], *name [: bound] [+] or **name [: bound] [+]",
       "runtime_layout": "a final nonempty pack may end with + | ... inside @<parameters>",
       "base": "qualified_name<arguments>",
+      "class_fields": "each field is declared by name",
       "class_header": "class name[(bases)] [:: modifiers]:",
       "class_modifiers": ["public", "private", "protected", "abstract"],
       "constructor": "Class<arguments>(operands)",

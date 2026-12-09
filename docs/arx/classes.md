@@ -268,23 +268,11 @@ type, including nested types and the declaring module of a class. Their
 by ordered labels and descriptors. Both are read-only through aliases. Passing
 `describe(**@{SCHEMA})` supplies each descriptor by keyword.
 
-### Owned records and column selection
+### Class fields and column selection
 
-A class can expand a named type pack into instance fields. Each field has the
-type supplied for its label. The usual class ownership rules apply to reads,
-assignments and destruction.
-
-```arx
-@<[**FIELDS]>
-class Record:
-  **@{FIELDS}
-
-fn job_priority() -> i32:
-  job: Record[[name: str, priority: i32]] = Record()
-  job.name = "build"
-  job["priority"] = 3
-  return job.priority
-```
+Declare each instance field by name. A named template pack can supply a field's
+type, as in `last_id: @{SCHEMA}["id"]`. A standalone pack expansion in a class
+body is a parse error.
 
 The
 [compiled two-column example](https://github.com/arxlang/arx/blob/main/packages/arx/tests/arx/support/schema_frame.x)
@@ -295,15 +283,16 @@ columns intact. The projection helper swaps their positions and element types.
 
 A user-defined class with a named template pack can opt in to label selection
 with instance methods. For one label, `__columns__` accepts the selected named
-template pack and returns a record containing that field. For a list of labels,
-`__project__` receives the pack in selection order and returns the corresponding
-frame specialization. Missing, repeated, dynamic and empty label selections fail
-during semantic analysis. A declared member takes precedence in dot syntax.
-Brackets can always name a column. The `__slice__` method declares defaulted
-`i64` parameters named `start`, `stop` and `step`. Written bounds are passed by
-name. An omitted bound uses the method’s own default, so a frame can use its row
-count as the stop. The result preserves the receiver type. The two-column
-example implements unit-stride slices and supports zero rows.
+template pack and returns a class instance with one explicitly declared field
+matching that label. For a list of labels, `__project__` receives the pack in
+selection order and returns the corresponding frame specialization. Missing,
+repeated, dynamic and empty label selections fail during semantic analysis. A
+declared member takes precedence in dot syntax. Brackets can always name a
+column. The `__slice__` method declares defaulted `i64` parameters named
+`start`, `stop` and `step`. Written bounds are passed by name. An omitted bound
+uses the method’s own default, so a frame can use its row count as the stop. The
+result preserves the receiver type. The two-column example implements
+unit-stride slices and supports zero rows.
 
 ### Static and runtime collection layouts
 

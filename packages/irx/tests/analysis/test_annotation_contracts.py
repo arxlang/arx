@@ -1293,10 +1293,13 @@ def test_mapped_layout_uses_imported_template_identity() -> None:
         ),
         attributes=[
             astx.VariableDeclaration(
-                "F",
-                astx.AnnotationSpread("F", True, loc=USE),
+                label,
+                astx.AnnotationApply(
+                    name("F"), (astx.LiteralString(label, loc=USE),), loc=USE
+                ),
                 mutability=mutable,
             )
+            for label in ("score", "id")
         ],
     )
     mapped = astx.AnnotationApply(
@@ -1351,6 +1354,31 @@ def test_mapped_layout_uses_imported_template_identity() -> None:
             if isinstance(node, astx.ClassDefStmt) and node.name == column.name
         )
         assert isinstance(concrete.attributes[0].type_, scalar)
+
+
+@pytest.mark.parametrize("root", ["template", "ordinary", "standalone"])
+def test_reject_pack_as_class_field(root: str) -> None:
+    """
+    title: Reject field synthesis from host ASTs before specialization.
+    parameters:
+      root: Class supplied as a module member or a standalone AST.
+    """
+    shape = contract("Test", astx.AnnotationSlot("F", "Field", "*", DECL))
+    spread = astx.AnnotationSpread("F", True, loc=USE)
+    cls = astx.ClassDefStmt(
+        "Test",
+        annotation_contract=shape if root == "template" else None,
+        attributes=[
+            astx.VariableDeclaration(
+                "F", spread, mutability=astx.MutabilityKind.mutable
+            )
+        ],
+    )
+    with pytest.raises(
+        SemanticError, match="pack expansions cannot declare class fields"
+    ) as raised:
+        analyze(cls if root == "standalone" else make_module("app", cls))
+    assert "app.x:7:9" in str(raised.value)
 
 
 @pytest.mark.parametrize("cycle", [False, True])

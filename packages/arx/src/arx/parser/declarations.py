@@ -534,23 +534,9 @@ class DeclarationParserMixin(ParserMixinBase):
                     self.parse_method_decl(prefixes.template_params)
                 )
             elif self._is_operator("*"):
-                spread = self.parse_shape_argument()
-                if not (
-                    self.in_annotation_scope
-                    and isinstance(spread, astx.AnnotationSpread)
-                    and spread.named
-                ):
-                    raise ParserException(
-                        "class field expansion requires a named schema pack",
-                        spread.loc,
-                    )
-                attributes.append(
-                    astx.VariableDeclaration(
-                        spread.name,
-                        spread,
-                        loc=spread.loc,
-                        mutability=astx.MutabilityKind.mutable,
-                    )
+                raise ParserException(
+                    "pack expansions cannot declare class fields",
+                    self.tokens.cur_tok.location,
                 )
             elif self.is_declaration_start():
                 if prefixes.template_params:

@@ -1,15 +1,8 @@
 ```
-title: Owned records and a two-column frame
+title: An explicitly declared two-column frame
 ```
 
 import MySeries from tests.arx.support.owned_collections
-
-@<[**FIELDS]>
-class Record:
-  ```
-  title: One owned field per schema label
-  ```
-  **@{FIELDS}
 
 @<A, B>
 class MyDF:

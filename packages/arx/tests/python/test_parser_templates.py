@@ -552,6 +552,21 @@ def test_standalone_schema_spread(spread: str) -> None:
         _parse("@<**FIELDS>\nclass Info:\n  value: Type = " + spread + "\n")
 
 
+@pytest.mark.parametrize("stars", ["*", "**"])
+def test_class_body_rejects_pack_fields(stars: str) -> None:
+    """
+    title: Reject pack-generated attributes at the first star.
+    parameters:
+      stars: Positional or named expansion in a class body.
+    """
+    with pytest.raises(
+        ParserException, match="pack expansions cannot declare class fields"
+    ) as raised:
+        _parse(f"@<{stars}FIELDS>\nclass Test:\n  {stars}@{{FIELDS}}\n")
+    location = raised.value.location
+    assert location is not None and (location.line, location.col) == (3, 3)
+
+
 def test_empty_positional_type_projection() -> None:
     """
     title: Reject indexing a statically empty positional type pack.
@@ -633,7 +648,7 @@ def test_mapped_schema_constraints(storage: str, message: str) -> None:
       message: Failure expected for the selected schema.
     """
     module = _parse(
-        "@<[**F]>\nclass Record:\n  **@{F}\n"
+        '@<[**F]>\nclass Record:\n  a: @{F}["a"]\n'
         "@<T>\nclass Unary:\n  data: @{T}\n"
         "@<T: i32>\nclass Numeric:\n  data: @{T}\n"
         "@<T, U>\nclass Binary:\n  data: @{T}\n"
@@ -648,23 +663,22 @@ def test_mapped_schema_constraints(storage: str, message: str) -> None:
     ("declaration", "body", "message"),
     [
         (
-            "@<**F+>\nclass Frame:\n  **@{F}",
+            "@<**F+>\nclass Frame:\n  schema: const :: Map[str, Type] = @{F}",
             "f: Frame[] = Frame()",
             "at least",
         ),
-        ("@<T>\nclass Value:\n  **@{T}", "return", "named schema pack"),
         (
-            "@<**F>\nclass Record:\n  **@{F}",
-            'r: Record[id: i32] = Record()\n  r["missing"]',
-            "known static label",
-        ),
-        (
-            "@<**F>\nclass Record:\n  **@{F}",
+            '@<**F>\nclass Record:\n  id: @{F}["id"]',
             "r: Record[id: i32] = Record()\n  r.id = true",
             "mismatch|Cannot assign|cannot assign",
         ),
         (
-            "@<**F>\nclass Record:\n  **@{F}\n"
+            '@<**F>\nclass Record:\n  id: @{F}["id"]',
+            "r: Record[id: i32, hidden: bool] = Record()\n  r.hidden",
+            "has no attribute 'hidden'",
+        ),
+        (
+            '@<**F>\nclass Record:\n  id: @{F}["id"]\n'
             "  fn __init__(self, **items: @{F}) -> none:\n    return",
             "r: Record[id: i32] = Record(1)",
             "keyword-only constructor",
@@ -697,10 +711,10 @@ def test_column_snapshot_is_not_assignable(target: str) -> None:
       target: Ordinary selection of a snapshotted field.
     """
     module = _parse(
-        "@<[**F]>\nclass Record:\n  **@{F}\n"
+        "class Score:\n  score: f32\n"
         "@<**F>\nclass Frame:\n"
-        "  @<**S>\n  fn __columns__(self) -> Record[@{S}]:\n"
-        "    result: Record[@{S}] = Record()\n    return result\n"
+        "  @<**S>\n  fn __columns__(self) -> Score:\n"
+        "    return Score()\n"
         "fn use(frame: Frame[score: f32]) -> none:\n"
         f"  {target} = 1.5\n"
     )
