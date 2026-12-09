@@ -100,8 +100,6 @@ navigation:
           path: arxeps/index.md
         - title: "0001 — Arx syntax baseline"
           path: arxeps/arxep-0001-arx-syntax.md
-        - title: "0002 — Docstring and comments"
-          path: arxeps/arxep-0002-docstrings-and-comments.md
         - title: Submission workflow
           path: arxeps/workflow.md
         - title: Proposal template

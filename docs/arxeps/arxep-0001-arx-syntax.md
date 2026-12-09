@@ -41,6 +41,13 @@ class Tally:
 
 
 fn sum_at_least(values: &list[i32], minimum: i32) -> Count:
+  ```
+  title: Sum readings at or above the minimum.
+  parameters:
+    values: Borrowed readings.
+    minimum: Inclusive lower bound.
+  returns: Sum of the qualifying readings, or zero if none qualify.
+  ```
   tally: Tally = Tally()
   for value in values:
     if value >= minimum:
@@ -54,15 +61,26 @@ fn main() -> i32:
   return 0
 ````
 
+### Comments and Douki docstrings
+
+Use `#` for a comment that runs to the end of the line. Arx already supports
+structured docstrings in [Douki](https://github.com/arxlang/douki) format. The
+triple backticks in `tally.x` are Arx syntax. They enclose a YAML mapping with a
+required `title` string. The module uses just that field. The `sum_at_least`
+docstring also uses `parameters` and `returns` to explain that the lower bound
+is inclusive and that an empty input yields zero.
+
+A module docstring starts at line 1, column 1. Every `.x` file in this
+repository begins with one. Put a class docstring before its fields and methods.
+An optional function or method docstring goes first in its indented body. The
+parser validates the YAML against the Douki schema. For example, removing
+`title` from the `sum_at_least` docstring produces `ARX-PARSE-DOCSTRING-001`.
+See the [docstring guide](../arx/docstrings.md) for the schema and examples.
+
 ### Reading a source file
 
-The opening triple-backtick block is a Douki YAML module docstring. When
-present, it starts at the first character of the file and has a `title`.
-Repository source files include one. A function or method can place its own
-docstring first in its body. Use `#` for a line comment. A colon opens an
-indented body, with two spaces per level. Parentheses allow a call to continue
-across lines. See [lexical syntax](../arx/syntax.md),
-[docstrings](../arx/docstrings.md) and the
+A colon opens an indented body, with two spaces per level. Parentheses allow a
+call to continue across lines. See [lexical syntax](../arx/syntax.md) and the
 [code style guide](../arx/code-style.md).
 
 A module can import a namespace with `import stdlib.math as math`, then call
@@ -178,9 +196,13 @@ types such as `bytes`, `date` and `timestamp`.
 The [original 2021 proposal][original] was titled “ArxEP 1” and indexed
 as 2021000. Its accepted [submission workflow](workflow.md) has its own page.
 This draft uses the first number in the monorepo, 0001, for the syntax baseline.
+The [2022 docstrings and comments proposal][original-docstrings] records the
+earlier design discussion.
 
 [review]: https://github.com/arxlang/arx/pull/316
 [baseline]:
   https://github.com/arxlang/arx/commit/430b87dd76dfc9beb074abf270f7beb10e59f4d6
 [original]:
   https://github.com/arxlang/arxeps/blob/23229e49168bd4d3aa040c28e9671e5a3d4dd895/arxeps/arxep-2021000-arxep-template.md
+[original-docstrings]:
+  https://github.com/arxlang/arxeps/blob/23229e49168bd4d3aa040c28e9671e5a3d4dd895/arxeps/arxep-2022001-docstrings-and-comments.md
