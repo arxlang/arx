@@ -39,6 +39,10 @@ class Rearranged(Storage<@{Y}, @{X}, @{Y}, 4>):
     ```
     return self.first
 
+  @<*ARGS>
+  fn checked(self, *args: @{ARGS}) -> tuple[@{self.first.type}, bool]:
+    return self.first, true
+
 @<T>
 fn read_base(value: Base[@{T}]) -> @{T}:
   return value.get()

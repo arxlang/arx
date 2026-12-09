@@ -235,6 +235,9 @@ fn test_schema_metadata() -> none:
   pair.first = 4294967296
   number: i64 = pair.inherited()
   assert number == 4294967296
+  checked: tuple[i64, bool] = pair.checked<i32>(1)
+  assert checked[0] == number
+  assert checked[1]
   reversed_pair: auto = Rearranged<i64, bool>()
   reversed_pair.first = true
   flag: bool = reversed_pair.inherited()

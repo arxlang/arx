@@ -27,6 +27,7 @@ from irx.analysis.bindings import VisibleBindings
 from irx.analysis.builtin_classes import validate_collection_interface
 from irx.analysis.collection_base import CollectionBaseField
 from irx.analysis.context import SemanticContext
+from irx.analysis.extensions.invalidation import source_nodes
 from irx.analysis.facts import FactKey, SemanticFact
 from irx.analysis.module_interfaces import (
     ParsedModule,
@@ -955,8 +956,6 @@ class AnnotationResolver:
         bases.
       callable_scopes: Class bindings by prepared method contract
         identity.
-      callable_receivers: Concrete instance class for each prepared
-        method contract.
     """
 
     context: SemanticContext
@@ -992,10 +991,6 @@ class AnnotationResolver:
     active: dict[Key, Key] = field(default_factory=dict)
 
     callable_scopes: dict[int, dict[str, astx.DataType]] = field(
-        default_factory=dict
-    )
-
-    callable_receivers: dict[int, astx.ClassDefStmt] = field(
         default_factory=dict
     )
 
@@ -1957,14 +1952,23 @@ class AnnotationTree:
             )
             for pattern in contract.alternatives
         )
-        result = copy.copy(method)
-        result.prototype = copy.copy(method.prototype)
+        # The receiver is concrete now. The method's own packs stay symbolic
+        # until a call supplies them. Resolve field queries before registering
+        # the method's signature, including queries inside nested types.
+        fields = {
+            id(node): self.field_type(node)
+            for node in source_nodes(method)
+            if isinstance(node, astx.FieldTypeQuery)
+        }
+        if fields:
+            result = copy.deepcopy(method, fields)
+        else:
+            result = copy.copy(method)
+            result.prototype = copy.copy(method.prototype)
         result.prototype.template_contract = prepared
         params = astx.pattern_parameters(prepared.alternatives[0])
         astx.set_template_params(result, params)
         astx.set_template_params(result.prototype, params)
-        if self.receiver is not None:
-            self.resolver.callable_receivers[id(prepared)] = self.receiver
         if self.slots:
             self.resolver.callable_scopes[id(prepared)] = self.slots
         return result

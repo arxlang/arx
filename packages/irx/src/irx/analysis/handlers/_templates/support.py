@@ -151,14 +151,7 @@ class TemplateSupportVisitorMixin(SemanticVisitorMixinBase):
         outer = resolver.callable_scopes.get(
             id(function.prototype.template_contract), {}
         )
-        return AnnotationTree(
-            resolver,
-            function.module_key,
-            outer | bindings,
-            receiver=resolver.callable_receivers.get(
-                id(function.prototype.template_contract)
-            ),
-        )
+        return AnnotationTree(resolver, function.module_key, outer | bindings)
 
     def _expanded_function(
         self, function: SemanticFunction, prototype: astx.FunctionPrototype
