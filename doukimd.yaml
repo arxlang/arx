@@ -32,6 +32,8 @@ navigation:
   navbar:
     - title: Home
       path: index.md
+    - title: ArxEPs
+      path: arxeps/index.md
     - title: Blog
       path: blog/index.md
     - title: Arx
@@ -89,6 +91,19 @@ navigation:
               path: partners.md
             - title: Sponsor
               path: sponsor.md
+    - id: arxeps
+      title: Arx Enhancement Proposals
+      paths:
+        - arxeps/
+      items:
+        - title: Proposal index
+          path: arxeps/index.md
+        - title: "0001 — Arx syntax baseline"
+          path: arxeps/arxep-0001-arx-syntax.md
+        - title: Submission workflow
+          path: arxeps/workflow.md
+        - title: Proposal template
+          path: arxeps/template.md
     - id: blog
       title: Blog
       paths:
