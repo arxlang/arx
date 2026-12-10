@@ -883,6 +883,7 @@ constructor argument. Ordinary `*args` forwards a sequence of arguments.
 ## Discussions
 
 - [Draft proposal review, PR #313][review]
+- [Type promises and input-first callables, PR #317][promise-review]
 - [Issue #297, existing templates and callable design][issue]
 - The proposal is open for discussion. A final call has not been announced.
 
@@ -950,6 +951,7 @@ constructor argument. Ordinary `*args` forwards a sequence of arguments.
   https://github.com/arxlang/arx/blob/e0143c3854c0a219290008b4096b5283ee787d0c/packages/arx/tests/arx/test_schema_frame.x#L116-L143
 [pack-review]: https://github.com/arxlang/arx/pull/312
 [review]: https://github.com/arxlang/arx/pull/313
+[promise-review]: https://github.com/arxlang/arx/pull/317
 [issue]: https://github.com/arxlang/arx/issues/297
 [pep695]: https://peps.python.org/pep-0695/
 [typing]:
