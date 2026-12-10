@@ -69,6 +69,37 @@ runtime checks. Python's runtime does not enforce its type annotations. [PEP
 
 All examples in this section use proposed syntax. They are fragments with
 ordinary Arx values and calls so reviewers can trace each promise to its use.
+Start with [settings](#settings-with-fixed-fields),
+[callable objects and endpoint registries](#mycallable-and-endpoint-registries),
+or [tensor shapes and element types](#mytensor-and-shape-promises).
+
+#### Settings with fixed fields
+
+A service accepts an integer retry count and a Boolean flag. The class owns both
+field types. Its caller only supplies their values.
+
+```arx
+class Settings:
+  retries: i32
+  strict: bool
+
+  fn __init__(self, retries: i32, strict: bool = false) -> none:
+    self.retries = retries
+    self.strict = strict
+
+
+fn retry_count(settings: Settings) -> i32:
+  return settings.retries
+```
+
+`retry_count(Settings(4))` returns `4`. `Settings(strict=true, retries=4)` also
+works. `Settings(retries="four")` fails at build time. There is no template on
+this class. If an application genuinely needs different count types, its author
+can declare `Settings[Count]` with `retries: Count` and use the same name in the
+constructor. An arbitrary collection of named fields cannot supply types for
+other declarations in this design.
+
+#### Scoped types in functions and methods
 
 **A function can be generic without a generic class.** In the first function,
 each call determines `Item` from the supplied value. The second function has the
@@ -103,6 +134,8 @@ box containing `3`. A callback taking an integer and returning an `i64` still
 fails at build time. The method actually calls `convert(self.item)`, so its
 input matters as much as its output.
 
+#### MyCallable and endpoint registries
+
 **A class can define its own callable type.** The header of `MyCallable` exposes
 exactly one type argument. The constructor takes a value of that type. The
 instance accepts a string when called.
@@ -129,6 +162,81 @@ check. Both `word.map(status)` and `word.map(WordLength())` have enough
 information to infer an output type. The second class exposes no slots.
 `WordLength[i64]` would therefore be invalid. Neither class needs an annotation
 method or a second declaration of its call parameters.
+
+**Register two implementations of the same endpoint contract.** A lookup can
+select either a configured response or a calculation. In this example a route
+name and the query passed to its handler are two different strings.
+
+```arx
+type QueryHandler = callable[i64, [str]]
+
+
+fn dispatch(routes: &dict[str, QueryHandler], path: str, query: str) -> i64:
+  handler: QueryHandler = routes[path]
+  return handler(query)
+
+
+fn route_examples() -> none:
+  fixed: MyCallable[i64] = MyCallable(200)
+  routes: dict[str, QueryHandler] = {"status": fixed, "length": WordLength()}
+  assert dispatch(&routes, "status", "arx") == 200
+  assert dispatch(&routes, "length", "arx") == 3
+```
+
+Both entries accept a string and return an `i64`. An endpoint that instead
+requires an integer cannot enter this table, even if it also returns `i64`. The
+error belongs at insertion, before a request reaches that endpoint. A parameter
+declared `MyCallable[i64]` would specifically require an instance of that class
+or a compatible subclass. The structural `QueryHandler` alias also admits
+`WordLength()`.
+
+**Keep only the common result when inputs differ.** Consider a second handler
+that computes the same result type from zero arguments.
+
+```arx
+fn ready() -> i64:
+  return 1
+
+
+fn call_without_input(handler: callable[i64]) -> i64:
+  return handler()
+
+
+fn run_ready(handler: callable[i64, []]) -> i64:
+  return handler()
+```
+
+| Caller                                                                               | Outcome under the proposal                                                                                            |
+| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| `run_ready(ready)`                                                                   | Returns `1`. The declaration guarantees a zero-argument call.                                                         |
+| `run_ready(WordLength())`                                                            | Build-time error at the argument. The instance requires a string.                                                     |
+| `call_without_input(handler)` after a runtime lookup from a table of `callable[i64]` | The selected `ready` returns `1`. The selected `WordLength()` raises a catchable argument error before its body runs. |
+
+**Discard mixed results at a plugin boundary.** This runner cares only that each
+hook can handle the event. It discards the result of the actual call.
+
+```arx
+fn echo(event: str) -> str:
+  return event
+
+
+fn notify(hook: callable, event: str) -> none:
+  hook(event)
+
+
+fn plugin_examples() -> none:
+  status: MyCallable[i32] = MyCallable(200)
+  hooks: dict[str, callable] = {"status": status, "echo": echo}
+  notify(hooks["status"], "startup")
+  notify(hooks["echo"], "startup")
+```
+
+The first invocation discards an integer and the second discards a string. For a
+runtime key, the type of `hooks[key]` alone cannot justify assigning the call
+result to an integer. A missing key fails at lookup. A present hook with
+incompatible arguments fails at invocation.
+
+#### Typed positional and keyword arguments
 
 **Function parameters can accept any number of similar values.** These free
 functions bind one type each. The rest parameters describe the arguments that
@@ -162,6 +270,106 @@ For `n: i32 = 3`, `pipe(n)` returns `3` and `pipe(n, twice, twice)` returns
 `all_pass(n, quantity=twice)` fails because the callback returns an integer. The
 caller chooses the label `quantity`. For a fixed keyword such as `limit`,
 declare an ordinary named parameter with its own type and default.
+
+#### MyTensor and shape promises
+
+A library can represent a uniformly filled two-dimensional tensor by storing its
+shape and one fill value. This is a user-defined example. Its two-dimensional
+shape type deliberately fixes the rank, while the number of rows and columns may
+vary. The built-in `tensor` has its own existing interface.
+
+The optional field slot below is a **candidate for discussion**. It exposes the
+stored shape to callers who need an exact extent. The constructor always
+requires a shape, including when a caller writes the bare annotation.
+
+```arx
+type Shape2D = tuple[i32, i32]
+
+
+class MyTensor[
+  Item,
+  self.shape?: Shape2D
+]:
+  fill: Item
+
+  fn __init__(self, fill: Item, shape: Shape2D) -> none:
+    self.fill = fill
+    self.shape = shape
+
+
+fn rows(t: MyTensor) -> i32:
+  return t.shape[0]
+
+
+fn fill_value[Item](t: MyTensor[Item]) -> Item:
+  return t.fill
+
+
+fn sum_tile(t: MyTensor[i32, (2, 2)]) -> i32:
+  return 4 * t.fill
+```
+
+`rows` only needs a property shared by every instance. `fill_value` must
+preserve the element type of its argument. `sum_tile` can multiply by four
+because this representation repeats the same integer in all four positions.
+
+```arx
+tile: MyTensor[i32, (2, 2)] = MyTensor(7, (2, 2))
+strip: MyTensor[i32, (1, 4)] = MyTensor(7, (1, 4))
+labels: MyTensor[str, (2, 2)] = MyTensor("x", (2, 2))
+```
+
+| Call                                        | Expected result                                                                          |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `rows(strip)` and `rows(labels)`            | Return `1` and `2`. The element type is irrelevant.                                      |
+| `fill_value(labels)` and `fill_value(tile)` | Return `"x"` as `str` and `7` as `i32`.                                                  |
+| `sum_tile(tile)`                            | Returns `28`.                                                                            |
+| `sum_tile(strip)`                           | Build-time shape error. Four elements in a single row do not form a two-by-two tile.     |
+| `sum_tile(labels)`                          | Build-time element-type error. The shape matches, but the calculation requires integers. |
+| `MyTensor(7, 2, 2)`                         | Build-time arity error. This constructor takes the shape as one tuple.                   |
+
+**A shape supplied at runtime.** Here an input file supplies the dimensions. A
+broad annotation is sufficient to construct the value and read its metadata. The
+exact-shape consumer is the first place that needs a stronger promise.
+
+```arx
+fn sum_input_tile(height: i32, width: i32) -> i32:
+  input: MyTensor[i32] = MyTensor(7, (height, width))
+  return sum_tile(input)
+```
+
+Under the candidate's boundary-check rule, `sum_input_tile(2, 2)` returns `28`.
+When the dimensions are read at runtime and turn out to be `(1, 4)`, the shape
+check fails before `sum_tile` executes. If a shape can change through another
+reference, an earlier check alone cannot justify this call. The draft leaves the
+field-stability rule open. Omitting a shape in a type annotation never supplies
+a default constructor argument.
+
+**Use both types together.** An application can ask an endpoint for the initial
+value and keep the dimensions as ordinary named arguments.
+
+```arx
+fn fill_from[Item](
+  source: callable[Item, [str]],
+  query: str,
+  height: i32,
+  width: i32
+) -> MyTensor[Item]:
+  return MyTensor(source(query), (height, width))
+
+
+fn example_fill() -> none:
+  score: MyCallable[i32] = MyCallable(7)
+  image: MyTensor[i32] = fill_from(score, "health", height=2, width=3)
+  assert rows(image) == 2
+  assert fill_value(image) == 7
+```
+
+Passing `WordLength()` in place of `score` would infer `MyTensor[i64]`. A call
+with that argument and an explicit `MyTensor[i32]` destination has conflicting
+type requirements. Passing `ready` instead fails the callback's string-input
+requirement. Neither the shape tuple nor the callback arguments require a
+template pack.
 
 ### Rules and consequences
 
@@ -252,34 +460,6 @@ fixes two extents and the second leaves the shape to runtime. Dataframes
 continue to use `dataframe` and can validate a schema at construction. [Tensor
 examples][tensor] · [Dataframe boundary][frame]
 
-A library author might want a stronger promise about an instance field. The
-following is a **candidate** for review. It shows what one additional annotation
-slot would buy. The type-only design above also works without it.
-
-```arx
-type Shape = tuple[i32, i32]
-
-
-class Grid[
-  Item,
-  self.shape?: Shape
-]:
-  fill: Item
-
-  fn __init__(self, fill: Item, shape: Shape) -> none:
-    self.fill = fill
-    self.shape = shape
-```
-
-The second header slot would declare the stable field `shape`. A bare `Grid`
-promises a grid. `Grid[i32]` adds an element type. `Grid[i32, (2, 3)]` also
-promises the stored shape. For a destination with that last annotation,
-`Grid(0, (2, 3))` fits and `Grid(0, (3, 2))` fails. A known disagreement is
-diagnosed at build time. A runtime shape requires a check at the boundary.
-Changing that shape through an alias must never silently invalidate the checked
-promise. Only trailing positional details may be optional. Omitting a detail in
-an annotation leaves the constructor's required arguments untouched.
-
 ## Alternatives
 
 - **Keep the existing template language.** Explicit references let an author
@@ -308,7 +488,7 @@ an annotation leaves the constructor's required arguments untouched.
 
 ## Drawbacks and compatibility
 
-Removing the braces works directly for a bound *name*. It does not turn every
+Removing the braces works directly for a bound _name_. It does not turn every
 expression between braces into an ordinary Arx type. Compare these migrations
 against existing callers. [Current class contracts][classes] · [PR
 #312][pack-review]
@@ -318,11 +498,10 @@ against existing callers. [Current class contracts][classes] · [PR
 - `@{self.item.type}` can become `Item` when the field is declared `item: Item`.
   An inferred or inherited field with no accessible type name still needs a way
   to refer to its declared type.
-- `@{FIELDS["retries"]}` currently selects a type at specialization time.
-  Stripping the braces to produce `FIELDS["retries"]` would suggest ordinary
-  indexing. If the set of fields is fixed, the author can explicitly name the
-  relevant type. Static selection from an arbitrary named pack has no agreed
-  replacement.
+- Classes that previously selected a field type from a named pack must name that
+  type in the declaration. The `Settings` example uses `i32` for its fixed retry
+  count. Programs that generated different member types from an arbitrary field
+  collection lose that capability.
 - `Callable[[Request], Reply]` becomes `callable[Reply, [Request]]`.
   `Callable[..., Reply]` becomes `callable[Reply]`. Replacing the latter with
   bare `callable` would discard useful information.
@@ -389,6 +568,8 @@ contract.
 - 2026-12-09 — Reorganized the draft around scoped type names, inferred calls,
   and the migration of explicit template references. Separated the choice of
   explicit specialization syntax from the core binding rule.
+- 2026-12-10 — Removed named-pack field selection from the design. Added
+  settings, endpoint dispatch, mixed hooks and tensor-shape examples.
 
 [baseline]: arxep-0001-arx-syntax.md
 [classes]:
@@ -409,6 +590,7 @@ contract.
 [review]: https://github.com/arxlang/arx/pull/313
 [issue]: https://github.com/arxlang/arx/issues/297
 [pep695]: https://peps.python.org/pep-0695/
-[typing]: https://docs.python.org/3/library/typing.html#annotating-callable-objects
+[typing]:
+  https://docs.python.org/3/library/typing.html#annotating-callable-objects
 [pep612]: https://peps.python.org/pep-0612/
 [rust]: https://doc.rust-lang.org/reference/items/generics.html
