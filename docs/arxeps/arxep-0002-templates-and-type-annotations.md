@@ -8,17 +8,18 @@
 
 ## Abstract
 
-Declare a type parameter where its scope begins and refer to it by name. In the
-proposed Arx, `fn identity<Item>(value: Item) -> Item` introduces `Item` once.
-The same rule applies to a class and to a method inside that class. A class
-header declares which arguments its public annotation accepts. A parameter such
-as `Item: Type` takes a type. A parameter such as `Rows: Literal[i32]` takes an
-integer value and lets a caller promise an exact dimension. Ordinary uses need a
-type expression such as `Box[str]` and a call such as `Box("arx")`. This draft
-uses `<...>` to declare parameters and to specialize calls explicitly, and
-`[...]` for type annotations. Ordinary parameters handle forwarding. A bare
-callable returns `Any`. A caller can check that result when it needs a specific
-type. These examples describe proposed behavior.
+An annotation states what its consumer may rely on. A function taking `Box` can
+accept any box. One taking `Box[T]` can use the same `T` in its result. A list
+of `callable[..., i32]` may hold handlers with different inputs. Every normal
+return yields an `i32`. A consumer asking for a stronger promise must have
+static evidence or perform a checked operation at runtime. Widening an
+annotation preserves the underlying value, its ownership and its obligations.
+
+The proposal uses `<...>` to declare scoped parameters and specialize calls, and
+`[...]` for type annotations. Callable inputs come first and the result comes
+last, in the same order as a function declaration. A bare `callable` yields
+`Any`. A class header can also bind a literal value so a consumer can require an
+exact dimension. The examples below describe proposed behavior.
 
 ## Motivation
 
@@ -122,12 +123,29 @@ error. A concrete alias such as `type WordBox = Box[str]` gives the specialized
 type another name. A nested annotation such as `Box[list[i32]]` stores one list
 whose elements are integers.
 
+**A bare box and a generic box make different promises.** A function declared
+`fn transform(box: Box) -> Box` may receive a string box and return an integer
+box. A declaration `fn transform<T>(box: Box[T]) -> Box[T]` promises to preserve
+the element type. The following operations take place inside a function
+receiving a bare `box: Box`.
+
+| Operation                              | Outcome                                                                                  |
+| -------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `raw: auto = box.get()`                | Reads the element as `Any` and retains its value and type.                               |
+| `word: str = box.get()`                | Checks the element and raises `TypeError` if it is incompatible.                         |
+| `box.item = 7`                         | Build-time error. This reference can also designate a string box.                        |
+| `ints: Box[i32] = cast(box, Box[i32])` | Checks the specialization. On success, `ints.item = 7` is a valid write to the same box. |
+
+For a write that works for every element type, use
+`fn replace<T>(box: Box[T], value: T) -> none` and assign `box.item = value`. A
+failed narrowing leaves the box and its aliases untouched.
+
 **A method can introduce one more type.** In this proposed addition to
 `Box[Item]`, the argument to `convert` has the enclosing class's `Item`. The
 callback's result determines the method's `Out`.
 
 ```arx
-  fn map<Out>(self, convert: callable[Out, [Item]]) -> Box[Out]:
+  fn map<Out>(self, convert: callable[[Item], Out]) -> Box[Out]:
     mapped: Box[Out] = Box(convert(self.item))
     return mapped
 ```
@@ -210,7 +228,7 @@ select either a configured response or a calculation. In this example a route
 name and the query passed to its handler are two different strings.
 
 ```arx
-type QueryHandler = callable[i64, [str]]
+type QueryHandler = callable[[str], i64]
 
 
 fn dispatch(routes: &dict[str, QueryHandler], path: str, query: str) -> i64:
@@ -232,27 +250,37 @@ declared `MyCallable[i64]` would specifically require an instance of that class
 or a compatible subclass. The structural `QueryHandler` alias also admits
 `WordLength()`.
 
-**Keep only the common result when inputs differ.** Consider a second handler
-that computes the same result type from zero arguments.
+**Keep only the common result when inputs differ.** This list accepts two
+handlers that return an `i32`. Only one accepts a zero-argument call.
 
 ```arx
-fn ready() -> i64:
+fn ready() -> i32:
   return 1
 
 
-fn call_without_input(handler: callable[i64]) -> i64:
+fn score(query: str) -> i32:
+  return 7
+
+
+fn call_without_input(handler: callable[..., i32]) -> i32:
   return handler()
 
 
-fn run_ready(handler: callable[i64, []]) -> i64:
+fn run_ready(handler: callable[[], i32]) -> i32:
   return handler()
+
+
+fn handler_list() -> none:
+  handlers: list[callable[..., i32]] = [ready, score]
+  assert call_without_input(handlers[0]) == 1
+  assert handlers[1]("arx") == 7
 ```
 
-| Caller                                                                               | Outcome under the proposal                                                                                            |
-| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
-| `run_ready(ready)`                                                                   | Returns `1`. The declaration guarantees a zero-argument call.                                                         |
-| `run_ready(WordLength())`                                                            | Build-time error at the argument. The instance requires a string.                                                     |
-| `call_without_input(handler)` after a runtime lookup from a table of `callable[i64]` | The selected `ready` returns `1`. The selected `WordLength()` raises a catchable argument error before its body runs. |
+Calling `call_without_input(handlers[1])` raises a catchable `TypeError` before
+entering `score`. Passing `score` to `run_ready` fails at build time at the
+binding. Passing `ready` succeeds and the call returns `1`. An entry declared to
+return `i64` fails the list's result contract at insertion. [Current list
+fixture][handler-list]
 
 **Discard mixed results at a plugin boundary.** This runner cares only that each
 hook can handle the event. It discards the result of the actual call.
@@ -273,11 +301,12 @@ fn plugin_examples() -> none:
   notify(hooks["echo"], "startup")
 ```
 
-The first invocation discards an integer and the second discards a string.
-Calling a bare `callable` produces static type `Any`. To keep an integer result
-from this table, the caller can state the required type immediately or recover
-it later. Both paths perform the same checked assignment. Arx spells its cast
-`cast(value, Type)`.
+The first invocation discards an integer and the second discards a string. If
+registration must guarantee that every hook accepts the event, declare the
+entries and the runner's parameter as `callable[[str], Any]`. Now a hook that
+requires an integer fails at registration. Both forms let the runner ignore the
+result. To keep an integer result from the bare table, a caller can state the
+required type immediately or recover it later.
 
 ```arx
 fn read_status(hooks: &dict[str, callable], path: str) -> i32:
@@ -313,12 +342,12 @@ class Parser:
 
 fn parser_example() -> i32:
   parse: auto = Parser()
-  parse_bytes: callable[i32, [bytes]] = parse
-  parser: callable[i32] = parse_bytes
+  parse_bytes: callable[[bytes], i32] = parse
+  parser: callable[..., i32] = parse_bytes
   return parser(bytes([97, 114, 120]))
 ```
 
-This returns `1`. Binding the overload group directly to `callable[i32]` or
+This returns `1`. Binding the overload group directly to `callable[..., i32]` or
 `callable` is ambiguous here. Report both candidates at that binding. After
 widening `parse_bytes`, the selected target still accepts bytes. `parser("arx")`
 fails its argument check and cannot switch to the string overload. There is no
@@ -334,14 +363,14 @@ functions bind one type each. The rest parameters describe the arguments that
 reach the body.
 
 ```arx
-fn pipe<Item>(value: Item, *steps: callable[Item, [Item]]) -> Item:
+fn pipe<Item>(value: Item, *steps: callable[[Item], Item]) -> Item:
   result: var :: Item = value
   for step in steps:
     result = step(result)
   return result
 
 
-fn all_pass<Item>(value: Item, **checks: callable[bool, [Item]]) -> bool:
+fn all_pass<Item>(value: Item, **checks: callable[[Item], bool]) -> bool:
   for name in checks:
     if not checks[name](value):
       return false
@@ -362,9 +391,9 @@ For `n: i32 = 3`, `pipe(n)` returns `3` and `pipe(n, twice, twice)` returns
 caller chooses the label `quantity`. For a fixed keyword such as `limit`,
 declare an ordinary named parameter with its own type and default.
 
-**A wrapper can forward an unknown call.** Keep `*args` and `**kwargs` on
-ordinary parameters and at the call that unpacks their values. There is no
-corresponding parameter pack in a template.
+**A wrapper can forward an unknown call.** Use `*args` and `**kwargs` on
+ordinary parameters and unpack them at the call. This wrapper can forward a
+selected target without declaring callable signature packs in a template.
 
 ```arx
 fn search(query: str, limit: i32 = 10) -> i32:
@@ -386,16 +415,39 @@ fn forwarded_limits() -> none:
   assert first == 10 and second == 20 and explicit == 5
 ```
 
-Preserve supplied argument order, positional arguments, keyword names and
-omissions. Evaluate supplied expressions once in source order. The selected
-target binds them and evaluates its defaults only for omitted arguments.
-`search("arx", 5, limit=6)` has a visible duplicate binding at build time. The
-broad wrapper accepts the outer arguments in
-`invoke(search, "arx", 5, limit=6)`; binding them to the target reports the
-duplicate before entering `search`. The wrapper thus gives up the build-time
-guarantee of the current signature-capturing fixture. A wrapper with an ordinary
-fixed signature can still check its callers at build time. [Current forwarding
-calls][forward] · [Current duplicate diagnostic][diagnostics]
+A typed client can promise both forms of the search call with one annotation.
+
+```arx
+type Search = callable[[str, limit: i32 = ...], i32]
+
+
+fn use_search(handler: Search) -> tuple[i32, i32]:
+  return handler("arx"), handler("arx", limit=5)
+```
+
+`use_search(search)` returns `(10, 5)` and `use_search(another)` returns
+`(20, 5)`. The marker `= ...` promises that the keyword can be omitted. The
+selected interface supplies its default. No ellipsis value is passed. Removing
+the default from the implementation makes it ineligible for `Search`. Removing
+the marker from the **annotation** makes `limit` required at calls through that
+annotation. With just `callable[[str], i32]`, the client is entitled to the
+one-positional-argument call. Both implementations satisfy it.
+
+Forwarding preserves the direct call through the same selected interface.
+Evaluate the callee and supplied expressions once in source order, validate
+binding, then evaluate omitted defaults in parameter declaration order. An
+override may change parameter names and defaults. A method selected through a
+base reference keeps the base interface's labels and defaults before dispatch to
+the override. The existing fixture's `base.read(b=7)` returns `47`; the
+equivalent forwarded invocation must also return `47`. [Override
+fixture][override-defaults]
+
+A direct `search("arx", 5, limit=6)` fails at build time. With
+`invoke(search, "arx", 5, limit=6)`, the outer arguments bind to the broad
+wrapper. The duplicate raises `TypeError` when binding to `search`, before any
+target default or body runs. This is the cost of giving up the current wrapper's
+static signature capture. [Forwarding fixture][forward] · [Duplicate
+diagnostic][diagnostics] · [Python callable defaults][callables]
 
 #### MyTensor and shape promises
 
@@ -491,13 +543,18 @@ fn read_tile(height: i32, width: i32) -> tuple[Row3, Row3]:
   return as_two_rows(input)
 ```
 
-Construction checks the two integers and the constructor's nonnegative rule. The
-broad annotation requires no exact extent. If the dimensions are only known at
-runtime, the call checks the stored shape before entering `as_two_rows`. For
-`(2, 3)` it succeeds. For `(3, 2)` it raises a shape error before the callee
-executes. The same input passed to `width_of_two_rows` checks only its first
-extent. It accepts `(2, 5)` and rejects `(3, 5)`. A negative extent fails
-earlier in `__init__`.
+Construction checks the two integers and the constructor's nonnegative rule. For
+runtime input, `as_two_rows(input)` checks the stored shape before target entry.
+A two-by-three tensor succeeds. A three-by-two tensor raises `TypeError`. A
+negative extent raises the constructor's own `ValueError`.
+
+Retain each known dimension independently. For
+`tile: auto = MyTensor(7, (2, width))`, `width_of_two_rows(tile)` already has
+its row proof. Calling `as_two_rows(tile)` checks only that `width == 3`. With
+`tuple[N, N]` as the input to a square constructor, the two occurrences must
+bind the same `N`. Reject `(2, 3)` at build time. For `(height, width)` from
+input, check equality before entering the constructor body. Unequal values raise
+`TypeError` even if no later consumer asks for an exact size.
 
 The shape is fixed after construction, including through a broad alias. For
 example, after `alias: MyTensor = tile`, an assignment to `alias.shape` is a
@@ -524,12 +581,35 @@ an annotation, applies the declared defaults to omitted slots. Python also
 places defaulted type parameters after required ones. The unconstrained literal
 slot is a separate Arx choice. [Python type parameter defaults][defaults]
 
+**Rank-independent parameters.** The fixed-rank `MyTensor` always has two axes.
+A column-only spelling such as `MyTensor[i32, ..., 3]` is invalid. The built-in
+`tensor[i32, ...]` already accepts a runtime shape at a function parameter. Its
+current restriction to parameter positions still applies. [Built-in tensor
+fixture][tensor] · [Tensor parameter rule][tensor-parameter]
+
+The proposed equivalent for the existing user-defined `Volume` applies to a
+parameter receiving an already constructed volume. Keep its literal dimension
+pack, which distinguishes an empty shape from an unreported shape:
+
+| Parameter         | What it can receive                                                                                           |
+| ----------------- | ------------------------------------------------------------------------------------------------------------- |
+| `Volume[i8]`      | A scalar with rank zero and one stored element.                                                               |
+| `Volume[i8, 0]`   | A rank-one volume with a single axis of length zero and no elements.                                          |
+| `Volume[i8, ...]` | Either of those or any other rank with element type `i8`. The callee can read the instance's immutable shape. |
+
+For example, `fn rank_of(v: Volume[i8, ...]) -> i64` can `return v.rank()`. The
+marker stands for the whole final dimension pack in a parameter view. It
+supplies no construction dimensions, cannot mix with individual extents and does
+not change the concrete specialization. Keep the literal pack until a
+replacement can express both exact and rank-independent consumers. [Volume
+definition][volume] · [Rank-zero caller][scalar-volume]
+
 **Use both types together.** An application can ask an endpoint for the initial
 value and keep the dimensions as ordinary named arguments.
 
 ```arx
 fn fill_from<Item>(
-  source: callable[Item, [str]],
+  source: callable[[str], Item],
   query: str,
   height: i32,
   width: i32
@@ -566,10 +646,12 @@ A type name such as `i32` in the `Rows` slot, a number in the `Item` slot, or a
 literal outside the `i32` range is a build-time error.
 
 In `value: Item`, the name denotes the type bound by the enclosing declaration.
-At `return value`, the expression denotes the value supplied by the caller. The
-type parameter can also appear in an explicit type operand such as the
-destination of `cast(value, Item)`, subject to the usual conversion rules. An
-annotation never executes a user-defined function to discover its grammar.
+In a value expression it supplies the corresponding `Type` descriptor.
+`fn declared_type<T>() -> Type` can simply `return T`. Aliases preserve
+identity. Two classes named `Tag` in different modules have distinct
+descriptors, as do specializations with different arguments. A type operand such
+as `cast(value, Item)` refers to the bound type. [Descriptor
+fixture][descriptors]
 
 A method can use enclosing class parameters and its own fresh parameters. A
 sibling method cannot see those fresh names. Diagnose an out-of-scope name at
@@ -579,15 +661,14 @@ enclosing type parameter, with locations for both declarations. Inside
 `fn put(self, Item: i32)` and `fn put<Item>(self, item: Item)` are rejected.
 Capitalization has no binding or parsing power.
 
-A call infers every binding justified by its supplied arguments and expected
-type. A literal parameter preserves a known integer even with an `auto`
-destination. A broad annotation may omit the exact dimensions. Conflicting
-evidence is a build-time error. A bare annotation such as `Box` promises only
-membership in the class. A consumer of `list[Box]` cannot assume every box
-contains an integer. Through a bare reference, a write must preserve the hidden
-element type even if another reference still sees `Box[str]`. An empty
-annotation `Box[]` is invalid. Constructors and methods do not implicitly expose
-their ordinary parameters as annotation slots.
+Infer bindings from concrete operands before choosing types for untyped
+literals. For `fn identity<T>(value: T) -> T`, `wide: i64 = identity(7)` can
+bind `T` to `i64` using the destination. If `narrow` already has type `i32`,
+`wide: i64 = identity(narrow)` binds `T` to `i32`. Ordinary lossless assignment
+then widens the result. Conflicting concrete bindings fail during analysis. An
+`auto` destination preserves known literal dimensions. An empty type argument
+list `Box[]` is invalid. Ordinary constructor and method parameters do not
+implicitly become annotation slots. [Numeric inference][numeric]
 
 **Delimiters identify the operation.** Write `Box[str]` in a type annotation. In
 an expression, `boxes[index]` indexes a value and `routes[path](query)` calls
@@ -609,55 +690,84 @@ second member from a function declared to return `bool` is a build-time error.
 An import alias must preserve the identity of the original class. [Current base
 specialization][classes]
 
-**Callable annotations express what a consumer needs.** The result comes first
-in the proposed Arx spelling. A supplied argument list describes the positional
-call the consumer is entitled to make.
+**Callable annotations express what a consumer needs.** A parameterized callable
+takes two slots, the input signature and the result. A list describes the calls
+the consumer may make. An unlabelled entry promises a positional argument. A
+labelled entry promises a keyword. The single `...` in the input slot leaves the
+signature unspecified. Write `callable[..., i32]` for a result-only promise. The
+one-slot spelling `callable[i32]` is invalid.
 
-| Proposed annotation          | Promise                                                                                                   |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `callable`                   | May be invoked. The caller can discard, store or check the `Any` result.                                  |
-| `callable[Reply]`            | Every normal return yields a `Reply`. The accepted arguments remain unspecified.                          |
-| `callable[Reply, []]`        | The caller may supply zero arguments and use the returned `Reply`.                                        |
-| `callable[Reply, [Request]]` | The caller may pass one positional `Request` and use the returned `Reply`.                                |
-| `callable[none, [Request]]`  | The handler must have a no-value return contract. Discarding an arbitrary result is a weaker requirement. |
+| Proposed annotation          | Promise                                                                                                                                |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `callable`                   | The selected target checks the supplied arguments. A normal return can be discarded or kept as `Any`.                                  |
+| `callable[..., Reply]`       | Every normal return yields a `Reply`. Inputs are checked against the selected target.                                                  |
+| `callable[[], Reply]`        | A zero-argument call is guaranteed.                                                                                                    |
+| `callable[[Request], Any]`   | One positional `Request` is guaranteed. A more specific result needs a check.                                                          |
+| `callable[[Request], Reply]` | One positional `Request` is guaranteed and the caller can use its `Reply`.                                                             |
+| `callable[[Request], none]`  | The handler must have a no-value return contract. A value-producing handler fails this binding even if the caller discards the result. |
 
-A router that sends the result can store handlers in
-`dict[str, callable[Reply, [Request]]]`. Check the handler when inserting it if
-its signature is known. A plugin runner can store bare `callable` entries when
-it invokes them for side effects. For a table containing both integer and text
-results, lookup by a runtime string establishes only the common promise. A
-caller assigning the result to `Reply` needs a checked boundary. A missing key,
-a mismatched argument, and an exception from a valid target have distinct
-outcomes. [HTTP caller][http] · [Current dynamic calls][dynamic]
+A handler fits a slot if it accepts every call the slot promises and provides
+its result on every normal return. For a slot that sends only `SpecialRequest`,
+a handler accepting its base class `Request` qualifies. A handler returning
+`DetailedReply` qualifies for a `Reply` result if `DetailedReply` derives from
+it. Match scalar widths and passing modes. A required keyword `strict` must bind
+under that name. Additional defaulted parameters are compatible when all
+promised calls still work. [Current keyword fixture][keywords] · [Python
+callable assignability][callables]
 
-Check known incompatibilities during semantic analysis. Where information is
-available only at runtime, evaluate the supplied argument expressions once and
-check their binding before entering the selected target. On normal return, check
-any remaining result obligation before the caller consumes the value. Propagate
-a target exception to the caller. Today Arx already supports a fixed result and
-runtime positional checks through `Callable[..., R]`. The proposed bare spelling
-additionally allows a consumer to omit the result promise and keep an `Any`. A
-discarded result is released once. A retained `Any` keeps its value and the type
-evidence needed for a later check, including after the handler returns.
-Discarding a no-value result succeeds. If retained, it represents `none`;
-checking it as `Reply` fails. A failed result check does not undo effects of a
-completed call or invoke the target again. This contract does not prescribe a
-native representation.
+At registration or replacement, reject statically incompatible handlers during
+semantic analysis. When the source is a bare callable selected at runtime, check
+its retained signature before publishing a stronger entry. A failed replacement
+raises `TypeError` and preserves the old entry. A target declared `-> Any` can
+enter an `i32` registry through an adapter that checks each result and itself
+promises `-> i32`. A stored bound method keeps its selected overload and
+receiver alive. [HTTP caller][http] · [Current dynamic calls][dynamic]
 
-**Values and shapes.** The constructor takes an ordinary tuple value. The flat
-annotation `MyTensor[i32, 2, 3]` names two exact dimensions. Construction,
-argument passing and assignment check the same relationship wherever an exact
-shape is required. An unknown dimension can be checked against the stored value
-at runtime. A field that stores the dimensions used by such a check is
-initialized once in the constructor. This preserves the evidence through every
-alias, regardless of the field's name. The ordinary `fill` field can still be
-updated with a compatible value. A narrowing check requires a retained binding
-or a stable field linked to the literal slot. If neither is available and the
-compiler cannot prove the promise, it must reject the narrowing. The four forms
-above cover a fixed-rank user class. Arx's built-in `tensor[i32, 2, 2]` and
-`tensor[i32, ...]` keep their existing contracts. Dataframes can continue to
-validate a schema at construction. [Built-in tensor examples][tensor] ·
-[Dataframe boundary][frame]
+**Checked recovery from Any.** A typed assignment, argument, return and
+`cast(raw, T)` check whether the stored value already satisfies `T`. An `i64`
+containing `7` fails an `i32` recovery with `TypeError`. To request numeric
+conversion, recover the `i64` first, then use the ordinary numeric cast. Nominal
+subtypes satisfy their base class. Retained `none` satisfies a type admitting
+`none`. Recovery as `Reply` fails.
+
+The order of checks is observable in
+`reply: Reply = hooks[path](make_request())`.
+
+| Event                 | Observable outcome                                                                                          |
+| --------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Missing key           | Lookup raises `KeyError`. Neither `make_request` nor the target runs.                                       |
+| Incompatible argument | The argument expression runs once. Binding raises `TypeError` before target entry.                          |
+| Target raises         | Its original exception propagates.                                                                          |
+| Wrong result          | The target runs once. Recovery raises `TypeError` after its effects.                                        |
+| Owned result          | The retained value and its type evidence survive the handler and registry. The last owner releases it once. |
+
+Discarding a no-value result succeeds. Retaining it yields `none`. Discard and
+failed recovery release any temporarily owned result exactly once. Existing
+owners remain valid, and putting a borrow into `Any` cannot extend its lifetime.
+
+The router example requires lookup by a runtime string in a dictionary holding
+callable receivers. Current IRx's ordinary dictionary subscript path requires a
+literal dictionary. The existing list fixture covers callability independently.
+The router needs both dictionary lookup and callable receiver ownership.
+[Current dictionary analysis][dict-analysis] · [List fixture][handler-list]
+
+**Values and shapes.** The header `N: Literal[i64]` binds one integer. In a type
+position, `N` denotes the type of that exact integer. In a value expression,
+`return N` reads the immutable integer bound for this instance or call. A value
+learned at runtime is available to ordinary arithmetic. A context requiring a
+compile-time constant still requires static evidence. Reading an optional slot
+requires proof that it was bound. For `MyTensor`, supplying `tuple[Rows, Cols]`
+to its constructor binds both dimensions even when the destination hides them.
+
+Construction, argument passing, assignment and return enforce the same
+exact-shape promise. A field supplying runtime evidence must be initialized
+exactly once on every successful constructor path. Diagnose missing or repeated
+initialization during analysis. A constructor that raises publishes no instance.
+The field stays immutable through all aliases. Other fields, such as `fill`, can
+be updated through a reference with a compatible known type. If an exact shape
+can neither be proved nor checked against a retained binding or stable field,
+reject the narrowing. A dataframe can continue to validate a schema at
+construction. [Dataframe boundary][frame]
 
 Python's generic constructor checking uses class-scoped names in an initializer
 signature. Its `Literal[2]` denotes one particular integer. A checker can widen
@@ -678,10 +788,18 @@ integer supplied at construction. The caller can then write `2` directly.
   revisiting if users of broad wrappers need the current build-time diagnostic
   for a keyword that also binds a positional argument. Python's `ParamSpec`
   addresses this particular relationship. [PEP 612][pep612]
-- **Require either a full signature everywhere or only bare callability.** The
-  first forces a plugin runner to promise results it discards. The second leaves
-  an HTTP server unable to verify an endpoint before its first request. The
-  three levels of callable promise let the consuming operation choose.
+- **Put the result first.** A result-only shorthand saves a few characters for a
+  mixed handler list. Input-first `callable[..., i32]` preserves current Arx and
+  Python ordering, reads like `fn handle(request: Request) -> i32`, and
+  distinguishes unspecified inputs from `callable[[], i32]`. The full signature
+  remains available when an HTTP server needs to validate an endpoint before its
+  first request. [Python callable forms][callables]
+- **Check every write through a bare box at runtime.** This would allow
+  `box.item = 7` to succeed or fail depending on the instance. A checked
+  narrowing makes that requirement visible before mutation and allows several
+  writes through the checked alias. A generic setter covers writes that are
+  valid for all boxes.
+
 - **Let classes define their annotation with a hook or custom grammar.** This
   can describe unusual classes. For `MyCallable[Result]`, it adds a second place
   to learn the same rule. A concrete class whose useful public form cannot be
@@ -702,16 +820,23 @@ against existing callers. [Current class contracts][classes] · [PR
 
 - `@{Item}` becomes `Item` wherever the type parameter is in scope. An argument
   formerly named `Item` may need renaming under the proposed collision rule.
-- `@{self.item.type}` can become `Item` when the field is declared `item: Item`.
-  An inferred or inherited field with no accessible type name still needs a way
-  to refer to its declared type.
+- A type binder is available as a descriptor in expressions. Migrate
+  `return @{T}` to `return T` in `declared_type<T>() -> Type`.
+- Migrate `@{self.item.type}` to its visible binder when one exists. For
+  `Rearranged<X, Y>` inheriting `Storage<Y, X, Y, 4>`, the first field's type is
+  `Y`. For a field with no accessible binder, allow the restricted query
+  `self.field.type` in a member type annotation. Resolve its declared type after
+  substituting base arguments. Respect member visibility and diagnose a missing
+  field or cyclic projection at the query. No instance access executes.
+  [Inherited-field fixture][inherited]
+
 - Classes that previously selected a field type from a named pack must name that
   type in the declaration. The `Settings` example uses `i32` for its fixed retry
   count. Programs that generated different member types from an arbitrary field
   collection lose that capability.
-- `Callable[[Request], Reply]` becomes `callable[Reply, [Request]]`.
-  `Callable[..., Reply]` becomes `callable[Reply]`. Replacing the latter with
-  bare `callable` would discard useful information.
+- `Callable[[Request], Reply]` becomes `callable[[Request], Reply]`.
+  `Callable[..., Reply]` becomes `callable[..., Reply]`. Replacing the latter
+  with bare `callable` would discard useful information.
 - The current user-defined `MyTensor` declares `ROWS: Value[i32]` and
   `COLS: Value[i32]` in its template. Its caller already distinguishes
   `MyTensor[i32, 2, 3]` from `MyTensor[i32, 3, 2]`. The proposed header
@@ -719,44 +844,41 @@ against existing callers. [Current class contracts][classes] · [PR
   tuple, initializing its shape field there, and recovering an exact promise
   from a broad reference are proposed capabilities. [Current
   definition][owned-tensor] · [Current caller][owned-caller]
-- Existing value parameters can also appear in method bodies as integers. This
-  proposal specifies how a literal parameter participates in annotations. In the
-  proposed tensor, code that needs the dimensions reads `self.shape`. Direct use
-  of `Rows` or `Cols` as a value expression is rejected. Read `self.shape[0]` or
-  `self.shape[1]` in arithmetic. Classes using a compile-time integer with no
-  stored value have no direct migration under this proposal. [Current use in
-  arithmetic][tensor-at]
+- A class using an integer without a backing field keeps that capability. An
+  instance of `Window[i32, 4]` returns `4` from `width()`. In the proposed
+  `class Window<T, N: Literal[i64]>`, the method body reads `return N`. A method
+  can forward the same binding in `Window[T, N]`. [Window declaration and
+  caller][window] · [Tensor arithmetic][tensor-at]
 
 ## Open decisions
 
-The seven language choices in this review are recorded above: `Any` result
-recovery, target-owned defaults in forwarders, declaration and call delimiters,
-optional and defaulted literal slots, name collisions, overload selection and
-access to bound dimensions. The proposal remains Draft. Two checks could still
-change the design before acceptance:
+The language rules above are proposed decisions. Three native demonstrations
+would establish whether the proposed contracts hold before acceptance.
 
-- Can a native handler return an owned object through `Any`, leave the handler,
-  and let a caller recover it later through another reference? Compare discard,
-  a successful checked assignment, a failing cast and a no-value return. The
-  target must run once and ownership must balance on each path. Current
-  fixed-result callable tests cannot establish this.
-- Can a dynamically selected target bind mixed positional and keyword arguments
-  with the same defaults and evaluation order as a direct call? Use the two
-  different defaults above and the existing counter-based default fixture. Count
-  each supplied expression and default evaluation, then trigger a duplicate
-  binding and verify the target body never runs. The later diagnostic is an
-  intentional cost for authors of broad wrappers. [Forwarding fixture][forward]
+1. Return an owned object through `Any`, let the handler go out of scope, and
+   recover it through another reference. Compare discard, successful recovery,
+   failed recovery and a no-value return. Count target entries and final
+   releases.
+2. Forward mixed positional and keyword arguments to targets with defaults `10`
+   and `20`. Compare with direct calls, including the base-interface override
+   case. Count supplied expressions, defaults and target entries in order. A
+   duplicate must leave both default and target-entry counts at zero.
+   [Forwarding fixture][forward] · [Override fixture][override-defaults]
+3. Insert a bound callable object into a string-keyed registry, release the
+   original local, retrieve the handler with a runtime key and invoke it. The
+   receiver must remain alive. Try an incompatible replacement and call the
+   original entry again. A missing key must fail before argument evaluation. A
+   list alone cannot demonstrate this lookup and lifetime contract.
 
 ## Future work
 
-Signature-changing decorators, heterogeneous pipelines, arbitrary-rank shape
-relations and key-specific result inference can each be investigated with a
-caller of their own. An implementation plan can follow agreement on the language
-contract.
-
-Ordinary type names also do not express the type of an unnamed inherited field
-or an unstored compile-time literal used in arithmetic. Those migration cases
-would need a concrete caller before extending the language.
+Signature-changing decorators, heterogeneous pipelines, relations between
+variable-rank shapes and key-specific result inference each need a caller of
+their own. Defer `tuple[T, ...]` to a separate decision. In Python it denotes
+one tuple containing zero or more elements of type `T`. The current fixed tuple
+`tuple[Rows, Cols]` contains exactly two elements. A shape tuple is one
+constructor argument. Ordinary `*args` forwards a sequence of arguments.
+[Current tuple fixture][tuple-fixture] · [Python tuple types][python-tuples]
 
 ## Discussions
 
@@ -789,6 +911,11 @@ would need a concrete caller before extending the language.
 - 2026-12-10 — Recorded the review decisions on delimiters, optional and
   defaulted literals, dynamic results, forwarding, overloads, scope and shape
   access. Added examples for each and identified the remaining validation.
+- 2026-12-10 — Adopted input-first callable promises and optional named
+  arguments. Specified checked recovery, forwarding, bare boxes, shape evidence
+  and rank-independent parameters. Restored scoped literal values, type
+  descriptors and restricted field-type queries. Recorded the three
+  pre-acceptance demonstrations.
 
 [baseline]: arxep-0001-arx-syntax.md
 [cpp-overload]: https://eel.is/c++draft/over.over
@@ -829,3 +956,29 @@ would need a concrete caller before extending the language.
   https://docs.python.org/3/library/typing.html#annotating-callable-objects
 [pep612]: https://peps.python.org/pep-0612/
 [rust]: https://doc.rust-lang.org/reference/items/generics.html
+[handler-list]:
+  https://github.com/arxlang/arx/blob/50b68a33ed101595dc0065f0fb60ebf88684fd4c/packages/arx/tests/arx/test_functions.x#L146-L179
+[override-defaults]:
+  https://github.com/arxlang/arx/blob/50b68a33ed101595dc0065f0fb60ebf88684fd4c/packages/arx/tests/python/test_keyword_calls.py#L133-L165
+[descriptors]:
+  https://github.com/arxlang/arx/blob/50b68a33ed101595dc0065f0fb60ebf88684fd4c/packages/arx/tests/arx/test_templates.x#L245-L263
+[numeric]:
+  https://github.com/arxlang/arx/blob/50b68a33ed101595dc0065f0fb60ebf88684fd4c/docs/arx/specification.md#L85-L109
+[keywords]:
+  https://github.com/arxlang/arx/blob/50b68a33ed101595dc0065f0fb60ebf88684fd4c/packages/arx/tests/python/test_function_values.py#L270-L294
+[dict-analysis]:
+  https://github.com/arxlang/arx/blob/50b68a33ed101595dc0065f0fb60ebf88684fd4c/packages/irx/src/irx/analysis/handlers/_expressions/literals.py#L1506-L1514
+[tensor-parameter]:
+  https://github.com/arxlang/arx/blob/50b68a33ed101595dc0065f0fb60ebf88684fd4c/packages/irx/src/irx/analysis/annotations.py#L719-L739
+[volume]:
+  https://github.com/arxlang/arx/blob/50b68a33ed101595dc0065f0fb60ebf88684fd4c/packages/arx/tests/arx/support/owned_collections.x#L168-L194
+[scalar-volume]:
+  https://github.com/arxlang/arx/blob/50b68a33ed101595dc0065f0fb60ebf88684fd4c/packages/arx/tests/arx/test_class_lifecycle.x#L313-L321
+[inherited]:
+  https://github.com/arxlang/arx/blob/50b68a33ed101595dc0065f0fb60ebf88684fd4c/packages/arx/tests/arx/support/specializations.x#L23-L44
+[window]:
+  https://github.com/arxlang/arx/blob/50b68a33ed101595dc0065f0fb60ebf88684fd4c/packages/arx/tests/arx/test_classes.x#L276-L312
+[tuple-fixture]:
+  https://github.com/arxlang/arx/blob/50b68a33ed101595dc0065f0fb60ebf88684fd4c/packages/arx/tests/arx/test_tuples.x#L55-L79
+[callables]: https://typing.python.org/en/latest/spec/callables.html
+[python-tuples]: https://typing.python.org/en/latest/spec/tuples.html
