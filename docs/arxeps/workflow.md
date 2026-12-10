@@ -7,6 +7,11 @@ change or preserve its rationale. Describe the problem from the perspective of
 the people affected, the alternatives, and how the change could be introduced.
 Document shipped behavior in the relevant user guide.
 
+Write the proposal before implementing the enhancement. Use its review to settle
+the user-visible contract and record outstanding decisions. A prototype
+requested during review can supply evidence. Keep it identifiable as an
+experiment. An implementation plan can follow the design decision.
+
 | Type            | Use it for                                                                                                   |
 | --------------- | ------------------------------------------------------------------------------------------------------------ |
 | Standards Track | A new feature or significant change to Arx.                                                                  |
