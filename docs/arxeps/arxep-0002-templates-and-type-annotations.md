@@ -11,11 +11,12 @@
 Declare a type parameter where its scope begins and refer to it by name. In the
 proposed Arx, `fn identity[Item](value: Item) -> Item` introduces `Item` once.
 The same rule applies to a class and to a method inside that class. A class
-header also tells readers which type arguments its public annotation accepts.
-Ordinary uses need a type expression such as `Box[str]` and a call such as
-`Box("arx")`. This draft proposes retiring `@<...>` and `@{...}` and asks which
-existing guarantees need another way to express them. The examples below
-describe a language for review.
+header declares which arguments its public annotation accepts. A parameter such
+as `Item: Type` takes a type. A parameter such as `Rows: Literal[i32]` takes an
+integer value and lets a caller promise an exact dimension. Ordinary uses need a
+type expression such as `Box[str]` and a call such as `Box("arx")`. This draft
+proposes retiring `@<...>` and `@{...}` and asks which existing guarantees need
+another way to express them. The examples below describe a language for review.
 
 ## Motivation
 
@@ -273,28 +274,27 @@ declare an ordinary named parameter with its own type and default.
 
 #### MyTensor and shape promises
 
-A library can represent a uniformly filled two-dimensional tensor by storing its
-shape and one fill value. This is a user-defined example. Its two-dimensional
-shape type deliberately fixes the rank, while the number of rows and columns may
-vary. The built-in `tensor` has its own existing interface.
-
-The optional field slot below is a **candidate for discussion**. It exposes the
-stored shape to callers who need an exact extent. The constructor always
-requires a shape, including when a caller writes the bare annotation.
+This library class stores one fill value and a two-dimensional shape. A caller
+can ask for any `MyTensor`, for an integer tensor of any shape, or for exactly
+two rows and three columns. All three use the same class header.
 
 ```arx
-type Shape2D = tuple[i32, i32]
+type Row3 = tuple[i32, i32, i32]
 
 
 class MyTensor[
-  Item,
-  self.shape?: Shape2D
+  Item: Type,
+  Rows: Literal[i32],
+  Cols: Literal[i32]
 ]:
   fill: Item
+  shape: tuple[Rows, Cols]
 
-  fn __init__(self, fill: Item, shape: Shape2D) -> none:
+  fn __init__(self, fill: Item, dimensions: tuple[Rows, Cols]) -> none:
+    if dimensions[0] < 0 or dimensions[1] < 0:
+      raise ValueError("tensor dimensions must be nonnegative")
     self.fill = fill
-    self.shape = shape
+    self.shape = dimensions
 
 
 fn rows(t: MyTensor) -> i32:
@@ -305,45 +305,73 @@ fn fill_value[Item](t: MyTensor[Item]) -> Item:
   return t.fill
 
 
-fn sum_tile(t: MyTensor[i32, (2, 2)]) -> i32:
-  return 4 * t.fill
+fn total(t: MyTensor[i32]) -> i32:
+  return t.fill * t.shape[0] * t.shape[1]
+
+
+fn as_two_rows(t: MyTensor[i32, 2, 3]) -> tuple[Row3, Row3]:
+  row: Row3 = (t.fill, t.fill, t.fill)
+  return (row, row)
+
+
+fn example_shapes() -> none:
+  tile: auto = MyTensor(7, (2, 3))
+  tall: MyTensor[i32, 3, 2] = MyTensor(7, (3, 2))
+  words: MyTensor[str] = MyTensor("arx", (4, 1))
+
+  assert rows(words) == 4
+  assert fill_value(words) == "arx"
+  assert total(tile) == 42
+  assert total(tall) == 42
+  assert as_two_rows(tile)[1][2] == 7
 ```
 
-`rows` only needs a property shared by every instance. `fill_value` must
-preserve the element type of its argument. `sum_tile` can multiply by four
-because this representation repeats the same integer in all four positions.
+**How the constructor binds the dimensions.** The header introduces `Rows` and
+`Cols` once. In a type position, each name describes an `i32` equal to that
+instance's bound value. For `MyTensor(7, (2, 3))`, match `7` against `Item`
+(inferred as `i32` here) and match the tuple against `tuple[Rows, Cols]` in
+order. The first element binds `Rows = 2` and the second binds `Cols = 3`.
+Because both integers are known, `auto` preserves `MyTensor[i32, 2, 3]`. A later
+call uses that type directly. Every binding must also agree with any explicit
+destination.
+
+The field and parameter share the same scoped names. The assignment
+`self.shape = dimensions` therefore preserves both dimensions. Reversing them in
+the constructor body would fail the field check for a rectangular tensor. A
+parameter written `tuple[i32, i32]` would establish only that both entries are
+integers. Its spelling alone could not tell the caller which entry binds `Rows`.
+The tuple field is declared in the class body and initialized once in the
+constructor under this proposal.
+
+| Case                                             | Expected result                                                                                               |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `as_two_rows(tile)`                              | Returns two rows, each containing three sevens. The inferred shape satisfies the parameter.                   |
+| `as_two_rows(tall)`                              | Build-time error at the call. A three-by-two tensor also has six cells, but its rows have a different length. |
+| `bad: MyTensor[i32, 2, 3] = MyTensor(7, (3, 2))` | Build-time error at construction. The destination requires two rows and the supplied tuple establishes three. |
+| `as_two_rows(MyTensor("x", (2, 3)))`             | Build-time element-type error. The dimensions match.                                                          |
+| `MyTensor(7, 2, 3)`                              | Build-time arity error. The constructor takes one shape tuple.                                                |
+
+**A shape supplied at runtime.** A function can read two dimensions from an
+input file and construct a tensor before it knows whether a consumer will need a
+particular shape.
 
 ```arx
-tile: MyTensor[i32, (2, 2)] = MyTensor(7, (2, 2))
-strip: MyTensor[i32, (1, 4)] = MyTensor(7, (1, 4))
-labels: MyTensor[str, (2, 2)] = MyTensor("x", (2, 2))
-```
-
-| Call                                        | Expected result                                                                          |
-| ------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `rows(strip)` and `rows(labels)`            | Return `1` and `2`. The element type is irrelevant.                                      |
-| `fill_value(labels)` and `fill_value(tile)` | Return `"x"` as `str` and `7` as `i32`.                                                  |
-| `sum_tile(tile)`                            | Returns `28`.                                                                            |
-| `sum_tile(strip)`                           | Build-time shape error. Four elements in a single row do not form a two-by-two tile.     |
-| `sum_tile(labels)`                          | Build-time element-type error. The shape matches, but the calculation requires integers. |
-| `MyTensor(7, 2, 2)`                         | Build-time arity error. This constructor takes the shape as one tuple.                   |
-
-**A shape supplied at runtime.** Here an input file supplies the dimensions. A
-broad annotation is sufficient to construct the value and read its metadata. The
-exact-shape consumer is the first place that needs a stronger promise.
-
-```arx
-fn sum_input_tile(height: i32, width: i32) -> i32:
+fn read_tile(height: i32, width: i32) -> tuple[Row3, Row3]:
   input: MyTensor[i32] = MyTensor(7, (height, width))
-  return sum_tile(input)
+  return as_two_rows(input)
 ```
 
-Under the candidate's boundary-check rule, `sum_input_tile(2, 2)` returns `28`.
-When the dimensions are read at runtime and turn out to be `(1, 4)`, the shape
-check fails before `sum_tile` executes. If a shape can change through another
-reference, an earlier check alone cannot justify this call. The draft leaves the
-field-stability rule open. Omitting a shape in a type annotation never supplies
-a default constructor argument.
+Construction checks the two integers and the constructor's nonnegative rule. The
+broad annotation requires no exact extent. If the dimensions are only known at
+runtime, the call checks the stored shape before entering `as_two_rows`. For
+`(2, 3)` it succeeds. For `(3, 2)` it raises a shape error before the callee
+executes. A negative extent fails earlier in `__init__`.
+
+The shape is fixed after construction, including through a broad alias. For
+example, after `alias: MyTensor = tile`, an assignment to `alias.shape` is a
+build-time error. This keeps an earlier exact promise valid for every reference
+to the same instance. Creating another tensor with different dimensions is
+valid.
 
 **Use both types together.** An application can ask an endpoint for the initial
 value and keep the dimensions as ordinary named arguments.
@@ -373,14 +401,24 @@ template pack.
 
 ### Rules and consequences
 
-**Declaration, use and inference.** A name in a generic header introduces a type
-parameter. `[Item]` is the ordinary spelling and `[Item: Type]` makes the same
-domain explicit. In `value: Item` the name denotes the type bound by the
-enclosing declaration. At `return value`, the expression denotes the value
-supplied by the caller. The type parameter can also appear in an explicit type
-operand such as the destination of `cast(value, Item)`, subject to the usual
-conversion rules. An annotation never executes a user-defined function to
-discover its grammar.
+**Declaration, use and inference.** Brackets on the class, function or method
+introduce scoped parameters. The declaration determines what each position
+accepts.
+
+| Declaration            | Argument at use               | Meaning                                                                                                 |
+| ---------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `Item` or `Item: Type` | `i32`, `str`, or another type | Binds a type.                                                                                           |
+| `Item: i32 \| f64`     | `i32` or `f64`                | Restricts the choice of type.                                                                           |
+| `Rows: Literal[i32]`   | An integer such as `2`        | Binds one value representable as `i32`. In an annotation, `Rows` then describes precisely that integer. |
+
+A type name such as `i32` in the `Rows` slot, a number in the `Item` slot, or a
+literal outside the `i32` range is a build-time error.
+
+In `value: Item`, the name denotes the type bound by the enclosing declaration.
+At `return value`, the expression denotes the value supplied by the caller. The
+type parameter can also appear in an explicit type operand such as the
+destination of `cast(value, Item)`, subject to the usual conversion rules. An
+annotation never executes a user-defined function to discover its grammar.
 
 Use a single pair of brackets on the declaration, with line breaks allowed. A
 method can use enclosing class parameters and its own fresh parameters. A name
@@ -393,14 +431,15 @@ hide an in-scope type parameter. For example, in a class binding `Item`, write
 rename that argument. This choice makes lookup predictable once the braces
 disappear.
 
-A call may infer a specialization when the supplied arguments and expected type
-determine one compatible binding for each parameter. Conflicting evidence is a
-build-time error. A bare annotation such as `Box` promises only membership in
-the class. A consumer of `list[Box]` cannot assume every box contains an
-integer. Through a bare reference, a write must preserve the hidden element type
-even if another reference still sees `Box[str]`. An empty annotation `Box[]` is
-invalid. Constructors and methods do not implicitly expose their ordinary
-parameters as annotation slots.
+A call infers every binding justified by its supplied arguments and expected
+type. A literal parameter preserves a known integer even with an `auto`
+destination. A broad annotation may omit the exact dimensions. Conflicting
+evidence is a build-time error. A bare annotation such as `Box` promises only
+membership in the class. A consumer of `list[Box]` cannot assume every box
+contains an integer. Through a bare reference, a write must preserve the hidden
+element type even if another reference still sees `Box[str]`. An empty
+annotation `Box[]` is invalid. Constructors and methods do not implicitly expose
+their ordinary parameters as annotation slots.
 
 **Class specialization at the use site.** `Box[str]` in a declaration already
 has an unambiguous meaning. A separate spelling question arises when inference
@@ -451,14 +490,24 @@ already supports a fixed result and runtime positional checks through
 `Callable[..., R]`. The proposed bare spelling additionally allows a consumer to
 omit the result promise.
 
-**Values and shapes.** The proposed template header binds types. Dimensions may
-be ordinary integer arguments or one tuple argument. A two-element tuple and a
-value holding an arbitrary number of dimensions have different types. Neither
-requires a star in a template. Keep the current tensor use cases
-`tensor[i32, 2, 2]` and `tensor[i32, ...]` as compatibility cases. The first
-fixes two extents and the second leaves the shape to runtime. Dataframes
-continue to use `dataframe` and can validate a schema at construction. [Tensor
-examples][tensor] · [Dataframe boundary][frame]
+**Values and shapes.** The constructor takes an ordinary tuple value. The flat
+annotation `MyTensor[i32, 2, 3]` names two exact dimensions. Construction,
+argument passing and assignment check the same relationship wherever an exact
+shape is required. An unknown dimension can be checked against the stored value
+at runtime. A field that stores the dimensions used by such a check is
+initialized once in the constructor. This preserves the evidence through every
+alias, regardless of the field's name. The ordinary `fill` field can still be
+updated with a compatible value. The three forms above cover a fixed-rank user
+class. Arx's built-in `tensor[i32, 2, 2]` and `tensor[i32, ...]` keep their
+existing contracts. Dataframes can continue to validate a schema at
+construction. [Built-in tensor examples][tensor] · [Dataframe boundary][frame]
+
+Python's generic constructor checking uses class-scoped names in an initializer
+signature. Its `Literal[2]` denotes one particular integer. A checker can widen
+an unannotated constructor's dimensions to `int`. In proposed Arx the author
+writes `Literal[i32]` **in the header** to ask the compiler to retain a known
+integer supplied at construction. The caller can then write `2` directly.
+[Python constructors][constructors] · [Python literal types][literals]
 
 ## Alternatives
 
@@ -481,8 +530,9 @@ examples][tensor] · [Dataframe boundary][frame]
   to learn the same rule. A concrete class whose useful public form cannot be
   expressed by declared slots would justify revisiting it.
 - **Use constructor validation for all shapes.** A library can check a shape
-  when the data exists, with no field-slot syntax. A consumer requiring a fixed
-  shape must repeat the check or accept a dedicated checked class. Rust const
+  when the data exists. A constructor taking `tuple[i32, i32]` suffices for
+  consumers that only read the shape. A consumer requiring two rows of three
+  would have to repeat the check or accept a dedicated checked class. Rust const
   generics illustrate the stronger alternative where a dimension participates in
   type identity. [Rust generic parameters][rust]
 
@@ -505,10 +555,18 @@ against existing callers. [Current class contracts][classes] · [PR
 - `Callable[[Request], Reply]` becomes `callable[Reply, [Request]]`.
   `Callable[..., Reply]` becomes `callable[Reply]`. Replacing the latter with
   bare `callable` would discard useful information.
-- Today's `Window<i32, 4>(7)` and `Window<i32, 2>(7)` denote distinct
-  specializations. An ordinary constructor argument can supply the width but
-  would lose that difference in type identity. The same caution applies to
-  changing the public contract of a tensor. [Value specializations][classes]
+- The current user-defined `MyTensor` declares `ROWS: Value[i32]` and
+  `COLS: Value[i32]` in its template. Its caller already distinguishes
+  `MyTensor[i32, 2, 3]` from `MyTensor[i32, 3, 2]`. The proposed header
+  preserves that flat spelling. Inferring the dimensions from a constructor
+  tuple, initializing its shape field there, and recovering an exact promise
+  from a broad reference are proposed capabilities. [Current
+  definition][owned-tensor] · [Current caller][owned-caller]
+- Existing value parameters can also appear in method bodies as integers. This
+  proposal specifies how a literal parameter participates in annotations. In the
+  proposed tensor, code that needs the dimensions reads `self.shape`. Direct use
+  of a literal parameter in arithmetic remains an open migration question.
+  [Current use in arithmetic][tensor-at]
 
 ## Open decisions
 
@@ -530,10 +588,11 @@ against existing callers. [Current class contracts][classes] · [PR
    expression `boxes[index]`. For a function whose type parameter appears only
    in its result, consider a call without a typed destination. It must either
    have a way to select the type or give a useful inference diagnostic.
-4. **Which evidence remains valid through an alias?** Decide whether a shape
-   refines one instance or changes its type identity. Attempt to mutate that
-   shape after a check. Try writing an integer through a bare `Box` alias of a
-   `Box[str]` as a second test of this rule.
+4. **Which partial shapes should a class expose?** The tensor example needs
+   bare, element-only and exact two-dimensional forms. A row-only contract such
+   as `MyTensor[i32, 2]` would make a fourth promise. Decide how a class author
+   would express that requirement before admitting this extra form. Omission in
+   an annotation never supplies a default constructor argument.
 5. **What if the name or the target is ambiguous?** Test a value parameter named
    `Item` inside `Box[Item]` against the proposed collision diagnostic. Test an
    overloaded callable with the same result and two distinct input types. A
@@ -558,6 +617,7 @@ contract.
 - [Arx class and template contracts][classes] and [callable fixtures][forward]
   at upstream `e0143c3`
 - [PEP 695, type parameter syntax][pep695], [Python typing reference][typing],
+  [Python constructor typing][constructors], [Python literal types][literals],
   [PEP 612, parameter specification variables][pep612] and [Rust generic
   parameters][rust]
 
@@ -570,6 +630,9 @@ contract.
   explicit specialization syntax from the core binding rule.
 - 2026-12-10 — Removed named-pack field selection from the design. Added
   settings, endpoint dispatch, mixed hooks and tensor-shape examples.
+- 2026-12-10 — Replaced the optional shape-field slot with literal parameters in
+  the class header. Specified positional constructor inference, shape checks at
+  exact consumers and stability through aliases.
 
 [baseline]: arxep-0001-arx-syntax.md
 [classes]:
@@ -584,6 +647,14 @@ contract.
   https://github.com/arxlang/arx/blob/e0143c3854c0a219290008b4096b5283ee787d0c/packages/arx/tests/python/test_function_values.py#L349-L365
 [tensor]:
   https://github.com/arxlang/arx/blob/e0143c3854c0a219290008b4096b5283ee787d0c/packages/arx/tests/arx/test_tensor.x#L8-L36
+[owned-tensor]:
+  https://github.com/arxlang/arx/blob/e0143c3854c0a219290008b4096b5283ee787d0c/packages/arx/tests/arx/support/owned_collections.x#L105-L123
+[tensor-at]:
+  https://github.com/arxlang/arx/blob/e0143c3854c0a219290008b4096b5283ee787d0c/packages/arx/tests/arx/support/owned_collections.x#L137-L144
+[owned-caller]:
+  https://github.com/arxlang/arx/blob/e0143c3854c0a219290008b4096b5283ee787d0c/packages/arx/tests/arx/test_class_lifecycle.x#L270-L285
+[constructors]: https://typing.python.org/en/latest/spec/constructors.html
+[literals]: https://typing.python.org/en/latest/spec/literal.html
 [frame]:
   https://github.com/arxlang/arx/blob/e0143c3854c0a219290008b4096b5283ee787d0c/packages/arx/tests/arx/test_schema_frame.x#L116-L143
 [pack-review]: https://github.com/arxlang/arx/pull/312
