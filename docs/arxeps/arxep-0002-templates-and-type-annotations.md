@@ -15,11 +15,13 @@ return yields an `i32`. A consumer asking for a stronger promise must have
 static evidence or perform a checked operation at runtime. Widening an
 annotation preserves the underlying value, its ownership and its obligations.
 
-The proposal uses `<...>` to declare scoped parameters and specialize calls, and
-`[...]` for type annotations. Callable inputs come first and the result comes
-last, in the same order as a function declaration. A bare `callable` yields
-`Any`. A class header can also bind a literal value so a consumer can require an
-exact dimension. The examples below describe proposed behavior.
+Square brackets declare template parameters on classes, methods and functions.
+They also supply arguments in type positions, as in `Box[str]`. In a value
+expression, `Box<str>("arx")` explicitly specializes a call and `boxes[i]`
+indexes a value. Callable inputs come first and the result comes last, in the
+same order as a function declaration. A bare `callable` yields `Any`. A class
+header can also bind a literal value so a consumer can require an exact
+dimension. The examples below describe proposed behavior.
 
 ## Motivation
 
@@ -45,7 +47,7 @@ class Box:
 **Proposed Arx**
 
 ```arx
-class Box<Item>:
+class Box[Item]:
   item: Item
 
   fn __init__(self, item: Item) -> none:
@@ -99,7 +101,7 @@ fn retry_count(settings: Settings) -> i32:
 `retry_count(Settings(4))` returns `4`. `Settings(strict=true, retries=4)` also
 works. `Settings(retries="four")` fails at build time. There is no template on
 this class. If an application genuinely needs different count types, its author
-can declare `class Settings<Count>` with `retries: Count` and use the same name
+can declare `class Settings[Count]` with `retries: Count` and use the same name
 in the constructor. An arbitrary collection of named fields cannot supply types
 for other declarations in this design.
 
@@ -110,7 +112,7 @@ each call determines `Item` from the supplied value. The second function has the
 same shape and deliberately accepts only a string.
 
 ```arx
-fn identity<Item>(value: Item) -> Item:
+fn identity[Item](value: Item) -> Item:
   return value
 
 
@@ -125,7 +127,7 @@ whose elements are integers.
 
 **A bare box and a generic box make different promises.** A function declared
 `fn transform(box: Box) -> Box` may receive a string box and return an integer
-box. A declaration `fn transform<T>(box: Box[T]) -> Box[T]` promises to preserve
+box. A declaration `fn transform[T](box: Box[T]) -> Box[T]` promises to preserve
 the element type. The following operations take place inside a function
 receiving a bare `box: Box`.
 
@@ -137,7 +139,7 @@ receiving a bare `box: Box`.
 | `ints: Box[i32] = cast(box, Box[i32])` | Checks the specialization. On success, `ints.item = 7` is a valid write to the same box. |
 
 For a write that works for every element type, use
-`fn replace<T>(box: Box[T], value: T) -> none` and assign `box.item = value`. A
+`fn replace[T](box: Box[T], value: T) -> none` and assign `box.item = value`. A
 failed narrowing leaves the box and its aliases untouched.
 
 **A method can introduce one more type.** In this proposed addition to
@@ -145,7 +147,7 @@ failed narrowing leaves the box and its aliases untouched.
 callback's result determines the method's `Out`.
 
 ```arx
-  fn map<Out>(self, convert: callable[[Item], Out]) -> Box[Out]:
+  fn map[Out](self, convert: callable[[Item], Out]) -> Box[Out]:
     mapped: Box[Out] = Box(convert(self.item))
     return mapped
 ```
@@ -167,9 +169,9 @@ class MyBaseClass:
     return 1
 
 
-class MyList<
+class MyList[
   T
->(
+](
   MyBaseClass
 ):
   items: list[T]
@@ -178,7 +180,7 @@ class MyList<
     self.items = []
 
 
-fn make_empty<T>() -> MyList[T]:
+fn make_empty[T]() -> MyList[T]:
   return MyList<T>()
 
 
@@ -201,7 +203,7 @@ exactly one type argument. The constructor takes a value of that type. The
 instance accepts a string when called.
 
 ```arx
-class MyCallable<Result>:
+class MyCallable[Result]:
   answer: Result
 
   fn __init__(self, answer: Result) -> none:
@@ -363,14 +365,14 @@ functions bind one type each. The rest parameters describe the arguments that
 reach the body.
 
 ```arx
-fn pipe<Item>(value: Item, *steps: callable[[Item], Item]) -> Item:
+fn pipe[Item](value: Item, *steps: callable[[Item], Item]) -> Item:
   result: var :: Item = value
   for step in steps:
     result = step(result)
   return result
 
 
-fn all_pass<Item>(value: Item, **checks: callable[[Item], bool]) -> bool:
+fn all_pass[Item](value: Item, **checks: callable[[Item], bool]) -> bool:
   for name in checks:
     if not checks[name](value):
       return false
@@ -459,11 +461,11 @@ or one with exactly two rows and three columns. All four use the same header.
 type Row3 = tuple[i32, i32, i32]
 
 
-class MyTensor<
+class MyTensor[
   Item: Type,
   Rows?: Literal[i32],
   Cols?: Literal[i32]
->:
+]:
   fill: Item
   shape: tuple[Rows, Cols]
 
@@ -478,7 +480,7 @@ fn rows(t: MyTensor) -> i32:
   return t.shape[0]
 
 
-fn fill_value<Item>(t: MyTensor[Item]) -> Item:
+fn fill_value[Item](t: MyTensor[Item]) -> Item:
   return t.fill
 
 
@@ -608,7 +610,7 @@ definition][volume] · [Rank-zero caller][scalar-volume]
 value and keep the dimensions as ordinary named arguments.
 
 ```arx
-fn fill_from<Item>(
+fn fill_from[Item](
   source: callable[[str], Item],
   query: str,
   height: i32,
@@ -632,9 +634,11 @@ template pack.
 
 ### Rules and consequences
 
-**Declaration, use and inference.** Angle brackets on the class, function or
-method name introduce scoped parameters. Its header determines which arguments
-may appear in the public annotation and which may be omitted.
+**Declaration, use and inference.** Immediately after the name in a class,
+method or function declaration, a square-bracket list introduces scoped
+parameters. An opening `<` in that position is a syntax error at the delimiter.
+The header determines which arguments a type annotation accepts and which may be
+omitted.
 
 | Declaration            | Argument at use               | Meaning                                                                                                 |
 | ---------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------- |
@@ -647,7 +651,7 @@ literal outside the `i32` range is a build-time error.
 
 In `value: Item`, the name denotes the type bound by the enclosing declaration.
 In a value expression it supplies the corresponding `Type` descriptor.
-`fn declared_type<T>() -> Type` can simply `return T`. Aliases preserve
+`fn declared_type[T]() -> Type` can simply `return T`. Aliases preserve
 identity. Two classes named `Tag` in different modules have distinct
 descriptors, as do specializations with different arguments. A type operand such
 as `cast(value, Item)` refers to the bound type. [Descriptor
@@ -657,12 +661,12 @@ A method can use enclosing class parameters and its own fresh parameters. A
 sibling method cannot see those fresh names. Diagnose an out-of-scope name at
 its reference. Reject a value parameter or inner type parameter that hides an
 enclosing type parameter, with locations for both declarations. Inside
-`class Box<Item>`, `fn put(self, item: Item)` is valid. Both
-`fn put(self, Item: i32)` and `fn put<Item>(self, item: Item)` are rejected.
+`class Box[Item]`, `fn put(self, item: Item)` is valid. Both
+`fn put(self, Item: i32)` and `fn put[Item](self, item: Item)` are rejected.
 Capitalization has no binding or parsing power.
 
 Infer bindings from concrete operands before choosing types for untyped
-literals. For `fn identity<T>(value: T) -> T`, `wide: i64 = identity(7)` can
+literals. For `fn identity[T](value: T) -> T`, `wide: i64 = identity(7)` can
 bind `T` to `i64` using the destination. If `narrow` already has type `i32`,
 `wide: i64 = identity(narrow)` binds `T` to `i32`. Ordinary lossless assignment
 then widens the result. Conflicting concrete bindings fail during analysis. An
@@ -670,24 +674,38 @@ then widens the result. Conflicting concrete bindings fail during analysis. An
 list `Box[]` is invalid. Ordinary constructor and method parameters do not
 implicitly become annotation slots. [Numeric inference][numeric]
 
-**Delimiters identify the operation.** Write `Box[str]` in a type annotation. In
-an expression, `boxes[index]` indexes a value and `routes[path](query)` calls
-the result of a lookup. An explicit specialization uses an angle list attached
-to the callee and followed by a call: `Box<str>("arx")`, `make_empty<i32>()` or
-`word.map<i64>(word_length)`. Apply the same rule to imported names and aliases.
-`Box[str]("arx")` never requests specialization. A bare `make_empty<i32>` cannot
-manufacture a specialized function value. A spaced comparison such as `a < b`
-keeps its usual meaning. The current parser already looks for an attached `<`
-and a following call before committing to this interpretation. [Explicit call
-parsing][parser]
+**The parser determines what the brackets do.** The grammar position and tokens
+determine the form before name resolution. In a declaration, `fn identity[T]`
+introduces `T`. In a type position, `Box[T]` applies an existing type to an
+argument. Type positions include field, parameter and return annotations, the
+right side of a type alias, base types, and the target operand of
+`cast(value, Box[T])`.
 
-A subclass still supplies arguments to its base in their declared order. For a
-base `Pair[First, Second]` with `first: First` and `second: Second`, consider a
-derived header `class Flipped<Left, Right>(Pair<Right, Left>):`. Base lists keep
-their current specialization delimiter. For `p: Flipped[i32, bool]`, reading
-`p.first` gives a `bool` and reading `p.second` gives an `i32`. Returning the
-second member from a function declared to return `bool` is a build-time error.
-An import alias must preserve the identity of the original class. [Current base
+In a value expression, `routes[key](query)` indexes `routes` and calls the value
+it finds. The same parse applies to `Box[Key](query)` even if `Box` names a
+class or import. If that value cannot be indexed, report the error at the
+subscript. To specialize a constructor, function or method explicitly, attach
+`<` to the callee and follow the closing `>` with a call, as in
+`Box<str>("arx")`, `make_empty<i32>()` or `word.map<i64>(word_length)`. Type
+arguments inside the angle list use type syntax, as in `Box<list[i32]>([7])`.
+Calls such as `Box("arx")` still permit inference.
+
+When both readings look possible, a syntactically valid attached list followed
+by a call takes priority. Thus `a<b>(c)` specializes a call, while `a < b > (c)`
+is a chained comparison. A bare `make_empty<i32>` is invalid. Semantic analysis
+checks the parsed operation, including whether its target accepts the arguments.
+It cannot reinterpret a failed specialization as a comparison or a failed
+subscript as a type application. The current parser already tests adjacency and
+the following call, but can parse `a<b>(c)` as a comparison when `b` is an
+ordinary name. [Current explicit call parser][parser]
+
+A class header shows both uses of square brackets in one line. In
+`class Flipped[Left, Right](Pair[Right, Left]):`, the first list declares two
+names and the base type uses them in reverse order. If `Pair[First, Second]`
+declares `first: First` and `second: Second`, then for `p: Flipped[i32, bool]`,
+`p.first` is a `bool` and `p.second` is an `i32`. Returning the second member
+from a function declared to return `bool` is a build-time error. An import alias
+preserves the identity of the original class. [Current base
 specialization][classes]
 
 **Callable annotations express what a consumer needs.** A parameterized callable
@@ -818,12 +836,19 @@ expression between braces into an ordinary Arx type. Compare these migrations
 against existing callers. [Current class contracts][classes] · [PR
 #312][pack-review]
 
+- Move a declaration prefix such as `@<Item>` onto the class, function or method
+  name as `[Item]`. In a base list, migrate `class Derived(Base<i32>):` to
+  `class Derived(Base[i32]):`. Current Arx also recognizes explicit constructors
+  written with square brackets for certain names. Migrate `Box[i32](7)` to
+  `Box<i32>(7)` to keep constructing a box. Existing indexed calls such as
+  `routes[key](query)` keep their meaning. [Current base class
+  syntax][base-parser] · [Current indexed and constructor calls][postfix-parser]
 - `@{Item}` becomes `Item` wherever the type parameter is in scope. An argument
   formerly named `Item` may need renaming under the proposed collision rule.
 - A type binder is available as a descriptor in expressions. Migrate
-  `return @{T}` to `return T` in `declared_type<T>() -> Type`.
+  `return @{T}` to `return T` in `fn declared_type[T]() -> Type`.
 - Migrate `@{self.item.type}` to its visible binder when one exists. For
-  `Rearranged<X, Y>` inheriting `Storage<Y, X, Y, 4>`, the first field's type is
+  `Rearranged[X, Y]` inheriting `Storage[Y, X, Y, 4]`, the first field's type is
   `Y`. For a field with no accessible binder, allow the restricted query
   `self.field.type` in a member type annotation. Resolve its declared type after
   substituting base arguments. Respect member visibility and diagnose a missing
@@ -846,7 +871,7 @@ against existing callers. [Current class contracts][classes] · [PR
   definition][owned-tensor] · [Current caller][owned-caller]
 - A class using an integer without a backing field keeps that capability. An
   instance of `Window[i32, 4]` returns `4` from `width()`. In the proposed
-  `class Window<T, N: Literal[i64]>`, the method body reads `return N`. A method
+  `class Window[T, N: Literal[i64]]`, the method body reads `return N`. A method
   can forward the same binding in `Window[T, N]`. [Window declaration and
   caller][window] · [Tensor arithmetic][tensor-at]
 
@@ -917,6 +942,9 @@ constructor argument. Ordinary `*args` forwards a sequence of arguments.
   and rank-independent parameters. Restored scoped literal values, type
   descriptors and restricted field-type queries. Recorded the three
   pre-acceptance demonstrations.
+- 2026-12-10 — Corrected declaration headers and parameterized base types to use
+  square brackets. Reserved angle brackets for explicit specialization in value
+  expressions and documented how to migrate square-bracket constructors.
 
 [baseline]: arxep-0001-arx-syntax.md
 [cpp-overload]: https://eel.is/c++draft/over.over
@@ -924,7 +952,11 @@ constructor argument. Ordinary `*args` forwards a sequence of arguments.
   https://typing.python.org/en/latest/spec/generics.html#defaults-for-type-parameters
 [indent]: arxep-0001-arx-syntax.md#source-files-and-modules
 [parser]:
-  https://github.com/arxlang/arx/blob/e0143c3854c0a219290008b4096b5283ee787d0c/packages/arx/src/arx/parser/core.py#L660-L714
+  https://github.com/arxlang/arx/blob/50b68a33ed101595dc0065f0fb60ebf88684fd4c/packages/arx/src/arx/parser/core.py#L660-L714
+[base-parser]:
+  https://github.com/arxlang/arx/blob/50b68a33ed101595dc0065f0fb60ebf88684fd4c/packages/arx/src/arx/parser/declarations.py#L335-L365
+[postfix-parser]:
+  https://github.com/arxlang/arx/blob/50b68a33ed101595dc0065f0fb60ebf88684fd4c/packages/arx/src/arx/parser/expressions.py#L292-L375
 [overload]:
   https://github.com/arxlang/arx/blob/e0143c3854c0a219290008b4096b5283ee787d0c/packages/arx/tests/arx/test_functions.x#L244-L280
 [classes]:
