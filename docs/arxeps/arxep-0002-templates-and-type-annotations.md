@@ -1011,7 +1011,7 @@ constructor argument. Ordinary `*args` forwards a sequence of arguments.
 [parser]:
   https://github.com/arxlang/arx/blob/50b68a33ed101595dc0065f0fb60ebf88684fd4c/packages/arx/src/arx/parser/core.py#L660-L714
 [union-parser]:
-  https://github.com/arxlang/arx/blob/50b68a33ed101595dc0065f0fb60ebf88684fd4c/packages/arx/src/arx/parser/types.py#L1067-L1116
+  https://github.com/arxlang/arx/blob/50b68a33ed101595dc0065f0fb60ebf88684fd4c/packages/arx/src/arx/parser/types.py#L1075-L1115
 [negated-list]:
   https://github.com/arxlang/arx/blob/50b68a33ed101595dc0065f0fb60ebf88684fd4c/packages/arx/tests/python/test_codegen_ast_output.py#L1366-L1382
 [base-parser]:
