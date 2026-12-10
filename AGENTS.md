@@ -12,6 +12,9 @@ contracts below and read the entries relevant to the change.
 - [Standard library](.agents/skills/arx-stdlib/SKILL.md)
 - [Arx source style](.agents/skills/arx-code-style/SKILL.md) for every new or
   edited Arx source file or snippet
+- [Write or revise an ArxEP](.agents/skills/write-arxep/SKILL.md). Start with
+  the proposal when considering a language or other significant enhancement,
+  before changing the implementation.
 - [Architecture](.agents/skills/arx-architecture/SKILL.md),
   [compiler design](.agents/skills/compiler-design/SKILL.md), and
   [language design](.agents/skills/language-design/SKILL.md)

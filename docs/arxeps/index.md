@@ -13,9 +13,10 @@ request.
 
 ## Proposal index
 
-| ArxEP | Title                           | Type          | Status |
-| ----- | ------------------------------- | ------------- | ------ |
-| 0001  | [Arx syntax baseline][baseline] | Informational | Draft  |
+| ArxEP | Title                                         | Type            | Status |
+| ----- | --------------------------------------------- | --------------- | ------ |
+| 0001  | [Arx syntax baseline][baseline]               | Informational   | Draft  |
+| 0002  | [Templates and type annotations][annotations] | Standards Track | Draft  |
 
 ## Earlier discussions
 
@@ -26,6 +27,7 @@ classes][classes].
 
 [issues]: https://github.com/arxlang/arx/issues
 [baseline]: arxep-0001-arx-syntax.md
+[annotations]: arxep-0002-templates-and-type-annotations.md
 [docstrings]: arxep-0001-arx-syntax.md#comments-and-douki-docstrings
 [process]: workflow.md
 [source]:
