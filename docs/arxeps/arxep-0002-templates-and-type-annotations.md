@@ -9,14 +9,16 @@
 ## Abstract
 
 Declare a type parameter where its scope begins and refer to it by name. In the
-proposed Arx, `fn identity[Item](value: Item) -> Item` introduces `Item` once.
+proposed Arx, `fn identity<Item>(value: Item) -> Item` introduces `Item` once.
 The same rule applies to a class and to a method inside that class. A class
 header declares which arguments its public annotation accepts. A parameter such
 as `Item: Type` takes a type. A parameter such as `Rows: Literal[i32]` takes an
 integer value and lets a caller promise an exact dimension. Ordinary uses need a
 type expression such as `Box[str]` and a call such as `Box("arx")`. This draft
-proposes retiring `@<...>` and `@{...}` and asks which existing guarantees need
-another way to express them. The examples below describe a language for review.
+uses `<...>` to declare parameters and to specialize calls explicitly, and
+`[...]` for type annotations. Ordinary parameters handle forwarding. A bare
+callable returns `Any`. A caller can check that result when it needs a specific
+type. These examples describe proposed behavior.
 
 ## Motivation
 
@@ -42,7 +44,7 @@ class Box:
 **Proposed Arx**
 
 ```arx
-class Box[Item]:
+class Box<Item>:
   item: Item
 
   fn __init__(self, item: Item) -> none:
@@ -54,8 +56,8 @@ class Box[Item]:
 
 For `word: Box[str] = Box("arx")`, `word.get()` returns a string. If the author
 changes the initializer to `Box(7)`, the destination still requires a box of
-strings and the compiler reports the mismatch. The annotation connects the
-constructor, field and getter. It never substitutes source text.
+strings and the compiler reports the mismatch. The scoped name `Item` connects
+the constructor, field and getter. It never substitutes source text.
 
 Python's type parameter syntax provides the model for **where a name is declared
 and where it is visible**. In Python, `class Box[T]` and
@@ -96,9 +98,9 @@ fn retry_count(settings: Settings) -> i32:
 `retry_count(Settings(4))` returns `4`. `Settings(strict=true, retries=4)` also
 works. `Settings(retries="four")` fails at build time. There is no template on
 this class. If an application genuinely needs different count types, its author
-can declare `Settings[Count]` with `retries: Count` and use the same name in the
-constructor. An arbitrary collection of named fields cannot supply types for
-other declarations in this design.
+can declare `class Settings<Count>` with `retries: Count` and use the same name
+in the constructor. An arbitrary collection of named fields cannot supply types
+for other declarations in this design.
 
 #### Scoped types in functions and methods
 
@@ -107,7 +109,7 @@ each call determines `Item` from the supplied value. The second function has the
 same shape and deliberately accepts only a string.
 
 ```arx
-fn identity[Item](value: Item) -> Item:
+fn identity<Item>(value: Item) -> Item:
   return value
 
 
@@ -125,7 +127,7 @@ whose elements are integers.
 callback's result determines the method's `Out`.
 
 ```arx
-  fn map[Out](self, convert: callable[Out, [Item]]) -> Box[Out]:
+  fn map<Out>(self, convert: callable[Out, [Item]]) -> Box[Out]:
     mapped: Box[Out] = Box(convert(self.item))
     return mapped
 ```
@@ -135,6 +137,45 @@ box containing `3`. A callback taking an integer and returning an `i64` still
 fails at build time. The method actually calls `convert(self.item)`, so its
 input matters as much as its output.
 
+**A constructor can need an explicit type.** This list starts empty, so its
+arguments give the compiler no element type. The base supplies an ordinary
+inherited method. A multiline header uses two spaces for each continued item and
+each block level. Closing delimiters align with the declaration. [ArxEP 0001,
+source files and modules][indent]
+
+```arx
+class MyBaseClass:
+  fn version(self) -> i32:
+    return 1
+
+
+class MyList<
+  T
+>(
+  MyBaseClass
+):
+  items: list[T]
+
+  fn __init__(self) -> none:
+    self.items = []
+
+
+fn make_empty<T>() -> MyList[T]:
+  return MyList<T>()
+
+
+fn list_example() -> none:
+  items: MyList[i32] = MyList<i32>()
+  more: auto = make_empty<i32>()
+  assert more.version() == items.version()
+```
+
+In `items: MyList[i32] = MyList<i32>()`, the left side states a promise and the
+right side constructs the value. `more: auto = make_empty()` would fail because
+neither a call argument nor the destination supplies `T`. The same spelling
+works on a method: `word.map<i64>(word_length)` fixes `Out` before checking the
+callback.
+
 #### MyCallable and endpoint registries
 
 **A class can define its own callable type.** The header of `MyCallable` exposes
@@ -142,7 +183,7 @@ exactly one type argument. The constructor takes a value of that type. The
 instance accepts a string when called.
 
 ```arx
-class MyCallable[Result]:
+class MyCallable<Result>:
   answer: Result
 
   fn __init__(self, answer: Result) -> none:
@@ -232,10 +273,59 @@ fn plugin_examples() -> none:
   notify(hooks["echo"], "startup")
 ```
 
-The first invocation discards an integer and the second discards a string. For a
-runtime key, the type of `hooks[key]` alone cannot justify assigning the call
-result to an integer. A missing key fails at lookup. A present hook with
-incompatible arguments fails at invocation.
+The first invocation discards an integer and the second discards a string.
+Calling a bare `callable` produces static type `Any`. To keep an integer result
+from this table, the caller can state the required type immediately or recover
+it later. Both paths perform the same checked assignment. Arx spells its cast
+`cast(value, Type)`.
+
+```arx
+fn read_status(hooks: &dict[str, callable], path: str) -> i32:
+  code: i32 = hooks[path]("startup")
+  return code
+
+
+fn read_status_later(hooks: &dict[str, callable], path: str) -> i32:
+  raw: auto = hooks[path]("startup")
+  code: auto = cast(raw, i32)
+  return code
+```
+
+For the two hooks above, either reader returns `200` for `"status"`. For
+`"echo"` the hook runs once and the result check fails. Even the string `"200"`
+would fail an `i32` check. The same rule applies to a user-defined `Reply`. A
+caller can use `reply: Reply = handler(request)` or keep the `Any` and write
+`cast(raw, Reply)` later. A missing key fails at lookup. A present hook with
+incompatible arguments fails before the target body runs.
+
+**Choose an overload before storing a function value.** Here `parse` is a
+callable object with two overloads. Both return integers, so the result alone
+cannot select the target.
+
+```arx
+class Parser:
+  fn __call__(self, value: bytes) -> i32:
+    return 1
+
+  fn __call__(self, value: str) -> i32:
+    return 2
+
+
+fn parser_example() -> i32:
+  parse: auto = Parser()
+  parse_bytes: callable[i32, [bytes]] = parse
+  parser: callable[i32] = parse_bytes
+  return parser(bytes([97, 114, 120]))
+```
+
+This returns `1`. Binding the overload group directly to `callable[i32]` or
+`callable` is ambiguous here. Report both candidates at that binding. After
+widening `parse_bytes`, the selected target still accepts bytes. `parser("arx")`
+fails its argument check and cannot switch to the string overload. There is no
+standalone `parse<[bytes], i32>` expression. C++ also uses the destination type
+to select a function from an overload set. In Arx the full callable annotation
+selects the entry at binding. [Current overload selection][overload] · [C++
+overload sets][cpp-overload]
 
 #### Typed positional and keyword arguments
 
@@ -244,14 +334,14 @@ functions bind one type each. The rest parameters describe the arguments that
 reach the body.
 
 ```arx
-fn pipe[Item](value: Item, *steps: callable[Item, [Item]]) -> Item:
+fn pipe<Item>(value: Item, *steps: callable[Item, [Item]]) -> Item:
   result: var :: Item = value
   for step in steps:
     result = step(result)
   return result
 
 
-fn all_pass[Item](value: Item, **checks: callable[bool, [Item]]) -> bool:
+fn all_pass<Item>(value: Item, **checks: callable[bool, [Item]]) -> bool:
   for name in checks:
     if not checks[name](value):
       return false
@@ -272,21 +362,56 @@ For `n: i32 = 3`, `pipe(n)` returns `3` and `pipe(n, twice, twice)` returns
 caller chooses the label `quantity`. For a fixed keyword such as `limit`,
 declare an ordinary named parameter with its own type and default.
 
+**A wrapper can forward an unknown call.** Keep `*args` and `**kwargs` on
+ordinary parameters and at the call that unpacks their values. There is no
+corresponding parameter pack in a template.
+
+```arx
+fn search(query: str, limit: i32 = 10) -> i32:
+  return limit
+
+
+fn another(query: str, limit: i32 = 20) -> i32:
+  return limit
+
+
+fn invoke(target: callable, *args: Any, **kwargs: Any) -> Any:
+  return target(*args, **kwargs)
+
+
+fn forwarded_limits() -> none:
+  first: i32 = invoke(search, "arx")
+  second: i32 = invoke(another, "arx")
+  explicit: i32 = invoke(search, "arx", limit=5)
+  assert first == 10 and second == 20 and explicit == 5
+```
+
+Preserve supplied argument order, positional arguments, keyword names and
+omissions. Evaluate supplied expressions once in source order. The selected
+target binds them and evaluates its defaults only for omitted arguments.
+`search("arx", 5, limit=6)` has a visible duplicate binding at build time. The
+broad wrapper accepts the outer arguments in
+`invoke(search, "arx", 5, limit=6)`; binding them to the target reports the
+duplicate before entering `search`. The wrapper thus gives up the build-time
+guarantee of the current signature-capturing fixture. A wrapper with an ordinary
+fixed signature can still check its callers at build time. [Current forwarding
+calls][forward] · [Current duplicate diagnostic][diagnostics]
+
 #### MyTensor and shape promises
 
 This library class stores one fill value and a two-dimensional shape. A caller
-can ask for any `MyTensor`, for an integer tensor of any shape, or for exactly
-two rows and three columns. All three use the same class header.
+can ask for any `MyTensor`, an integer tensor of any shape, one with two rows,
+or one with exactly two rows and three columns. All four use the same header.
 
 ```arx
 type Row3 = tuple[i32, i32, i32]
 
 
-class MyTensor[
+class MyTensor<
   Item: Type,
-  Rows: Literal[i32],
-  Cols: Literal[i32]
-]:
+  Rows?: Literal[i32],
+  Cols?: Literal[i32]
+>:
   fill: Item
   shape: tuple[Rows, Cols]
 
@@ -301,12 +426,16 @@ fn rows(t: MyTensor) -> i32:
   return t.shape[0]
 
 
-fn fill_value[Item](t: MyTensor[Item]) -> Item:
+fn fill_value<Item>(t: MyTensor[Item]) -> Item:
   return t.fill
 
 
 fn total(t: MyTensor[i32]) -> i32:
   return t.fill * t.shape[0] * t.shape[1]
+
+
+fn width_of_two_rows(t: MyTensor[i32, 2]) -> i32:
+  return t.shape[1]
 
 
 fn as_two_rows(t: MyTensor[i32, 2, 3]) -> tuple[Row3, Row3]:
@@ -323,6 +452,7 @@ fn example_shapes() -> none:
   assert fill_value(words) == "arx"
   assert total(tile) == 42
   assert total(tall) == 42
+  assert width_of_two_rows(MyTensor(7, (2, 5))) == 5
   assert as_two_rows(tile)[1][2] == 7
 ```
 
@@ -365,7 +495,9 @@ Construction checks the two integers and the constructor's nonnegative rule. The
 broad annotation requires no exact extent. If the dimensions are only known at
 runtime, the call checks the stored shape before entering `as_two_rows`. For
 `(2, 3)` it succeeds. For `(3, 2)` it raises a shape error before the callee
-executes. A negative extent fails earlier in `__init__`.
+executes. The same input passed to `width_of_two_rows` checks only its first
+extent. It accepts `(2, 5)` and rejects `(3, 5)`. A negative extent fails
+earlier in `__init__`.
 
 The shape is fixed after construction, including through a broad alias. For
 example, after `alias: MyTensor = tile`, an assignment to `alias.shape` is a
@@ -373,11 +505,30 @@ build-time error. This keeps an earlier exact promise valid for every reference
 to the same instance. Creating another tensor with different dimensions is
 valid.
 
+**Omission and defaults express different promises.** With the header above,
+`MyTensor[i32, 2]` accepts any column count. If the author instead declares
+`Cols: Literal[i32] = 3` as the final slot, the **same annotation** promises
+three columns and rejects a two-by-five tensor. If both dimension slots are
+required, supplying just the row count is an arity error. The bare family name
+remains valid in all three designs.
+
+Supply positional slots from left to right. A caller cannot skip `Rows` to
+specify `Cols`. The header must place required slots first. Mark an omittable
+slot with `?` for an unconstrained omission or with `= value` for a default.
+Combining both on one slot is invalid. A default must fit its declared slot.
+These rules govern type arguments. Even when both dimension slots are optional,
+`MyTensor(7)` still lacks its required constructor argument. An ordinary
+inferred call binds the supplied dimensions first. A default fills only an
+otherwise unbound slot. Supplying an explicit type argument list, in a call or
+an annotation, applies the declared defaults to omitted slots. Python also
+places defaulted type parameters after required ones. The unconstrained literal
+slot is a separate Arx choice. [Python type parameter defaults][defaults]
+
 **Use both types together.** An application can ask an endpoint for the initial
 value and keep the dimensions as ordinary named arguments.
 
 ```arx
-fn fill_from[Item](
+fn fill_from<Item>(
   source: callable[Item, [str]],
   query: str,
   height: i32,
@@ -401,9 +552,9 @@ template pack.
 
 ### Rules and consequences
 
-**Declaration, use and inference.** Brackets on the class, function or method
-introduce scoped parameters. The declaration determines what each position
-accepts.
+**Declaration, use and inference.** Angle brackets on the class, function or
+method name introduce scoped parameters. Its header determines which arguments
+may appear in the public annotation and which may be omitted.
 
 | Declaration            | Argument at use               | Meaning                                                                                                 |
 | ---------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------- |
@@ -420,16 +571,13 @@ type parameter can also appear in an explicit type operand such as the
 destination of `cast(value, Item)`, subject to the usual conversion rules. An
 annotation never executes a user-defined function to discover its grammar.
 
-Use a single pair of brackets on the declaration, with line breaks allowed. A
-method can use enclosing class parameters and its own fresh parameters. A name
-bound by one method is unavailable to a sibling method. A misspelled or
-out-of-scope type name gets a diagnostic at the reference. Capitalization helps
-the reader distinguish names but has no binding power. For discussion, this
-draft favors diagnosing a value parameter or inner type parameter that would
-hide an in-scope type parameter. For example, in a class binding `Item`, write
-`get(self, item: Item)`. A method declaring `get(self, Item: i32)` would have to
-rename that argument. This choice makes lookup predictable once the braces
-disappear.
+A method can use enclosing class parameters and its own fresh parameters. A
+sibling method cannot see those fresh names. Diagnose an out-of-scope name at
+its reference. Reject a value parameter or inner type parameter that hides an
+enclosing type parameter, with locations for both declarations. Inside
+`class Box<Item>`, `fn put(self, item: Item)` is valid. Both
+`fn put(self, Item: i32)` and `fn put<Item>(self, item: Item)` are rejected.
+Capitalization has no binding or parsing power.
 
 A call infers every binding justified by its supplied arguments and expected
 type. A literal parameter preserves a known integer even with an `auto`
@@ -441,24 +589,25 @@ element type even if another reference still sees `Box[str]`. An empty
 annotation `Box[]` is invalid. Constructors and methods do not implicitly expose
 their ordinary parameters as annotation slots.
 
-**Class specialization at the use site.** `Box[str]` in a declaration already
-has an unambiguous meaning. A separate spelling question arises when inference
-cannot supply a type. The current explicit constructor form is
-`Box<str>("arx")`. A Python-style candidate is `Box[str]("arx")`. Both would
-select a box of strings before checking its constructor. Review this choice
-separately from retiring `@{...}`: a subscript on an ordinary value, such as
-`boxes[index]`, must continue to index that value. The examples above use
-inferred calls so the core design does not depend on this choice. Python's
-generic declaration syntax also gives no automatic answer for explicitly
-specializing an Arx free function or method at a call.
+**Delimiters identify the operation.** Write `Box[str]` in a type annotation. In
+an expression, `boxes[index]` indexes a value and `routes[path](query)` calls
+the result of a lookup. An explicit specialization uses an angle list attached
+to the callee and followed by a call: `Box<str>("arx")`, `make_empty<i32>()` or
+`word.map<i64>(word_length)`. Apply the same rule to imported names and aliases.
+`Box[str]("arx")` never requests specialization. A bare `make_empty<i32>` cannot
+manufacture a specialized function value. A spaced comparison such as `a < b`
+keeps its usual meaning. The current parser already looks for an attached `<`
+and a following call before committing to this interpretation. [Explicit call
+parsing][parser]
 
 A subclass still supplies arguments to its base in their declared order. For a
 base `Pair[First, Second]` with `first: First` and `second: Second`, consider a
-derived `Flipped[Left, Right]` forwarding `Right` then `Left`. For
-`p: Flipped[i32, bool]`, reading `p.first` gives a `bool` and reading `p.second`
-gives an `i32`. Returning the second member from a function declared to return
-`bool` is a build-time error. An import alias must preserve the identity of the
-original class. [Current base specialization][classes]
+derived header `class Flipped<Left, Right>(Pair<Right, Left>):`. Base lists keep
+their current specialization delimiter. For `p: Flipped[i32, bool]`, reading
+`p.first` gives a `bool` and reading `p.second` gives an `i32`. Returning the
+second member from a function declared to return `bool` is a build-time error.
+An import alias must preserve the identity of the original class. [Current base
+specialization][classes]
 
 **Callable annotations express what a consumer needs.** The result comes first
 in the proposed Arx spelling. A supplied argument list describes the positional
@@ -466,7 +615,7 @@ call the consumer is entitled to make.
 
 | Proposed annotation          | Promise                                                                                                   |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `callable`                   | Invoke for an effect and discard the result.                                                              |
+| `callable`                   | May be invoked. The caller can discard, store or check the `Any` result.                                  |
 | `callable[Reply]`            | Every normal return yields a `Reply`. The accepted arguments remain unspecified.                          |
 | `callable[Reply, []]`        | The caller may supply zero arguments and use the returned `Reply`.                                        |
 | `callable[Reply, [Request]]` | The caller may pass one positional `Request` and use the returned `Reply`.                                |
@@ -485,10 +634,15 @@ Check known incompatibilities during semantic analysis. Where information is
 available only at runtime, evaluate the supplied argument expressions once and
 check their binding before entering the selected target. On normal return, check
 any remaining result obligation before the caller consumes the value. Propagate
-a target exception and release a discarded owned result exactly once. Today Arx
-already supports a fixed result and runtime positional checks through
-`Callable[..., R]`. The proposed bare spelling additionally allows a consumer to
-omit the result promise.
+a target exception to the caller. Today Arx already supports a fixed result and
+runtime positional checks through `Callable[..., R]`. The proposed bare spelling
+additionally allows a consumer to omit the result promise and keep an `Any`. A
+discarded result is released once. A retained `Any` keeps its value and the type
+evidence needed for a later check, including after the handler returns.
+Discarding a no-value result succeeds. If retained, it represents `none`;
+checking it as `Reply` fails. A failed result check does not undo effects of a
+completed call or invoke the target again. This contract does not prescribe a
+native representation.
 
 **Values and shapes.** The constructor takes an ordinary tuple value. The flat
 annotation `MyTensor[i32, 2, 3]` names two exact dimensions. Construction,
@@ -497,10 +651,13 @@ shape is required. An unknown dimension can be checked against the stored value
 at runtime. A field that stores the dimensions used by such a check is
 initialized once in the constructor. This preserves the evidence through every
 alias, regardless of the field's name. The ordinary `fill` field can still be
-updated with a compatible value. The three forms above cover a fixed-rank user
-class. Arx's built-in `tensor[i32, 2, 2]` and `tensor[i32, ...]` keep their
-existing contracts. Dataframes can continue to validate a schema at
-construction. [Built-in tensor examples][tensor] · [Dataframe boundary][frame]
+updated with a compatible value. A narrowing check requires a retained binding
+or a stable field linked to the literal slot. If neither is available and the
+compiler cannot prove the promise, it must reject the narrowing. The four forms
+above cover a fixed-rank user class. Arx's built-in `tensor[i32, 2, 2]` and
+`tensor[i32, ...]` keep their existing contracts. Dataframes can continue to
+validate a schema at construction. [Built-in tensor examples][tensor] ·
+[Dataframe boundary][frame]
 
 Python's generic constructor checking uses class-scoped names in an initializer
 signature. Its `Literal[2]` denotes one particular integer. A checker can widen
@@ -518,9 +675,9 @@ integer supplied at construction. The caller can then write `2` directly.
 - **Adopt scoped type names and retain signature capture for forwarders.**
   Ordinary classes get simpler and wrappers can keep their existing checks.
   Library authors still have to learn how to capture a signature. This is worth
-  considering if a pack-free alternative loses target-owned defaults or
-  build-time keyword diagnostics. Python's `ParamSpec` addresses this particular
-  relationship. [PEP 612][pep612]
+  revisiting if users of broad wrappers need the current build-time diagnostic
+  for a keyword that also binds a positional argument. Python's `ParamSpec`
+  addresses this particular relationship. [PEP 612][pep612]
 - **Require either a full signature everywhere or only bare callability.** The
   first forces a plugin runner to promise results it discards. The second leaves
   an HTTP server unable to verify an endpoint before its first request. The
@@ -565,38 +722,30 @@ against existing callers. [Current class contracts][classes] · [PR
 - Existing value parameters can also appear in method bodies as integers. This
   proposal specifies how a literal parameter participates in annotations. In the
   proposed tensor, code that needs the dimensions reads `self.shape`. Direct use
-  of a literal parameter in arithmetic remains an open migration question.
-  [Current use in arithmetic][tensor-at]
+  of `Rows` or `Cols` as a value expression is rejected. Read `self.shape[0]` or
+  `self.shape[1]` in arithmetic. Classes using a compile-time integer with no
+  stored value have no direct migration under this proposal. [Current use in
+  arithmetic][tensor-at]
 
 ## Open decisions
 
-1. **What should happen to an arbitrary forwarding wrapper?** Keep the target
-   and caller fixed. `invoke(search, "arx")` must use the target's default of
-   10, while substituting `another` yields 20. Today's compiler rejects
-   `invoke(search, "arx", 5, limit=6)` before execution. Ordinary homogeneous
-   rest parameters cannot express all three facts. Decide whether to keep
-   signature capture for this use, express the relation another way, or accept a
-   documented loss of checking. [Forwarding examples][forward] · [Existing
-   diagnostics][diagnostics]
-2. **How should a caller ask for a checked result?** Select a count handler from
-   a mixed registry and demand a `Reply`. Which expression states that demand?
-   When can the compiler reject it before the target has side effects? Requiring
-   a result and discarding it must remain distinguishable.
-3. **How far should Python-style spelling extend?** The scope and substitution
-   rules work with inferred ordinary calls. Compare `Box[str]("arx")` with
-   today's explicit angle-bracket call, including a class alias and the
-   expression `boxes[index]`. For a function whose type parameter appears only
-   in its result, consider a call without a typed destination. It must either
-   have a way to select the type or give a useful inference diagnostic.
-4. **Which partial shapes should a class expose?** The tensor example needs
-   bare, element-only and exact two-dimensional forms. A row-only contract such
-   as `MyTensor[i32, 2]` would make a fourth promise. Decide how a class author
-   would express that requirement before admitting this extra form. Omission in
-   an annotation never supplies a default constructor argument.
-5. **What if the name or the target is ambiguous?** Test a value parameter named
-   `Item` inside `Box[Item]` against the proposed collision diagnostic. Test an
-   overloaded callable with the same result and two distinct input types. A
-   result-only annotation cannot by itself select one overload.
+The seven language choices in this review are recorded above: `Any` result
+recovery, target-owned defaults in forwarders, declaration and call delimiters,
+optional and defaulted literal slots, name collisions, overload selection and
+access to bound dimensions. The proposal remains Draft. Two checks could still
+change the design before acceptance:
+
+- Can a native handler return an owned object through `Any`, leave the handler,
+  and let a caller recover it later through another reference? Compare discard,
+  a successful checked assignment, a failing cast and a no-value return. The
+  target must run once and ownership must balance on each path. Current
+  fixed-result callable tests cannot establish this.
+- Can a dynamically selected target bind mixed positional and keyword arguments
+  with the same defaults and evaluation order as a direct call? Use the two
+  different defaults above and the existing counter-based default fixture. Count
+  each supplied expression and default evaluation, then trigger a duplicate
+  binding and verify the target body never runs. The later diagnostic is an
+  intentional cost for authors of broad wrappers. [Forwarding fixture][forward]
 
 ## Future work
 
@@ -604,6 +753,10 @@ Signature-changing decorators, heterogeneous pipelines, arbitrary-rank shape
 relations and key-specific result inference can each be investigated with a
 caller of their own. An implementation plan can follow agreement on the language
 contract.
+
+Ordinary type names also do not express the type of an unnamed inherited field
+or an unstored compile-time literal used in arithmetic. Those migration cases
+would need a concrete caller before extending the language.
 
 ## Discussions
 
@@ -633,8 +786,19 @@ contract.
 - 2026-12-10 — Replaced the optional shape-field slot with literal parameters in
   the class header. Specified positional constructor inference, shape checks at
   exact consumers and stability through aliases.
+- 2026-12-10 — Recorded the review decisions on delimiters, optional and
+  defaulted literals, dynamic results, forwarding, overloads, scope and shape
+  access. Added examples for each and identified the remaining validation.
 
 [baseline]: arxep-0001-arx-syntax.md
+[cpp-overload]: https://eel.is/c++draft/over.over
+[defaults]:
+  https://typing.python.org/en/latest/spec/generics.html#defaults-for-type-parameters
+[indent]: arxep-0001-arx-syntax.md#source-files-and-modules
+[parser]:
+  https://github.com/arxlang/arx/blob/e0143c3854c0a219290008b4096b5283ee787d0c/packages/arx/src/arx/parser/core.py#L660-L714
+[overload]:
+  https://github.com/arxlang/arx/blob/e0143c3854c0a219290008b4096b5283ee787d0c/packages/arx/tests/arx/test_functions.x#L244-L280
 [classes]:
   https://github.com/arxlang/arx/blob/e0143c3854c0a219290008b4096b5283ee787d0c/docs/arx/classes.md
 [http]:
