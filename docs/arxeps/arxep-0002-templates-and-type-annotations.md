@@ -9,19 +9,19 @@
 ## Abstract
 
 An annotation states what its consumer may rely on. A function taking `Box` can
-accept any box. One taking `Box[T]` can use the same `T` in its result. A list
-of `callable[..., i32]` may hold handlers with different inputs. Every normal
+accept any box. One taking `Box![T]` can use the same `T` in its result. A list
+of `callable![..., i32]` may hold handlers with different inputs. Every normal
 return yields an `i32`. A consumer asking for a stronger promise must have
 static evidence or perform a checked operation at runtime. Widening an
 annotation preserves the underlying value, its ownership and its obligations.
 
-Square brackets declare template parameters on classes, methods and functions.
-They also supply arguments in type positions, as in `Box[str]`. In a value
-expression, `Box<str>("arx")` explicitly specializes a call and `boxes[i]`
-indexes a value. Callable inputs come first and the result comes last, in the
-same order as a function declaration. A bare `callable` yields `Any`. A class
-header can also bind a literal value so a consumer can require an exact
-dimension. The examples below describe proposed behavior.
+The outermost `![` opens a type context. Classes, methods and functions use it
+to declare template parameters. An annotation such as `Box![str]` and an
+explicit call such as `Box![str]("arx")` use it to supply arguments. Nesting
+uses ordinary brackets, as in `list![callable[..., i32]]`. A union can open its
+own context with `![i16 | i32]`. Simple types such as `i32` stand alone.
+Callable inputs come first and the result comes last. The examples below
+describe proposed behavior.
 
 ## Motivation
 
@@ -47,7 +47,7 @@ class Box:
 **Proposed Arx**
 
 ```arx
-class Box[Item]:
+class Box![Item]:
   item: Item
 
   fn __init__(self, item: Item) -> none:
@@ -57,7 +57,7 @@ class Box[Item]:
     return self.item
 ```
 
-For `word: Box[str] = Box("arx")`, `word.get()` returns a string. If the author
+For `word: Box![str] = Box("arx")`, `word.get()` returns a string. If the author
 changes the initializer to `Box(7)`, the destination still requires a box of
 strings and the compiler reports the mismatch. The scoped name `Item` connects
 the constructor, field and getter. It never substitutes source text.
@@ -101,7 +101,7 @@ fn retry_count(settings: Settings) -> i32:
 `retry_count(Settings(4))` returns `4`. `Settings(strict=true, retries=4)` also
 works. `Settings(retries="four")` fails at build time. There is no template on
 this class. If an application genuinely needs different count types, its author
-can declare `class Settings[Count]` with `retries: Count` and use the same name
+can declare `class Settings![Count]` with `retries: Count` and use the same name
 in the constructor. An arbitrary collection of named fields cannot supply types
 for other declarations in this design.
 
@@ -112,7 +112,7 @@ each call determines `Item` from the supplied value. The second function has the
 same shape and deliberately accepts only a string.
 
 ```arx
-fn identity[Item](value: Item) -> Item:
+fn identity![Item](value: Item) -> Item:
   return value
 
 
@@ -121,38 +121,38 @@ fn word_length(value: str) -> i64:
 ```
 
 `identity("arx")` returns `"arx"`. Calling `word_length(7)` is a build-time
-error. A concrete alias such as `type WordBox = Box[str]` gives the specialized
-type another name. A nested annotation such as `Box[list[i32]]` stores one list
+error. A concrete alias such as `type WordBox = Box![str]` gives the specialized
+type another name. A nested annotation such as `Box![list[i32]]` stores one list
 whose elements are integers.
 
 **A bare box and a generic box make different promises.** A function declared
 `fn transform(box: Box) -> Box` may receive a string box and return an integer
-box. A declaration `fn transform[T](box: Box[T]) -> Box[T]` promises to preserve
-the element type. The following operations take place inside a function
+box. A declaration `fn transform![T](box: Box![T]) -> Box![T]` promises to
+preserve the element type. The following operations take place inside a function
 receiving a bare `box: Box`.
 
-| Operation                              | Outcome                                                                                  |
-| -------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `raw: auto = box.get()`                | Reads the element as `Any` and retains its value and type.                               |
-| `word: str = box.get()`                | Checks the element and raises `TypeError` if it is incompatible.                         |
-| `box.item = 7`                         | Build-time error. This reference can also designate a string box.                        |
-| `ints: Box[i32] = cast(box, Box[i32])` | Checks the specialization. On success, `ints.item = 7` is a valid write to the same box. |
+| Operation                                | Outcome                                                                                  |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `raw: auto = box.get()`                  | Reads the element as `Any` and retains its value and type.                               |
+| `word: str = box.get()`                  | Checks the element and raises `TypeError` if it is incompatible.                         |
+| `box.item = 7`                           | Build-time error. This reference can also designate a string box.                        |
+| `ints: Box![i32] = cast(box, Box![i32])` | Checks the specialization. On success, `ints.item = 7` is a valid write to the same box. |
 
 For a write that works for every element type, use
-`fn replace[T](box: Box[T], value: T) -> none` and assign `box.item = value`. A
-failed narrowing leaves the box and its aliases untouched.
+`fn replace![T](box: Box![T], value: T) -> none` and assign `box.item = value`.
+A failed narrowing leaves the box and its aliases untouched.
 
 **A method can introduce one more type.** In this proposed addition to
-`Box[Item]`, the argument to `convert` has the enclosing class's `Item`. The
+`Box![Item]`, the argument to `convert` has the enclosing class's `Item`. The
 callback's result determines the method's `Out`.
 
 ```arx
-  fn map[Out](self, convert: callable[[Item], Out]) -> Box[Out]:
-    mapped: Box[Out] = Box(convert(self.item))
+  fn map![Out](self, convert: callable![[Item], Out]) -> Box![Out]:
+    mapped: Box![Out] = Box(convert(self.item))
     return mapped
 ```
 
-With the string box above, `size: Box[i64] = word.map(word_length)` produces a
+With the string box above, `size: Box![i64] = word.map(word_length)` produces a
 box containing `3`. A callback taking an integer and returning an `i64` still
 fails at build time. The method actually calls `convert(self.item)`, so its
 input matters as much as its output.
@@ -169,32 +169,32 @@ class MyBaseClass:
     return 1
 
 
-class MyList[
+class MyList![
   T
 ](
   MyBaseClass
 ):
-  items: list[T]
+  items: list![T]
 
   fn __init__(self) -> none:
     self.items = []
 
 
-fn make_empty[T]() -> MyList[T]:
-  return MyList<T>()
+fn make_empty![T]() -> MyList![T]:
+  return MyList![T]()
 
 
 fn list_example() -> none:
-  items: MyList[i32] = MyList<i32>()
-  more: auto = make_empty<i32>()
+  items: MyList![i32] = MyList![i32]()
+  more: auto = make_empty![i32]()
   assert more.version() == items.version()
 ```
 
-In `items: MyList[i32] = MyList<i32>()`, the left side states a promise and the
-right side constructs the value. `more: auto = make_empty()` would fail because
-neither a call argument nor the destination supplies `T`. The same spelling
-works on a method: `word.map<i64>(word_length)` fixes `Out` before checking the
-callback.
+In `items: MyList![i32] = MyList![i32]()`, the left side states a promise and
+the right side constructs the value. `more: auto = make_empty()` would fail
+because neither a call argument nor the destination supplies `T`. The same
+spelling works on a method: `word.map![i64](word_length)` fixes `Out` before
+checking the callback.
 
 #### MyCallable and endpoint registries
 
@@ -203,7 +203,7 @@ exactly one type argument. The constructor takes a value of that type. The
 instance accepts a string when called.
 
 ```arx
-class MyCallable[Result]:
+class MyCallable![Result]:
   answer: Result
 
   fn __init__(self, answer: Result) -> none:
@@ -218,11 +218,11 @@ class WordLength:
     return len(query)
 ```
 
-`status: MyCallable[i32] = MyCallable(200)` stores an integer.
+`status: MyCallable![i32] = MyCallable(200)` stores an integer.
 `status("health")` returns `200`, and `status(200)` fails its string parameter
 check. Both `word.map(status)` and `word.map(WordLength())` have enough
 information to infer an output type. The second class exposes no slots.
-`WordLength[i64]` would therefore be invalid. Neither class needs an annotation
+`WordLength![i64]` would therefore be invalid. Neither class needs an annotation
 method or a second declaration of its call parameters.
 
 **Register two implementations of the same endpoint contract.** A lookup can
@@ -230,17 +230,17 @@ select either a configured response or a calculation. In this example a route
 name and the query passed to its handler are two different strings.
 
 ```arx
-type QueryHandler = callable[[str], i64]
+type QueryHandler = callable![[str], i64]
 
 
-fn dispatch(routes: &dict[str, QueryHandler], path: str, query: str) -> i64:
+fn dispatch(routes: &dict![str, QueryHandler], path: str, query: str) -> i64:
   handler: QueryHandler = routes[path]
   return handler(query)
 
 
 fn route_examples() -> none:
-  fixed: MyCallable[i64] = MyCallable(200)
-  routes: dict[str, QueryHandler] = {"status": fixed, "length": WordLength()}
+  fixed: MyCallable![i64] = MyCallable(200)
+  routes: dict![str, QueryHandler] = {"status": fixed, "length": WordLength()}
   assert dispatch(&routes, "status", "arx") == 200
   assert dispatch(&routes, "length", "arx") == 3
 ```
@@ -248,7 +248,7 @@ fn route_examples() -> none:
 Both entries accept a string and return an `i64`. An endpoint that instead
 requires an integer cannot enter this table, even if it also returns `i64`. The
 error belongs at insertion, before a request reaches that endpoint. A parameter
-declared `MyCallable[i64]` would specifically require an instance of that class
+declared `MyCallable![i64]` would specifically require an instance of that class
 or a compatible subclass. The structural `QueryHandler` alias also admits
 `WordLength()`.
 
@@ -264,16 +264,18 @@ fn score(query: str) -> i32:
   return 7
 
 
-fn call_without_input(handler: callable[..., i32]) -> i32:
+fn call_without_input(handler: callable![..., i32]) -> i32:
   return handler()
 
 
-fn run_ready(handler: callable[[], i32]) -> i32:
+fn run_ready(handler: callable![[], i32]) -> i32:
   return handler()
 
 
 fn handler_list() -> none:
-  handlers: list[callable[..., i32]] = [ready, score]
+  handlers: list![
+    callable[..., i32]
+  ] = [ready, score]
   assert call_without_input(handlers[0]) == 1
   assert handlers[1]("arx") == 7
 ```
@@ -297,26 +299,26 @@ fn notify(hook: callable, event: str) -> none:
 
 
 fn plugin_examples() -> none:
-  status: MyCallable[i32] = MyCallable(200)
-  hooks: dict[str, callable] = {"status": status, "echo": echo}
+  status: MyCallable![i32] = MyCallable(200)
+  hooks: dict![str, callable] = {"status": status, "echo": echo}
   notify(hooks["status"], "startup")
   notify(hooks["echo"], "startup")
 ```
 
 The first invocation discards an integer and the second discards a string. If
 registration must guarantee that every hook accepts the event, declare the
-entries and the runner's parameter as `callable[[str], Any]`. Now a hook that
+entries and the runner's parameter as `callable![[str], Any]`. Now a hook that
 requires an integer fails at registration. Both forms let the runner ignore the
 result. To keep an integer result from the bare table, a caller can state the
 required type immediately or recover it later.
 
 ```arx
-fn read_status(hooks: &dict[str, callable], path: str) -> i32:
+fn read_status(hooks: &dict![str, callable], path: str) -> i32:
   code: i32 = hooks[path]("startup")
   return code
 
 
-fn read_status_later(hooks: &dict[str, callable], path: str) -> i32:
+fn read_status_later(hooks: &dict![str, callable], path: str) -> i32:
   raw: auto = hooks[path]("startup")
   code: auto = cast(raw, i32)
   return code
@@ -344,16 +346,16 @@ class Parser:
 
 fn parser_example() -> i32:
   parse: auto = Parser()
-  parse_bytes: callable[[bytes], i32] = parse
-  parser: callable[..., i32] = parse_bytes
+  parse_bytes: callable![[bytes], i32] = parse
+  parser: callable![..., i32] = parse_bytes
   return parser(bytes([97, 114, 120]))
 ```
 
-This returns `1`. Binding the overload group directly to `callable[..., i32]` or
-`callable` is ambiguous here. Report both candidates at that binding. After
+This returns `1`. Binding the overload group directly to `callable![..., i32]`
+or `callable` is ambiguous here. Report both candidates at that binding. After
 widening `parse_bytes`, the selected target still accepts bytes. `parser("arx")`
 fails its argument check and cannot switch to the string overload. There is no
-standalone `parse<[bytes], i32>` expression. C++ also uses the destination type
+standalone `parse![[bytes], i32]` expression. C++ also uses the destination type
 to select a function from an overload set. In Arx the full callable annotation
 selects the entry at binding. [Current overload selection][overload] · [C++
 overload sets][cpp-overload]
@@ -365,14 +367,14 @@ functions bind one type each. The rest parameters describe the arguments that
 reach the body.
 
 ```arx
-fn pipe[Item](value: Item, *steps: callable[[Item], Item]) -> Item:
+fn pipe![Item](value: Item, *steps: callable![[Item], Item]) -> Item:
   result: var :: Item = value
   for step in steps:
     result = step(result)
   return result
 
 
-fn all_pass[Item](value: Item, **checks: callable[[Item], bool]) -> bool:
+fn all_pass![Item](value: Item, **checks: callable![[Item], bool]) -> bool:
   for name in checks:
     if not checks[name](value):
       return false
@@ -420,10 +422,10 @@ fn forwarded_limits() -> none:
 A typed client can promise both forms of the search call with one annotation.
 
 ```arx
-type Search = callable[[str, limit: i32 = ...], i32]
+type Search = callable![[str, limit: i32 = ...], i32]
 
 
-fn use_search(handler: Search) -> tuple[i32, i32]:
+fn use_search(handler: Search) -> tuple![i32, i32]:
   return handler("arx"), handler("arx", limit=5)
 ```
 
@@ -432,7 +434,7 @@ fn use_search(handler: Search) -> tuple[i32, i32]:
 selected interface supplies its default. No ellipsis value is passed. Removing
 the default from the implementation makes it ineligible for `Search`. Removing
 the marker from the **annotation** makes `limit` required at calls through that
-annotation. With just `callable[[str], i32]`, the client is entitled to the
+annotation. With just `callable![[str], i32]`, the client is entitled to the
 one-positional-argument call. Both implementations satisfy it.
 
 Forwarding preserves the direct call through the same selected interface.
@@ -458,18 +460,18 @@ can ask for any `MyTensor`, an integer tensor of any shape, one with two rows,
 or one with exactly two rows and three columns. All four use the same header.
 
 ```arx
-type Row3 = tuple[i32, i32, i32]
+type Row3 = tuple![i32, i32, i32]
 
 
-class MyTensor[
+class MyTensor![
   Item: Type,
   Rows?: Literal[i32],
   Cols?: Literal[i32]
 ]:
   fill: Item
-  shape: tuple[Rows, Cols]
+  shape: tuple![Rows, Cols]
 
-  fn __init__(self, fill: Item, dimensions: tuple[Rows, Cols]) -> none:
+  fn __init__(self, fill: Item, dimensions: tuple![Rows, Cols]) -> none:
     if dimensions[0] < 0 or dimensions[1] < 0:
       raise ValueError("tensor dimensions must be nonnegative")
     self.fill = fill
@@ -480,27 +482,27 @@ fn rows(t: MyTensor) -> i32:
   return t.shape[0]
 
 
-fn fill_value[Item](t: MyTensor[Item]) -> Item:
+fn fill_value![Item](t: MyTensor![Item]) -> Item:
   return t.fill
 
 
-fn total(t: MyTensor[i32]) -> i32:
+fn total(t: MyTensor![i32]) -> i32:
   return t.fill * t.shape[0] * t.shape[1]
 
 
-fn width_of_two_rows(t: MyTensor[i32, 2]) -> i32:
+fn width_of_two_rows(t: MyTensor![i32, 2]) -> i32:
   return t.shape[1]
 
 
-fn as_two_rows(t: MyTensor[i32, 2, 3]) -> tuple[Row3, Row3]:
+fn as_two_rows(t: MyTensor![i32, 2, 3]) -> tuple![Row3, Row3]:
   row: Row3 = (t.fill, t.fill, t.fill)
   return (row, row)
 
 
 fn example_shapes() -> none:
   tile: auto = MyTensor(7, (2, 3))
-  tall: MyTensor[i32, 3, 2] = MyTensor(7, (3, 2))
-  words: MyTensor[str] = MyTensor("arx", (4, 1))
+  tall: MyTensor![i32, 3, 2] = MyTensor(7, (3, 2))
+  words: MyTensor![str] = MyTensor("arx", (4, 1))
 
   assert rows(words) == 4
   assert fill_value(words) == "arx"
@@ -513,35 +515,35 @@ fn example_shapes() -> none:
 **How the constructor binds the dimensions.** The header introduces `Rows` and
 `Cols` once. In a type position, each name describes an `i32` equal to that
 instance's bound value. For `MyTensor(7, (2, 3))`, match `7` against `Item`
-(inferred as `i32` here) and match the tuple against `tuple[Rows, Cols]` in
+(inferred as `i32` here) and match the tuple against `tuple![Rows, Cols]` in
 order. The first element binds `Rows = 2` and the second binds `Cols = 3`.
-Because both integers are known, `auto` preserves `MyTensor[i32, 2, 3]`. A later
-call uses that type directly. Every binding must also agree with any explicit
-destination.
+Because both integers are known, `auto` preserves `MyTensor![i32, 2, 3]`. A
+later call uses that type directly. Every binding must also agree with any
+explicit destination.
 
 The field and parameter share the same scoped names. The assignment
 `self.shape = dimensions` therefore preserves both dimensions. Reversing them in
 the constructor body would fail the field check for a rectangular tensor. A
-parameter written `tuple[i32, i32]` would establish only that both entries are
+parameter written `tuple![i32, i32]` would establish only that both entries are
 integers. Its spelling alone could not tell the caller which entry binds `Rows`.
 The tuple field is declared in the class body and initialized once in the
 constructor under this proposal.
 
-| Case                                             | Expected result                                                                                               |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| `as_two_rows(tile)`                              | Returns two rows, each containing three sevens. The inferred shape satisfies the parameter.                   |
-| `as_two_rows(tall)`                              | Build-time error at the call. A three-by-two tensor also has six cells, but its rows have a different length. |
-| `bad: MyTensor[i32, 2, 3] = MyTensor(7, (3, 2))` | Build-time error at construction. The destination requires two rows and the supplied tuple establishes three. |
-| `as_two_rows(MyTensor("x", (2, 3)))`             | Build-time element-type error. The dimensions match.                                                          |
-| `MyTensor(7, 2, 3)`                              | Build-time arity error. The constructor takes one shape tuple.                                                |
+| Case                                              | Expected result                                                                                               |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `as_two_rows(tile)`                               | Returns two rows, each containing three sevens. The inferred shape satisfies the parameter.                   |
+| `as_two_rows(tall)`                               | Build-time error at the call. A three-by-two tensor also has six cells, but its rows have a different length. |
+| `bad: MyTensor![i32, 2, 3] = MyTensor(7, (3, 2))` | Build-time error at construction. The destination requires two rows and the supplied tuple establishes three. |
+| `as_two_rows(MyTensor("x", (2, 3)))`              | Build-time element-type error. The dimensions match.                                                          |
+| `MyTensor(7, 2, 3)`                               | Build-time arity error. The constructor takes one shape tuple.                                                |
 
 **A shape supplied at runtime.** A function can read two dimensions from an
 input file and construct a tensor before it knows whether a consumer will need a
 particular shape.
 
 ```arx
-fn read_tile(height: i32, width: i32) -> tuple[Row3, Row3]:
-  input: MyTensor[i32] = MyTensor(7, (height, width))
+fn read_tile(height: i32, width: i32) -> tuple![Row3, Row3]:
+  input: MyTensor![i32] = MyTensor(7, (height, width))
   return as_two_rows(input)
 ```
 
@@ -553,7 +555,7 @@ negative extent raises the constructor's own `ValueError`.
 Retain each known dimension independently. For
 `tile: auto = MyTensor(7, (2, width))`, `width_of_two_rows(tile)` already has
 its row proof. Calling `as_two_rows(tile)` checks only that `width == 3`. With
-`tuple[N, N]` as the input to a square constructor, the two occurrences must
+`tuple![N, N]` as the input to a square constructor, the two occurrences must
 bind the same `N`. Reject `(2, 3)` at build time. For `(height, width)` from
 input, check equality before entering the constructor body. Unequal values raise
 `TypeError` even if no later consumer asks for an exact size.
@@ -565,7 +567,7 @@ to the same instance. Creating another tensor with different dimensions is
 valid.
 
 **Omission and defaults express different promises.** With the header above,
-`MyTensor[i32, 2]` accepts any column count. If the author instead declares
+`MyTensor![i32, 2]` accepts any column count. If the author instead declares
 `Cols: Literal[i32] = 3` as the final slot, the **same annotation** promises
 three columns and rejects a two-by-five tensor. If both dimension slots are
 required, supplying just the row count is an arity error. The bare family name
@@ -584,22 +586,23 @@ places defaulted type parameters after required ones. The unconstrained literal
 slot is a separate Arx choice. [Python type parameter defaults][defaults]
 
 **Rank-independent parameters.** The fixed-rank `MyTensor` always has two axes.
-A column-only spelling such as `MyTensor[i32, ..., 3]` is invalid. The built-in
-`tensor[i32, ...]` already accepts a runtime shape at a function parameter. Its
-current restriction to parameter positions still applies. [Built-in tensor
-fixture][tensor] · [Tensor parameter rule][tensor-parameter]
+A column-only spelling such as `MyTensor![i32, ..., 3]` is invalid. Current Arx
+accepts a runtime shape on a parameter written `tensor[i32, ...]`. The proposed
+spelling is `tensor![i32, ...]` with the same restriction to parameter
+positions. [Built-in tensor fixture][tensor] · [Tensor parameter
+rule][tensor-parameter]
 
 The proposed equivalent for the existing user-defined `Volume` applies to a
 parameter receiving an already constructed volume. Keep its literal dimension
 pack, which distinguishes an empty shape from an unreported shape:
 
-| Parameter         | What it can receive                                                                                           |
-| ----------------- | ------------------------------------------------------------------------------------------------------------- |
-| `Volume[i8]`      | A scalar with rank zero and one stored element.                                                               |
-| `Volume[i8, 0]`   | A rank-one volume with a single axis of length zero and no elements.                                          |
-| `Volume[i8, ...]` | Either of those or any other rank with element type `i8`. The callee can read the instance's immutable shape. |
+| Parameter          | What it can receive                                                                                           |
+| ------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `Volume![i8]`      | A scalar with rank zero and one stored element.                                                               |
+| `Volume![i8, 0]`   | A rank-one volume with a single axis of length zero and no elements.                                          |
+| `Volume![i8, ...]` | Either of those or any other rank with element type `i8`. The callee can read the instance's immutable shape. |
 
-For example, `fn rank_of(v: Volume[i8, ...]) -> i64` can `return v.rank()`. The
+For example, `fn rank_of(v: Volume![i8, ...]) -> i64` can `return v.rank()`. The
 marker stands for the whole final dimension pack in a parameter view. It
 supplies no construction dimensions, cannot mix with individual extents and does
 not change the concrete specialization. Keep the literal pack until a
@@ -610,35 +613,34 @@ definition][volume] · [Rank-zero caller][scalar-volume]
 value and keep the dimensions as ordinary named arguments.
 
 ```arx
-fn fill_from[Item](
-  source: callable[[str], Item],
+fn fill_from![Item](
+  source: callable![[str], Item],
   query: str,
   height: i32,
   width: i32
-) -> MyTensor[Item]:
+) -> MyTensor![Item]:
   return MyTensor(source(query), (height, width))
 
 
 fn example_fill() -> none:
-  score: MyCallable[i32] = MyCallable(7)
-  image: MyTensor[i32] = fill_from(score, "health", height=2, width=3)
+  score: MyCallable![i32] = MyCallable(7)
+  image: MyTensor![i32] = fill_from(score, "health", height=2, width=3)
   assert rows(image) == 2
   assert fill_value(image) == 7
 ```
 
-Passing `WordLength()` in place of `score` would infer `MyTensor[i64]`. A call
-with that argument and an explicit `MyTensor[i32]` destination has conflicting
+Passing `WordLength()` in place of `score` would infer `MyTensor![i64]`. A call
+with that argument and an explicit `MyTensor![i32]` destination has conflicting
 type requirements. Passing `ready` instead fails the callback's string-input
 requirement. Neither the shape tuple nor the callback arguments require a
 template pack.
 
 ### Rules and consequences
 
-**Declaration, use and inference.** Immediately after the name in a class,
-method or function declaration, a square-bracket list introduces scoped
-parameters. An opening `<` in that position is a syntax error at the delimiter.
-The header determines which arguments a type annotation accepts and which may be
-omitted.
+**Declaration, use and inference.** The outer `![...]` after a class, method or
+function name declares scoped parameters. Its matching `]` ends that context.
+Each parameter or result annotation then starts afresh. The following entries
+are written inside a declaration list such as `class Box![Item: Type]`.
 
 | Declaration            | Argument at use               | Meaning                                                                                                 |
 | ---------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------- |
@@ -651,7 +653,7 @@ literal outside the `i32` range is a build-time error.
 
 In `value: Item`, the name denotes the type bound by the enclosing declaration.
 In a value expression it supplies the corresponding `Type` descriptor.
-`fn declared_type[T]() -> Type` can simply `return T`. Aliases preserve
+`fn declared_type![T]() -> Type` can simply `return T`. Aliases preserve
 identity. Two classes named `Tag` in different modules have distinct
 descriptors, as do specializations with different arguments. A type operand such
 as `cast(value, Item)` refers to the bound type. [Descriptor
@@ -661,48 +663,87 @@ A method can use enclosing class parameters and its own fresh parameters. A
 sibling method cannot see those fresh names. Diagnose an out-of-scope name at
 its reference. Reject a value parameter or inner type parameter that hides an
 enclosing type parameter, with locations for both declarations. Inside
-`class Box[Item]`, `fn put(self, item: Item)` is valid. Both
-`fn put(self, Item: i32)` and `fn put[Item](self, item: Item)` are rejected.
+`class Box![Item]`, `fn put(self, item: Item)` is valid. Both
+`fn put(self, Item: i32)` and `fn put![Item](self, item: Item)` are rejected.
 Capitalization has no binding or parsing power.
 
 Infer bindings from concrete operands before choosing types for untyped
-literals. For `fn identity[T](value: T) -> T`, `wide: i64 = identity(7)` can
+literals. For `fn identity![T](value: T) -> T`, `wide: i64 = identity(7)` can
 bind `T` to `i64` using the destination. If `narrow` already has type `i32`,
 `wide: i64 = identity(narrow)` binds `T` to `i32`. Ordinary lossless assignment
 then widens the result. Conflicting concrete bindings fail during analysis. An
 `auto` destination preserves known literal dimensions. An empty type argument
-list `Box[]` is invalid. Ordinary constructor and method parameters do not
+list `Box![]` is invalid. Ordinary constructor and method parameters do not
 implicitly become annotation slots. [Numeric inference][numeric]
 
-**The parser determines what the brackets do.** The grammar position and tokens
-determine the form before name resolution. In a declaration, `fn identity[T]`
-introduces `T`. In a type position, `Box[T]` applies an existing type to an
-argument. Type positions include field, parameter and return annotations, the
-right side of a type alias, base types, and the target operand of
-`cast(value, Box[T])`.
+**The parser determines where a type context begins and ends.** The opening
+delimiter consists of adjacent `!` and `[` characters. A space, comment or
+newline between them prevents the pair from opening a context. Newlines and
+ordinary indentation are allowed inside, through the matching `]`. For example,
+the handler list above has one opener across multiple lines. A separated
+`Box! [i32](7)` fails at the split opener. An unclosed context reports the
+missing `]` with the location of its opener.
 
-In a value expression, `routes[key](query)` indexes `routes` and calls the value
-it finds. The same parse applies to `Box[Key](query)` even if `Box` names a
-class or import. If that value cannot be indexed, report the error at the
-subscript. To specialize a constructor, function or method explicitly, attach
-`<` to the callee and follow the closing `>` with a call, as in
-`Box<str>("arx")`, `make_empty<i32>()` or `word.map<i64>(word_length)`. Type
-arguments inside the angle list use type syntax, as in `Box<list[i32]>([7])`.
-Calls such as `Box("arx")` still permit inference.
+- In a declaration, `fn first![T](values: list![T]) -> T` introduces `T` in the
+  first list and uses it in a separate parameter annotation. The result is a
+  simple name. Fields, variables, base types, return types, alias targets and
+  the type operand of `cast(value, Box![T])` follow the same annotation rule.
+- Inside an open context use ordinary type syntax. In
+  `list![callable[[Request], i32]]`, the callable accepts one `Request` and
+  returns an `i32`. The inner `[Request]` lists its inputs. In
+  `list![callable[..., i32]]`, the inputs are unspecified. Report a redundant
+  `!` in `list![callable![..., i32]]` at the inner marker. Outside an open
+  context, report a missing opener at the first `[` in an annotation such as
+  `value: list[i32]`.
+- In a value expression, `Box![i32](7)`, `identity![i32](7)` and
+  `word.map![i64](word_length)` explicitly specialize calls.
+  `Box![list[i32]]([7])` constructs a box from a list literal. An inferred call
+  such as `Box(7)` needs no marker. Explicit specialization in a value
+  expression requires a following call. Diagnose `make_empty![i32]` without that
+  call. Ordinary `routes[key](query)` indexes the table and then calls the
+  result. The same parse applies to `Box[Key](x)` even when `Box` names a class.
+  If the target cannot be indexed, report the error at the subscript.
+  Comparisons such as `a<b>(c)` have the same parse as `a < b > (c)`.
+- At the start of a value expression, prefix `!` still negates its operand. The
+  existing `assert ![true, false, true][j]` indexes the Boolean list and negates
+  the selected element. After a value target, `f![T](x)` explicitly specializes
+  the call. At a type operand, including after `:` or `->`, `![i16 | i32]` opens
+  an anonymous type context. Each choice follows from grammar position and
+  source adjacency. Semantic analysis checks the chosen operation and its
+  arguments. A failed check cannot change an indexed call into a specialization.
+  [Negated list fixture][negated-list]
 
-When both readings look possible, a syntactically valid attached list followed
-by a call takes priority. Thus `a<b>(c)` specializes a call, while `a < b > (c)`
-is a chained comparison. A bare `make_empty<i32>` is invalid. Semantic analysis
-checks the parsed operation, including whether its target accepts the arguments.
-It cannot reinterpret a failed specialization as a comparison or a failed
-subscript as a type application. The current parser already tests adjacency and
-the following call, but can parse `a<b>(c)` as a comparison when `b` is an
-ordinary name. [Current explicit call parser][parser]
+**A union is one type.** Use a single outer context for a union written in an
+annotation or on the right of a type alias. It contains one complete type
+expression. The `|` separates its alternatives. Simple names can be used without
+grouping, as in `value: i32`. `![i16, i32]` is a syntax error at the comma and
+`![]` lacks a type. Inside a named context, the union uses `|` directly. For
+example, `list![i16 | i32]` allows each element to have either type.
+`![list[i16] | list[i32]]` describes either of two list types. In a value
+expression, `left | right` keeps its bitwise meaning.
 
-A class header shows both uses of square brackets in one line. In
-`class Flipped[Left, Right](Pair[Right, Left]):`, the first list declares two
-names and the base type uses them in reverse order. If `Pair[First, Second]`
-declares `first: First` and `second: Second`, then for `p: Flipped[i32, bool]`,
+```arx
+type SmallInt = ![i16 | i32]
+
+
+fn nochange(value: ![i16 | i32]) -> ![i16 | i32]:
+  return value
+
+
+fn preserve![T: i16 | i32](value: T) -> T:
+  return value
+```
+
+Both parameter and result of `nochange` could be written `SmallInt`. Its body
+returns its input, while its signature permits either member as the result for
+either input. The signature of `preserve` connects input and result through the
+same `T`. An `i16` argument binds `T` to `i16`. [Current union
+parser][union-parser]
+
+A class header can open two independent type contexts on one line. In
+`class Flipped![Left, Right](Pair![Right, Left]):`, the first list declares two
+names and the base type uses them in reverse order. If `Pair![First, Second]`
+declares `first: First` and `second: Second`, then for `p: Flipped![i32, bool]`,
 `p.first` is a `bool` and `p.second` is an `i32`. Returning the second member
 from a function declared to return `bool` is a build-time error. An import alias
 preserves the identity of the original class. [Current base
@@ -712,17 +753,17 @@ specialization][classes]
 takes two slots, the input signature and the result. A list describes the calls
 the consumer may make. An unlabelled entry promises a positional argument. A
 labelled entry promises a keyword. The single `...` in the input slot leaves the
-signature unspecified. Write `callable[..., i32]` for a result-only promise. The
-one-slot spelling `callable[i32]` is invalid.
+signature unspecified. Write `callable![..., i32]` for a result-only promise.
+The one-slot spelling `callable![i32]` is invalid.
 
-| Proposed annotation          | Promise                                                                                                                                |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `callable`                   | The selected target checks the supplied arguments. A normal return can be discarded or kept as `Any`.                                  |
-| `callable[..., Reply]`       | Every normal return yields a `Reply`. Inputs are checked against the selected target.                                                  |
-| `callable[[], Reply]`        | A zero-argument call is guaranteed.                                                                                                    |
-| `callable[[Request], Any]`   | One positional `Request` is guaranteed. A more specific result needs a check.                                                          |
-| `callable[[Request], Reply]` | One positional `Request` is guaranteed and the caller can use its `Reply`.                                                             |
-| `callable[[Request], none]`  | The handler must have a no-value return contract. A value-producing handler fails this binding even if the caller discards the result. |
+| Proposed annotation           | Promise                                                                                                                                |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `callable`                    | The selected target checks the supplied arguments. A normal return can be discarded or kept as `Any`.                                  |
+| `callable![..., Reply]`       | Every normal return yields a `Reply`. Inputs are checked against the selected target.                                                  |
+| `callable![[], Reply]`        | A zero-argument call is guaranteed.                                                                                                    |
+| `callable![[Request], Any]`   | One positional `Request` is guaranteed. A more specific result needs a check.                                                          |
+| `callable![[Request], Reply]` | One positional `Request` is guaranteed and the caller can use its `Reply`.                                                             |
+| `callable![[Request], none]`  | The handler must have a no-value return contract. A value-producing handler fails this binding even if the caller discards the result. |
 
 A handler fits a slot if it accepts every call the slot promises and provides
 its result on every normal return. For a slot that sends only `SpecialRequest`,
@@ -774,7 +815,7 @@ position, `N` denotes the type of that exact integer. In a value expression,
 `return N` reads the immutable integer bound for this instance or call. A value
 learned at runtime is available to ordinary arithmetic. A context requiring a
 compile-time constant still requires static evidence. Reading an optional slot
-requires proof that it was bound. For `MyTensor`, supplying `tuple[Rows, Cols]`
+requires proof that it was bound. For `MyTensor`, supplying `tuple![Rows, Cols]`
 to its constructor binds both dimensions even when the destination hides them.
 
 Construction, argument passing, assignment and return enforce the same
@@ -800,6 +841,12 @@ integer supplied at construction. The caller can then write `2` directly.
   distinguish a value and a type parameter with the same name. They also support
   value specializations and static pack lookups. The cost is visible in every
   mention of `Item` in the original box.
+- **Mark explicit calls only.** An annotation such as `list[callable[..., i32]]`
+  would keep its current bracket convention. An explicit call would still use
+  `f![T](x)`. Marking every outer type context gives readers the same opener in
+  declarations, annotations and calls. The cost is one extra character per outer
+  list and migration of existing annotations. Marking nested applications as
+  well would repeat the signal in `list![callable![..., i32]]`.
 - **Adopt scoped type names and retain signature capture for forwarders.**
   Ordinary classes get simpler and wrappers can keep their existing checks.
   Library authors still have to learn how to capture a signature. This is worth
@@ -807,9 +854,9 @@ integer supplied at construction. The caller can then write `2` directly.
   for a keyword that also binds a positional argument. Python's `ParamSpec`
   addresses this particular relationship. [PEP 612][pep612]
 - **Put the result first.** A result-only shorthand saves a few characters for a
-  mixed handler list. Input-first `callable[..., i32]` preserves current Arx and
-  Python ordering, reads like `fn handle(request: Request) -> i32`, and
-  distinguishes unspecified inputs from `callable[[], i32]`. The full signature
+  mixed handler list. Input-first `callable![..., i32]` preserves current Arx
+  and Python ordering, reads like `fn handle(request: Request) -> i32`, and
+  distinguishes unspecified inputs from `callable![[], i32]`. The full signature
   remains available when an HTTP server needs to validate an endpoint before its
   first request. [Python callable forms][callables]
 - **Check every write through a bare box at runtime.** This would allow
@@ -819,11 +866,11 @@ integer supplied at construction. The caller can then write `2` directly.
   valid for all boxes.
 
 - **Let classes define their annotation with a hook or custom grammar.** This
-  can describe unusual classes. For `MyCallable[Result]`, it adds a second place
-  to learn the same rule. A concrete class whose useful public form cannot be
-  expressed by declared slots would justify revisiting it.
+  can describe unusual classes. For `MyCallable![Result]`, it adds a second
+  place to learn the same rule. A concrete class whose useful public form cannot
+  be expressed by declared slots would justify revisiting it.
 - **Use constructor validation for all shapes.** A library can check a shape
-  when the data exists. A constructor taking `tuple[i32, i32]` suffices for
+  when the data exists. A constructor taking `tuple![i32, i32]` suffices for
   consumers that only read the shape. A consumer requiring two rows of three
   would have to repeat the check or accept a dedicated checked class. Rust const
   generics illustrate the stronger alternative where a dimension participates in
@@ -836,20 +883,26 @@ expression between braces into an ordinary Arx type. Compare these migrations
 against existing callers. [Current class contracts][classes] · [PR
 #312][pack-review]
 
-- Move a declaration prefix such as `@<Item>` onto the class, function or method
-  name as `[Item]`. In a base list, migrate `class Derived(Base<i32>):` to
-  `class Derived(Base[i32]):`. Current Arx also recognizes explicit constructors
-  written with square brackets for certain names. Migrate `Box[i32](7)` to
-  `Box<i32>(7)` to keep constructing a box. Existing indexed calls such as
-  `routes[key](query)` keep their meaning. [Current base class
-  syntax][base-parser] · [Current indexed and constructor calls][postfix-parser]
+- Move the current `@<Item>` prefix onto the class, function or method name as
+  `![Item]`. Migrate the base in `class Derived(Base<i32>):` to
+  `class Derived(Base![i32]):`. Migrate both current constructor forms,
+  `Box<i32>(7)` and `Box[i32](7)`, to `Box![i32](7)`. A generic function call
+  such as `identity<i32>(7)` similarly becomes `identity![i32](7)`. Preserve
+  ordinary lookups and comparisons. [Current explicit call parser][parser] ·
+  [Base class syntax][base-parser] · [Constructor and indexed
+  calls][postfix-parser]
+- In type positions, migrate `Box[list[i32]]` to `Box![list[i32]]` and a
+  top-level `i16 | i32` to `![i16 | i32]`. A migration tool must identify the
+  original source context. An earlier `routes[key](query)` lookup still calls
+  the selected handler, and negation before a list literal keeps its meaning.
+  [Negated list fixture][negated-list]
 - `@{Item}` becomes `Item` wherever the type parameter is in scope. An argument
   formerly named `Item` may need renaming under the proposed collision rule.
 - A type binder is available as a descriptor in expressions. Migrate
-  `return @{T}` to `return T` in `fn declared_type[T]() -> Type`.
+  `return @{T}` to `return T` in `fn declared_type![T]() -> Type`.
 - Migrate `@{self.item.type}` to its visible binder when one exists. For
-  `Rearranged[X, Y]` inheriting `Storage[Y, X, Y, 4]`, the first field's type is
-  `Y`. For a field with no accessible binder, allow the restricted query
+  `Rearranged![X, Y]` inheriting `Storage![Y, X, Y, 4]`, the first field's type
+  is `Y`. For a field with no accessible binder, allow the restricted query
   `self.field.type` in a member type annotation. Resolve its declared type after
   substituting base arguments. Respect member visibility and diagnose a missing
   field or cyclic projection at the query. No instance access executes.
@@ -859,21 +912,21 @@ against existing callers. [Current class contracts][classes] · [PR
   type in the declaration. The `Settings` example uses `i32` for its fixed retry
   count. Programs that generated different member types from an arbitrary field
   collection lose that capability.
-- `Callable[[Request], Reply]` becomes `callable[[Request], Reply]`.
-  `Callable[..., Reply]` becomes `callable[..., Reply]`. Replacing the latter
+- `Callable[[Request], Reply]` becomes `callable![[Request], Reply]`.
+  `Callable[..., Reply]` becomes `callable![..., Reply]`. Replacing the latter
   with bare `callable` would discard useful information.
 - The current user-defined `MyTensor` declares `ROWS: Value[i32]` and
   `COLS: Value[i32]` in its template. Its caller already distinguishes
-  `MyTensor[i32, 2, 3]` from `MyTensor[i32, 3, 2]`. The proposed header
-  preserves that flat spelling. Inferring the dimensions from a constructor
-  tuple, initializing its shape field there, and recovering an exact promise
-  from a broad reference are proposed capabilities. [Current
-  definition][owned-tensor] · [Current caller][owned-caller]
+  `MyTensor[i32, 2, 3]` from `MyTensor[i32, 3, 2]`. The proposed
+  `MyTensor![i32, 2, 3]` keeps the same positional arguments. Inferring the
+  dimensions from a constructor tuple, initializing its shape field there, and
+  recovering an exact promise from a broad reference are proposed capabilities.
+  [Current definition][owned-tensor] · [Current caller][owned-caller]
 - A class using an integer without a backing field keeps that capability. An
-  instance of `Window[i32, 4]` returns `4` from `width()`. In the proposed
-  `class Window[T, N: Literal[i64]]`, the method body reads `return N`. A method
-  can forward the same binding in `Window[T, N]`. [Window declaration and
-  caller][window] · [Tensor arithmetic][tensor-at]
+  instance of `Window![i32, 4]` returns `4` from `width()`. In the proposed
+  `class Window![T, N: Literal[i64]]`, the method body reads `return N`. A
+  method can forward the same binding in `Window![T, N]`. [Window declaration
+  and caller][window] · [Tensor arithmetic][tensor-at]
 
 ## Open decisions
 
@@ -899,9 +952,9 @@ would establish whether the proposed contracts hold before acceptance.
 
 Signature-changing decorators, heterogeneous pipelines, relations between
 variable-rank shapes and key-specific result inference each need a caller of
-their own. Defer `tuple[T, ...]` to a separate decision. In Python it denotes
-one tuple containing zero or more elements of type `T`. The current fixed tuple
-`tuple[Rows, Cols]` contains exactly two elements. A shape tuple is one
+their own. Defer `tuple![T, ...]` to a separate decision. In Python it denotes
+one tuple containing zero or more elements of type `T`. The proposed fixed tuple
+`tuple![Rows, Cols]` contains exactly two elements. A shape tuple is one
 constructor argument. Ordinary `*args` forwards a sequence of arguments.
 [Current tuple fixture][tuple-fixture] · [Python tuple types][python-tuples]
 
@@ -945,6 +998,10 @@ constructor argument. Ordinary `*args` forwards a sequence of arguments.
 - 2026-12-10 — Corrected declaration headers and parameterized base types to use
   square brackets. Reserved angle brackets for explicit specialization in value
   expressions and documented how to migrate square-bracket constructors.
+- 2026-12-10 — Superseded the earlier delimiter choices with an outer `![` for
+  declarations, type applications, union annotations and explicit calls.
+  Specified ordinary brackets inside the context and preserved prefix negation
+  and indexed calls in value expressions.
 
 [baseline]: arxep-0001-arx-syntax.md
 [cpp-overload]: https://eel.is/c++draft/over.over
@@ -953,6 +1010,10 @@ constructor argument. Ordinary `*args` forwards a sequence of arguments.
 [indent]: arxep-0001-arx-syntax.md#source-files-and-modules
 [parser]:
   https://github.com/arxlang/arx/blob/50b68a33ed101595dc0065f0fb60ebf88684fd4c/packages/arx/src/arx/parser/core.py#L660-L714
+[union-parser]:
+  https://github.com/arxlang/arx/blob/50b68a33ed101595dc0065f0fb60ebf88684fd4c/packages/arx/src/arx/parser/types.py#L1067-L1116
+[negated-list]:
+  https://github.com/arxlang/arx/blob/50b68a33ed101595dc0065f0fb60ebf88684fd4c/packages/arx/tests/python/test_codegen_ast_output.py#L1366-L1382
 [base-parser]:
   https://github.com/arxlang/arx/blob/50b68a33ed101595dc0065f0fb60ebf88684fd4c/packages/arx/src/arx/parser/declarations.py#L335-L365
 [postfix-parser]:
