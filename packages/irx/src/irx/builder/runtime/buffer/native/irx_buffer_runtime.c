@@ -122,6 +122,9 @@ int32_t irx_buffer_owner_retain(irx_buffer_owner_handle* owner) {
   if (owner->refcount <= 0) {
     return irx_buffer_set_error("cannot retain a released buffer owner");
   }
+  if (owner->refcount == INT64_MAX) {
+    return irx_buffer_set_error("buffer owner refcount overflow");
+  }
   owner->refcount += 1;
   irx_buffer_error = "";
   return 0;
