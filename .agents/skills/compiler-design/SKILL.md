@@ -19,9 +19,20 @@ parser modules in `packages/arx/src/arx/parser/` (mixins composed by
 `parser/__init__.py`). Arx uses **two-space significant indentation**. All
 committed `.x` modules require a Douki module docstring at line 1.
 
-When adding syntax, check manifest → tokenization → parser → ASTx model. Don't
-silently emit a generic ASTx object or discard a token just because later stages
-are incomplete. Use `LexerError` or `ParserException` with trusted locations.
+For new or changed syntax, check manifest → tokenization → parser → ASTx model.
+Use `LexerError` or `ParserException` with trustworthy locations. Never discard
+unsupported input or hide it in a generic ASTx placeholder.
+
+Prefer the most specific ASTx structure the parser can determine from the
+syntax. Preserve the construct, grouping and operand roles even when the target
+is unknown. For example, `f(a=1)` is a call with a keyword argument. Emitting
+only an identifier would lose that information. Leave questions that require
+name or type resolution to `irx.analysis`, including whether the target is a
+function, a class or another callable and whether the call is valid.
+
+Check the ASTx shape without running analysis. Verify that the parser rejects
+malformed syntax such as `f(a=1, 2)` at `2`. Separately check that a well-formed
+call fails semantic analysis when `f` resolves to an integer.
 
 ## Stage 2 — ASTx → IRx semantic meaning
 

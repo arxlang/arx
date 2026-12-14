@@ -13,6 +13,15 @@ diagnostics.** Apply [minimal-change](../minimal-change/SKILL.md). Consult
 change, and [compiler-design](../compiler-design/SKILL.md) when syntax or
 compiler-stage contracts change.
 
+## Prefer syntax the parser can distinguish
+
+For new or changed syntax, look for the shortest input with competing readings.
+Prefer a grammar the parser can disambiguate using tokens, precedence and
+grammatical context whenever a clear, ergonomic spelling exists. If a
+distinction depends on names or types, explain what the parser can recognize and
+what semantic analysis must resolve. For example, keep the familiar `name(...)`
+form when functions and constructors share the same call syntax.
+
 ## Decide the smallest useful public behavior
 
 1. Express the user's common task in short `.x` code using **currently
