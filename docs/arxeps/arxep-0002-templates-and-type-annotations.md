@@ -142,6 +142,25 @@ For a write that works for every element type, use
 `fn replace![T](box: Box![T], value: T) -> none` and assign `box.item = value`.
 A failed narrowing leaves the box and its aliases untouched.
 
+**Generic storage is invariant.** For a given generic class, assignment between
+fully specified specializations requires identical type arguments after alias
+resolution. Mutable collections follow the same rule, including nested types.
+With `ints: Box![i32] = Box(7)`, the assignment `wide: Box![i64] = ints` is a
+build-time error even though an individual `i32` can widen to `i64`. Writing a
+large `i64` through `wide` would violate the original box. Likewise, a
+`list![Dog]` cannot be assigned to `list![Animal]` even if `Dog` derives from
+`Animal`: an alias could insert a different animal. A separate, explicitly
+constructed list of animals is valid. `Box![Any]` is a concrete specialization,
+not the bare `Box` view.
+
+Ordinary inheritance is unaffected: a derived class can satisfy its declared
+specialized base after substitution. A bare or partially specified view may hide
+arguments, as with `MyTensor![i32]`, but cannot change a known argument, grant
+additional mutation rights or implicitly copy the value. These rules are
+independent of the input and result variance of callable signatures. An
+individual compatible handler can enter a registry; that does not make two
+differently typed mutable registries assignable.
+
 **A method can introduce one more type.** In this proposed addition to
 `Box![Item]`, the argument to `convert` has the enclosing class's `Item`. The
 callback's result determines the method's `Out`.
@@ -666,6 +685,21 @@ descriptors, as do specializations with different arguments. A type operand such
 as `cast(value, Item)` refers to the bound type. [Descriptor
 fixture][descriptors]
 
+**Specialization identity survives a wider view.** A class specialization is
+identified by its declaring class and canonical arguments, including bound
+literals, not by its LLVM layout. For the migrated `Window` fixture,
+`window: Window = Window![i32, 4](7)` must still return `4` from
+`window.width()`, even though `N` is not stored as a user-declared field.
+`cast(window, Window![i32, 4])` recovers the same instance; recovery as
+`Window![i32, 2]` raises `TypeError`. A statically established conflicting
+argument is instead a build-time error. The compiler must retain the evidence
+for hidden arguments, selected implementation and final cleanup across
+assignment, calls, returns and storage in `Any`. Widening never retags or
+reconstructs an object. All aliases observe the original object and final
+release occurs once. Runtime shape evidence may be carried by an instance; this
+does not require emitting a new LLVM specialization for every runtime extent.
+[Window fixture][window]
+
 A method can use enclosing class parameters and its own fresh parameters. A
 sibling method cannot see those fresh names. Diagnose an out-of-scope name at
 its reference. Reject a value parameter or inner type parameter that hides an
@@ -682,6 +716,34 @@ then widens the result. Conflicting concrete bindings fail during analysis. An
 `auto` destination preserves known literal dimensions. An empty type argument
 list `Box![]` is invalid. Ordinary constructor and method parameters do not
 implicitly become annotation slots. [Numeric inference][numeric]
+
+**Repeated parameters bind once across the whole signature.** In inference, each
+concrete occurrence of a type parameter must agree with its other occurrences,
+including inside parameterized types. Do not widen conflicting inferred types to
+find a common binder. An explicitly selected type parameter may use the ordinary
+argument conversion rules, but cannot change an invariant container or class
+specialization. For a literal parameter, each occurrence must supply the same
+integer in its declared domain. Check all known conflicts during analysis. When
+literal evidence is available only at runtime, evaluate operands once in
+ordinary call order and check all required equalities during argument binding,
+before entering the callee. A failed check raises `TypeError`; argument
+evaluation effects are not undone. The result uses that same binding, rather
+than independently inferring a new one. For example, extend the fixed-rank
+`MyTensor` above with this consumer:
+
+```arx
+fn shared_extent![N: Literal[i32]](
+  left: MyTensor![i32, 2, N],
+  right: MyTensor![i32, N, 2]
+) -> i32:
+  return N
+```
+
+`shared_extent(MyTensor(7, (2, 3)), MyTensor(7, (3, 2)))` returns `3`. Replacing
+the second shape with `(4, 2)` is a build-time error; if those extents arrive
+from input instead, the mismatch raises `TypeError` before the body. This is the
+same equality rule as `tuple![N, N]` applied across arguments. General
+arithmetic constraints on dimensions and variadic templates are not required.
 
 **The parser determines where a type context begins and ends.** The opening
 delimiter consists of adjacent `!` and `[` characters. A space, comment or
@@ -737,15 +799,22 @@ fn nochange(value: ![i16 | i32]) -> ![i16 | i32]:
   return value
 
 
-fn preserve![T: i16 | i32](value: T) -> T:
+fn preserve![T: SmallInt](value: T) -> T:
   return value
 ```
 
 Both parameter and result of `nochange` could be written `SmallInt`. Its body
 returns its input, while its signature permits either member as the result for
 either input. The signature of `preserve` connects input and result through the
-same `T`. An `i16` argument binds `T` to `i16`. [Current union
-parser][union-parser]
+same `T`. A union alias used as a bound is equivalent to the inline
+`T: i16 | i32`; resolve the alias to its alternatives before checking
+membership. An `i16` argument binds `T` to `i16`, an `i32` argument binds it to
+`i32`, and an `i64` argument fails at build time. A finite union bound selects
+one member, not the entire union or an implicitly convertible type. An
+unrestricted type parameter can still explicitly select a union as a type
+argument. This preserves the existing distinction between a bound and a type
+argument. [Current union parser][union-parser] · [Type bound
+membership][type-bound-membership]
 
 A class header can open two independent type contexts on one line. In
 `class Flipped![Left, Right](Pair![Right, Left]):`, the first list declares two
@@ -781,6 +850,22 @@ under that name. Additional defaulted parameters are compatible when all
 promised calls still work. [Current keyword fixture][keywords] · [Python
 callable assignability][callables]
 
+Passing modes are part of the callable promise, including when the input type is
+a nested specialization. For a function `fn count(values: &list![i32]) -> i64`
+returning `len(values)`, the matching annotation is
+`callable![[&list[i32]], i64]`. The by-value `callable![[list[i32]], i64]` and
+exclusive-borrow `callable![[&&list[i32]], i64]` annotations cannot bind that
+function. A shared borrow (`&`) and exclusive borrow (`&&`) keep their ordinary
+access and lifetime rules. A call through a supported borrowed signature must
+acquire and release the same loan as a direct call, including on failure. A
+stored callable may retain an owned receiver but cannot extend a borrow's
+lifetime by erasing its signature or storing it in `Any`. A known unsupported
+indirect borrow must be diagnosed at binding or analysis; a dynamically selected
+target must be checked before entry, never lowered as a by-value call. The
+current borrowed callable fixture rejects such conversions. Supporting them
+requires evidence at the native boundary, not just accepting the annotation.
+[Borrowed callable diagnostic][borrowed-callable]
+
 At registration or replacement, reject statically incompatible handlers during
 semantic analysis. When the source is a bare callable selected at runtime, check
 its retained signature before publishing a stronger entry. A failed replacement
@@ -795,6 +880,35 @@ containing `7` fails an `i32` recovery with `TypeError`. To request numeric
 conversion, recover the `i64` first, then use the ordinary numeric cast. Nominal
 subtypes satisfy their base class. Retained `none` satisfies a type admitting
 `none`. Recovery as `Reply` fails.
+
+**Cast inside templates.** Determine the operation after substituting the
+statically selected type arguments for the source and target types. Between
+concrete numeric types, `cast` retains ordinary checked numeric conversion
+rules. A statically `Any` operand cast to a non-`Any` type instead requires
+checked recovery of the retained type; it is not a request to perform a numeric
+conversion based on the runtime tag. There is no implicit second conversion. A
+generic body uses the same rule as an equivalent non-generic body. For example:
+
+```arx
+fn convert![Source, Target](value: Source) -> Target:
+  return cast(value, Target)
+
+
+fn cast_examples() -> none:
+  wide: i64 = 7
+  raw: Any = wide
+  narrow: i32 = convert![i64, i32](wide)
+  assert narrow == 7
+  recovered: i64 = convert![Any, i64](raw)
+  assert cast(recovered, i32) == 7
+```
+
+`convert![Any, i32](raw)` raises `TypeError`, just like `cast(raw, i32)`. The
+explicit `Any` binding is not re-inferred as `i64` from the payload. An
+unsupported concrete cast is a semantic error for that specialization; an
+out-of-range numeric conversion follows the ordinary numeric error contract.
+This avoids adding another cast form while keeping recovery distinct from
+conversion. [Numeric casts][numeric-casts]
 
 The order of checks is observable in
 `reply: Reply = hooks[path](make_request())`.
@@ -966,6 +1080,16 @@ would establish whether the proposed contracts hold before acceptance.
    original entry again. A missing key must fail before argument evaluation. A
    list alone cannot demonstrate this lookup and lifetime contract.
 
+Include near misses for the clarified contracts when evaluating these examples:
+reject a write through a differently specialized alias; recover an owned
+`Window` through a broad view and observe its original width and final release;
+compare numeric conversion with `Any` recovery inside the same generic body;
+reject unequal known repeated dimensions and check runtime mismatches before
+entry; distinguish a union alias bound from an unrestricted union argument; and
+check passing modes and loan cleanup or reject an unsupported indirect call
+before target entry. These are proposed acceptance cases, not evidence that the
+implementation already supports them.
+
 ## Future work
 
 Variadic template parameters (type, literal and signature packs) and pack
@@ -978,10 +1102,18 @@ tuple is one constructor argument. Ordinary `*args` forwards a sequence of
 arguments. [Current tuple fixture][tuple-fixture] · [Python tuple
 types][python-tuples]
 
+Configurable variance, anonymous axis wildcards and binding an unspecialized
+generic function as a first-class callable are deferred. Use an ordinary
+concrete function wrapper for the latter in the meantime. This does not defer
+ordinary callable values with an already concrete signature, including bound
+methods of specialized classes. Native-binding generalization and retiring `.xi`
+files are separate work and are not prerequisites for this proposal.
+
 ## Discussions
 
 - [Draft proposal review, PR #313][review]
 - [Type promises and input-first callables, PR #317][promise-review]
+- [Deferral of variadic template parameters, PR #321][pack-deferral]
 - [Issue #297, existing templates and callable design][issue]
 - The proposal is open for discussion. A final call has not been announced.
 
@@ -1025,6 +1157,9 @@ types][python-tuples]
 - 2026-12-14 — Deferred all variadic template parameters, including literal
   dimension packs. Distinguished the built-in rank-independent tensor view from
   user-defined packs and recorded the `Volume` migration tradeoff.
+- 2026-12-14 — Clarified invariant generic storage, specialization identity,
+  consistent parameter binding, union alias bounds, casts after substitution and
+  callable passing modes.
 
 [baseline]: arxep-0001-arx-syntax.md
 [cpp-overload]: https://eel.is/c++draft/over.over
@@ -1068,6 +1203,7 @@ types][python-tuples]
 [pack-review]: https://github.com/arxlang/arx/pull/312
 [review]: https://github.com/arxlang/arx/pull/313
 [promise-review]: https://github.com/arxlang/arx/pull/317
+[pack-deferral]: https://github.com/arxlang/arx/pull/321
 [issue]: https://github.com/arxlang/arx/issues/297
 [pep695]: https://peps.python.org/pep-0695/
 [typing]:
@@ -1100,3 +1236,9 @@ types][python-tuples]
   https://github.com/arxlang/arx/blob/50b68a33ed101595dc0065f0fb60ebf88684fd4c/packages/arx/tests/arx/test_tuples.x#L55-L79
 [callables]: https://typing.python.org/en/latest/spec/callables.html
 [python-tuples]: https://typing.python.org/en/latest/spec/tuples.html
+[type-bound-membership]:
+  https://github.com/arxlang/arx/blob/055346e6a9a1e06315c4b0f7add2e62098355069/packages/irx/src/irx/analysis/type_bounds.py#L22-L48
+[borrowed-callable]:
+  https://github.com/arxlang/arx/blob/055346e6a9a1e06315c4b0f7add2e62098355069/packages/arx/tests/python/test_function_values.py#L302-L346
+[numeric-casts]:
+  https://github.com/arxlang/arx/blob/055346e6a9a1e06315c4b0f7add2e62098355069/docs/arx/specification.md#L104-L109
