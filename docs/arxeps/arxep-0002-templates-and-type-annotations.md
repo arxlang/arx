@@ -592,22 +592,22 @@ spelling is `tensor![i32, ...]` with the same restriction to parameter
 positions. [Built-in tensor fixture][tensor] · [Tensor parameter
 rule][tensor-parameter]
 
-The proposed equivalent for the existing user-defined `Volume` applies to a
-parameter receiving an already constructed volume. Keep its literal dimension
-pack, which distinguishes an empty shape from an unreported shape:
+That built-in tensor spelling is an existing rank-independent parameter view,
+not a rule for declaring or expanding variadic user-defined templates.
 
-| Parameter          | What it can receive                                                                                           |
-| ------------------ | ------------------------------------------------------------------------------------------------------------- |
-| `Volume![i8]`      | A scalar with rank zero and one stored element.                                                               |
-| `Volume![i8, 0]`   | A rank-one volume with a single axis of length zero and no elements.                                          |
-| `Volume![i8, ...]` | Either of those or any other rank with element type `i8`. The callee can read the instance's immutable shape. |
+For a user-defined arbitrary-rank volume, a library could instead declare one
+type parameter and accept the dimensions as an ordinary integer sequence in the
+constructor. Retain an immutable shape, validate nonnegative extents and the
+checked extent product, and require the input length to match. An empty shape
+has rank zero and one element; a shape containing one zero extent has rank one
+and no elements. Neither is an unknown shape.
 
-For example, `fn rank_of(v: Volume![i8, ...]) -> i64` can `return v.rank()`. The
-marker stands for the whole final dimension pack in a parameter view. It
-supplies no construction dimensions, cannot mix with individual extents and does
-not change the concrete specialization. Keep the literal pack until a
-replacement can express both exact and rank-independent consumers. [Volume
-definition][volume] · [Rank-zero caller][scalar-volume]
+In this alternative, `Volume![i8]` promises the element type, not the rank.
+Consumers needing an exact shape can use a fixed-rank class such as `MyTensor`
+or check the runtime shape explicitly. This proposal does not introduce `*DIMS`
+or a `Volume![i8, ...]` parameter view. The existing pack-based fixture requires
+a deliberate migration. [Volume definition][volume] · [Rank-zero
+caller][scalar-volume]
 
 **Use both types together.** An application can ask an endpoint for the initial
 value and keep the dimensions as ordinary named arguments.
@@ -641,6 +641,13 @@ template pack.
 function name declares scoped parameters. Its matching `]` ends that context.
 Each parameter or result annotation then starts afresh. The following entries
 are written inside a declaration list such as `class Box![Item: Type]`.
+
+Template declarations have a fixed number of named slots, subject to the
+optional-slot and default rules above. Variadic template parameters and pack
+expansion are outside this proposal: `*ARGS`, `**KWARGS` and
+`*DIMS: Literal[i64]` are not supported declarations in the proposed grammar.
+Ordinary function parameters `*args` and `**kwargs` and their call-site
+unpacking remain distinct, supported constructs.
 
 | Declaration            | Argument at use               | Meaning                                                                                                 |
 | ---------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------- |
@@ -840,7 +847,10 @@ integer supplied at construction. The caller can then write `2` directly.
 - **Keep the existing template language.** Explicit references let an author
   distinguish a value and a type parameter with the same name. They also support
   value specializations and static pack lookups. The cost is visible in every
-  mention of `Item` in the original box.
+  mention of `Item` in the original box. Retaining literal packs would also
+  preserve exact arbitrary-rank type identities in `Volume`. A runtime shape
+  avoids general pack binding and expansion but shifts exact-shape checks to the
+  library and its consumers. Fixed-rank literal slots remain available.
 - **Mark explicit calls only.** An annotation such as `list[callable[..., i32]]`
   would keep its current bracket convention. An explicit call would still use
   `f![T](x)`. Marking every outer type context gives readers the same opener in
@@ -922,6 +932,14 @@ against existing callers. [Current class contracts][classes] · [PR
   dimensions from a constructor tuple, initializing its shape field there, and
   recovering an exact promise from a broad reference are proposed capabilities.
   [Current definition][owned-tensor] · [Current caller][owned-caller]
+- The existing `@<T, *DIMS: Value[i64]>` declaration of `Volume` relies on a
+  variadic literal pack. No replacement pack declaration is proposed. Moving
+  dimensions to ordinary constructor data would preserve shape validation but
+  lose arbitrary-rank shape identity in the static type. Migrate affected
+  callers and prove rank-zero, zero-extent and nonempty shape behavior before
+  retiring the existing implementation. Consumers requiring exact static shapes
+  need a fixed-rank contract or a separately designed replacement. [Volume
+  definition][volume] · [Rank-zero caller][scalar-volume]
 - A class using an integer without a backing field keeps that capability. An
   instance of `Window![i32, 4]` returns `4` from `width()`. In the proposed
   `class Window![T, N: Literal[i64]]`, the method body reads `return N`. A
@@ -950,13 +968,15 @@ would establish whether the proposed contracts hold before acceptance.
 
 ## Future work
 
-Signature-changing decorators, heterogeneous pipelines, relations between
-variable-rank shapes and key-specific result inference each need a caller of
-their own. Defer `tuple![T, ...]` to a separate decision. In Python it denotes
-one tuple containing zero or more elements of type `T`. The proposed fixed tuple
-`tuple![Rows, Cols]` contains exactly two elements. A shape tuple is one
-constructor argument. Ordinary `*args` forwards a sequence of arguments.
-[Current tuple fixture][tuple-fixture] · [Python tuple types][python-tuples]
+Variadic template parameters (type, literal and signature packs) and pack
+expansion are deferred. Signature-changing decorators, heterogeneous pipelines,
+relations between variable-rank shapes and key-specific result inference each
+need a caller of their own. Defer `tuple![T, ...]` to a separate decision. In
+Python it denotes one tuple containing zero or more elements of type `T`. The
+proposed fixed tuple `tuple![Rows, Cols]` contains exactly two elements. A shape
+tuple is one constructor argument. Ordinary `*args` forwards a sequence of
+arguments. [Current tuple fixture][tuple-fixture] · [Python tuple
+types][python-tuples]
 
 ## Discussions
 
@@ -1002,6 +1022,9 @@ constructor argument. Ordinary `*args` forwards a sequence of arguments.
   declarations, type applications, union annotations and explicit calls.
   Specified ordinary brackets inside the context and preserved prefix negation
   and indexed calls in value expressions.
+- 2026-12-14 — Deferred all variadic template parameters, including literal
+  dimension packs. Distinguished the built-in rank-independent tensor view from
+  user-defined packs and recorded the `Volume` migration tradeoff.
 
 [baseline]: arxep-0001-arx-syntax.md
 [cpp-overload]: https://eel.is/c++draft/over.over
