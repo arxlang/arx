@@ -13,13 +13,14 @@ diagnostics.** Apply [minimal-change](../minimal-change/SKILL.md). Consult
 change, and [compiler-design](../compiler-design/SKILL.md) when syntax or
 compiler-stage contracts change.
 
-## Check for ambiguity before adopting syntax
+## Prefer syntax the parser can distinguish
 
-For new or changed syntax, look for the shortest input that could also match
-another rule. Show how the parser selects one reading using tokens, precedence
-or grammatical context alone. If choosing a parse requires name resolution or
-type information, revise the grammar or spelling before implementation. A single
-parse can still have different meanings under different bindings.
+For new or changed syntax, look for the shortest input with competing readings.
+Prefer a grammar the parser can disambiguate using tokens, precedence and
+grammatical context whenever a clear, ergonomic spelling exists. If a
+distinction depends on names or types, explain what the parser can recognize and
+what semantic analysis must resolve. For example, keep the familiar `name(...)`
+form when functions and constructors share the same call syntax.
 
 ## Decide the smallest useful public behavior
 
