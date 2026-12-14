@@ -19,9 +19,18 @@ parser modules in `packages/arx/src/arx/parser/` (mixins composed by
 `parser/__init__.py`). Arx uses **two-space significant indentation**. All
 committed `.x` modules require a Douki module docstring at line 1.
 
-When adding syntax, check manifest → tokenization → parser → ASTx model. Don't
-silently emit a generic ASTx object or discard a token just because later stages
-are incomplete. Use `LexerError` or `ParserException` with trusted locations.
+For new or changed syntax, check manifest → tokenization → parser → ASTx model.
+The lexer produces tokens and reports `LexerError` at the offending input. **The
+Arx parser must resolve all grammatical ambiguity.** Emit one ASTx structure
+that captures the construct, grouping and operand roles. Never discard
+unsupported input or ask IRx to reparse tokens, choose between parses or
+reinterpret a placeholder after resolving names or types.
+
+Verify the boundary with parser tests that run without semantic analysis. Assert
+the ASTx shape for a valid form and a `ParserException` with a trustworthy
+location for a nearby malformed form. For example, parse `f(a=1)` with an
+`astx.KeywordArgument` even if `f` is unresolved. Reject `f(a=1, 2)` in the
+parser. Only `irx.analysis` checks whether `f` accepts the keyword `a`.
 
 ## Stage 2 — ASTx → IRx semantic meaning
 

@@ -13,6 +13,14 @@ diagnostics.** Apply [minimal-change](../minimal-change/SKILL.md). Consult
 change, and [compiler-design](../compiler-design/SKILL.md) when syntax or
 compiler-stage contracts change.
 
+## Check for ambiguity before adopting syntax
+
+For new or changed syntax, look for the shortest input that could also match
+another rule. Show how the parser selects one reading using tokens, precedence
+or grammatical context alone. If choosing a parse requires name resolution or
+type information, revise the grammar or spelling before implementation. A single
+parse can still have different meanings under different bindings.
+
 ## Decide the smallest useful public behavior
 
 1. Express the user's common task in short `.x` code using **currently
