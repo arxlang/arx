@@ -1,98 +1,119 @@
 ---
 name: implementation-planning
 description:
-  Plan a feasible one-week Arx implementation or refactor with small, reviewable
-  acceptance-driven steps. Use for plans, milestones and work breakdowns.
+  Plan Arx features and refactors. Use for implementation plans, roadmaps,
+  milestone breakdowns and revisions that need concrete edits, dependencies and
+  acceptance checks.
 ---
 
-# Plan a one-week, reviewable implementation
+# Plan a reviewable Arx change
 
-**Use when the user asks for a plan, milestones, a feature breakdown, or
-substantial refactoring.** For a straightforward fix, a formal plan may be
-unnecessary. Always apply [minimal-change](../minimal-change/SKILL.md).
+Apply [minimal-change](../minimal-change/SKILL.md). Planning alone is read-only.
+Return the plan in the conversation unless the user requests another
+destination.
 
-## Planning protocol
+## Start with the caller
 
-1. **Goal:** In one or two sentences, state precisely what changes for the
-   user/developer.
-2. **Current implementation:** Read the relevant existing code, tests, and
-   project contracts; identify what can be reused. Don't propose replacements
-   before investigating.
-3. **Done means:** List 2–5 observable acceptance criteria, including critical
-   correctness/safety behavior.
-4. **Smallest vertical slice:** Include all necessary compiler stages for the
-   supported behavior, but nothing unrequested. Consider affected package
-   callers and native ABI dependencies.
-5. **Execution:** Provide a short ordered sequence, normally 3–7 implementation
-   steps. Group work by meaningful implementation outcome, not by trivial file
-   operations.
-6. **Verification:** Name the _existing_ tests/checks that prove success and any
-   truly missing regression coverage. Do not plan benchmarks, documentation
-   files, CI jobs, or new task infrastructure unless necessary.
-7. **Risks and omissions:** Identify only immediate blockers and intentionally
-   excluded work.
+1. Show a real user input and expected result. Change one detail to expose a
+   failure or boundary. For a refactor, name the behavior that must survive.
+2. Cite the code and workflow revisions. Read the applicable proposal, prior
+   decisions and remaining milestones. Trace the caller through the owning code
+   and tests. Separate verified support, proposed behavior and unknowns. Plan
+   only the gap. If nothing is missing, show the evidence and stop.
+3. Challenge the decision most likely to cause rework. Try a second caller that
+   would distinguish the proposed design from the simplest alternative. Explain
+   the trade-off and recommend one. Run the smallest feasible probe early. If
+   blocked, give the possible outcomes and what each would change. Ask about
+   material unresolved choices and state reversible assumptions.
+4. Pair each acceptance criterion with a check and the assertion that would fail
+   if the contract broke. Reuse existing tests or specify the smallest missing
+   case. Use [testing-standards](../testing-standards/SKILL.md) to cover the
+   responsible layer and a real downstream caller. Distinguish planned checks,
+   observed results and checks blocked by missing access or tools.
 
-## Mapping work across milestones
+## Choose the scope
 
-For a multi-milestone change, use the
-[repository workflow](../../../AGENTS.md#milestone-implementation-workflow). Map
-every affected file and every class, function or method to the milestone that
-adds, changes, moves or removes it. Include the proposed signature for changed
-interfaces, the first real caller, later consumers and the test that proves the
-handoff. Include manifests, fixtures and other files without callables. Function
-bodies can wait for implementation.
+- **Small fix.** A paragraph covering the cause, edit and regression check
+  usually suffices.
+- **One PR.** Give the goal, baseline, acceptance checks, ordered edits and
+  exclusions. Name the affected paths and symbols. Target one week by default,
+  up to two for a broader request. Choose the first useful end-to-end result if
+  the whole change is larger. Mark later work as follow-up unless requested. Do
+  not invent estimates.
+- **Roadmap.** Cover the full requested outcome and respect the user's PR
+  boundaries. Show what each milestone delivers, what it needs and how to verify
+  it. Add the file and symbol detail below for an implementation plan.
 
-Read the map across milestones before proposing the first PR. If a later step
-would discard an earlier representation, parameter or helper, choose the durable
-contract now or defer that work until its first consumer. Record an unavoidable
-migration once, together with its completion condition.
+## Build a multi-milestone plan
 
-## Timebox and milestone policy
+Follow the
+[repository workflow](../../../AGENTS.md#milestone-implementation-workflow).
+Work backward from the final caller, then present the work in dependency order.
 
-Target **one week**. Two weeks is a maximum default, only for a genuinely
-broader requested change. One milestone can represent one complete PR; don't
-divide a small PR into 10 milestones with dozens of subtasks.
+1. **Map dependencies.** Give milestones stable IDs. For each dependency, name
+   the result the next step consumes. Show which work can proceed independently,
+   which decisions block it and where branches rejoin. Use a diagram only if it
+   clarifies the order. Break cycles by moving a shared interface into the first
+   PR that uses it or splitting the dependent behavior.
+2. **Define shared interfaces once.** Record the owning path, symbol, signature
+   with defaults and return, producer, first caller and later consumers. Mark
+   proposed symbols explicitly. Specify identity, errors, ownership and lifetime
+   where they cross boundaries. Reference this entry from each milestone.
+3. **Assign migrations.** Give each replacement or deletion one owner and a
+   check that permits retirement. Account for downstream callers, fixtures,
+   examples, manifests, packaging and tools. When two milestones touch the same
+   symbol, explain what each contributes. Defer helpers and parameters until
+   their first use. Name the PR that switches public behavior and check what
+   existing callers will see after each merge.
 
-If the smallest _correct_ solution needs longer than two weeks, find the first
-self-contained and useful deliverable (e.g. one supported Arrow kernel through
-semantic analysis and compiled execution), clearly mark unsupported cases, and
-present subsequent work as optional follow-up—not as tasks silently approved in
-the current scope. Never call parser-only or ASTx-only support "feature
-complete."
+Use this outline for each implementation milestone. Omit empty items.
 
-## Output format
+- **Outcome and prerequisites.** Name the observable result, required decisions
+  and predecessor outputs. Say which cases remain unsupported.
+- **Ordered edits.** Map each affected path to the classes, functions and
+  methods to add, change, move or remove. Include files without symbols. Group
+  edits by behavior across the necessary stages. Leave function bodies for
+  implementation.
+- **Verification and handoff.** Give the exact test or command, expected result
+  or diagnostic, earlier cases to rerun and contract the next milestone may rely
+  on. Parser success alone cannot establish executable support.
 
-```markdown
-## Goal
+## Example of a shared contract
 
-<one sentence>
-## Acceptance criteria
-- <observable behavior>
-## Implementation
-1. <concrete code change with ownership>
-2. <necessary integration>
-3. <verification>
-## Risks / out of scope
-<only when meaningful>
+When refactoring keyword binding, sorting expressions by parameter before
+evaluating them can reorder side effects even if the return value is correct.
+
+In `packages/irx/src/irx/`, trace `analysis/validation.py::validate_call`
+through `ResolvedCallArguments` in `analysis/resolved_nodes.py` to
+`FunctionVisitorMixin.lower_bound_call_arguments` in
+`builder/lowering/functions.py`. Preserve source evaluation order independently
+of parameter positions.
+
+```bash
+pytest -q packages/arx/tests/python/test_keyword_calls.py \
+  -k 'keyword_metadata_preserves_source_order or invalid_keywords_fail_semantically'
 ```
 
-For small tasks, omit headings and use a short paragraph instead. Avoid Gantt
-charts, oversized status matrices, new plan files, invented estimates,
-exhaustive alternate designs, and reviews of unrelated architecture.
+For `f(c=9, a=2)`, the metadata test expects evaluations `[9, 2]`, slots
+`(2, 0)` and a default at slot 1. Supplying `a` twice must fail analysis. The
+metadata test also verifies LLVM IR. To catch reordered side effects, run
+`test_keyword_and_default_evaluation_order` in the same file. It must print 9,
+2, 3 for the first call, with the default evaluated last.
 
-## Example
+Now check an indirect call. In `analysis/validation.py`,
+`validate_indirect_call` defers omitted defaults to the target. Run
+`arx test packages/arx/tests/arx/test_functions.x -k test_captured_parameters`.
+The two targets share a call shape but must return 10 and 20 respectively.
+Storing the first default on the shared signature would break the second call.
 
-Request: "Move import type resolution out of Arx codegen."
+## Review the sequence
 
-Good: inspect existing `irx.analysis` semantic plans; move **only** the
-remaining resolution to its owning layer; adapt `arx/codegen.py` to consume
-metadata; run affected analysis and compiled tests. Likely one PR.
+Walk the plan forward. Each step must be verifiable using only its prerequisites
+and its own changes. Check that every acceptance case has an owner and that the
+integrated result proves the original workflow. Keep unresolved decisions beside
+the first step they block.
 
-Bad: redesign the whole compiler pipeline, create an adapter framework, add 12
-integration suites, benchmark all backends, and rewrite the architecture docs.
-
-## While executing
-
-Reassess whether the result already meets acceptance criteria. Stop rather than
-inventing new milestones. State new substantial work as a decision for the user,
-not an automatic extension.
+When resuming, compare merged signatures and tests with the plan. If they
+differ, explain why and reconcile the affected callers, checks and remaining
+milestones before relying on the change. Stop when the requested outcome is
+covered.
