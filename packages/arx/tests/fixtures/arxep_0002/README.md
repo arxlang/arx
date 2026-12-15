@@ -3,10 +3,11 @@
 [M0 of #323](https://github.com/arxlang/arx/issues/323#issuecomment-7717592713)
 uses the
 [code and workflow at 20e3121](https://github.com/arxlang/arx/tree/20e3121d8546369ff32676fbfaf2ae8a2507fae9),
-including the work completed in #297. The
+including the work completed in #297. The author accepted the
 [proposal](../../../../../docs/arxeps/arxep-0002-templates-and-type-annotations.md)
-is Draft. The [review process](../../../../../docs/arxeps/workflow.md) still
-needs a final call and a recorded decision. No accepted revision exists yet.
+for implementation in [PR #325](https://github.com/arxlang/arx/pull/325). The
+`![` spelling remains in the design pending a
+[syntax review](../../../../../docs/arxeps/arxep-0002-templates-and-type-annotations.md#future-work).
 
 Run `pytest packages/arx/tests/python/test_arxep_0002.py` with Clang on PATH.
 Each program uses the existing compiler, verifies LLVM and executes a linked
