@@ -30,6 +30,8 @@ contracts below and read the entries relevant to the change.
 - [Planning](.agents/skills/implementation-planning/SKILL.md) and
   [implementation](.agents/skills/implement-feature/SKILL.md). Apply
   [minimal change](.agents/skills/minimal-change/SKILL.md) to implementation.
+- [Elephant-Goldfish review](.agents/skills/arx-egm-review/SKILL.md) when
+  explicitly requested for an ArxEP or implementation plan before coding
 - [Testing](.agents/skills/testing-standards/SKILL.md),
   [CI failures](.agents/skills/ci-debug/SKILL.md), and
   [PR review](.agents/skills/pr-review/SKILL.md)

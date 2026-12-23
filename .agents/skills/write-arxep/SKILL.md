@@ -42,6 +42,10 @@ document structure.
    from its index or sidebar. Apply the repository pre-push gate when
    publishing. Report any checks that could not run.
 
+If the user requests [Elephant-Goldfish review](../arx-egm-review/SKILL.md),
+compare the fresh reader's account of the proposal with the intended behavior
+before requesting a decision.
+
 Leave a new proposal in Draft. Record an actual review or acceptance decision
 only when it has occurred under the workflow. A request to draft a proposal
 authorizes writing it; opening a PR, starting the final call and changing
