@@ -30,8 +30,8 @@ contracts below and read the entries relevant to the change.
 - [Planning](.agents/skills/implementation-planning/SKILL.md) and
   [implementation](.agents/skills/implement-feature/SKILL.md). Apply
   [minimal change](.agents/skills/minimal-change/SKILL.md) to implementation.
-- [Elephant-Goldfish review](.agents/skills/arx-egm-review/SKILL.md) when
-  explicitly requested for an ArxEP or implementation plan before coding
+- [Elephant-Goldfish review](.agents/skills/arx-egm-review/SKILL.md) by default
+  for substantive ArxEPs, roadmaps and implementation plans
 - [Testing](.agents/skills/testing-standards/SKILL.md),
   [CI failures](.agents/skills/ci-debug/SKILL.md), and
   [PR review](.agents/skills/pr-review/SKILL.md)
@@ -53,6 +53,9 @@ contracts below and read the entries relevant to the change.
 
 Apply this approach to every implementation:
 
+- Before coding from a plan or starting a milestone, apply the
+  [design review rules](.agents/skills/arx-egm-review/SKILL.md). Reuse relevant
+  review evidence when the plan and its assumptions still hold.
 - Be objective and concise. Read the current plan and local implementation,
   identify the requested milestone's scope and acceptance criteria, and deliver
   the smallest complete, correct change that satisfies them.

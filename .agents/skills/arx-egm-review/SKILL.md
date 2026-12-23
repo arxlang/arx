@@ -1,19 +1,57 @@
 ---
 name: arx-egm-review
 description:
-  Use only when the user requests Elephant-Goldfish Model (EGM) review of an
-  ArxEP or implementation plan. Check what a fresh reader can infer before
-  coding and verify findings against Arx.
+  Automatically decide when to run Elephant-Goldfish Model (EGM) review while
+  drafting or revising an ArxEP, roadmap or implementation plan, or starting a
+  milestone. Check the design with a fresh reader before coding.
 ---
 
 # Review an Arx design with Elephant-Goldfish
 
-The author knows the discussion. A fresh reviewer should be able to explain the
-decision from the document alone. Use the installed EGM plugin for this optional
-check. Keep ordinary planning, [PR review](../pr-review/SKILL.md) and CI
-independent of it.
+## Decide when to review
 
-## Set up once
+Check a draft before handoff and a plan before starting implementation or the
+next milestone. For each affected decision use the first matching rule. Start
+the selected review without waiting for the user to name EGM.
+
+1. Honor an explicit request to run, repeat, narrow or skip review.
+2. Skip purely editorial work, exploratory questions and code-only
+   [PR reviews](../pr-review/SKILL.md).
+3. Reuse completed reviews for sections whose decisions, relevant code and
+   acceptance criteria still match. Carry open findings forward. Recheck changed
+   assumptions and their dependents. A proposal review alone does not cover its
+   implementation plan.
+4. Review ArxEPs, roadmaps and multi-milestone plans by default. Review even a
+   single-PR plan if it changes observable behavior, crosses a compiler stage or
+   package boundary, or involves ownership, native ABI, data loss, migration or
+   an unresolved design trade-off.
+5. Skip routine local work with a settled contract. When the impact is unclear,
+   review the uncertain part.
+
+Correcting a typo in a roadmap needs no new review. Changing when a default
+argument runs does, even if the edit is one line. Keep the usual tests, code
+review and CI in either case.
+
+## Start the review
+
+Group the selected decisions into one focused review. Run the installed plugin
+when the host permits invocation and fresh reviewers, the target is a readable
+Markdown file and the task permits scratch reports. Some hosts require manual
+invocation. Never install a plugin, change host settings or approve a checkpoint
+automatically.
+
+If EGM cannot run, say why. If the user requires the plugin itself, report the
+blocker without substituting another review. Otherwise, for example when the
+plan is in chat or an issue comment, use one fresh, read-only reviewer when
+permitted. Pass only the plan or proposal, revision and necessary sources. Omit
+the drafting conversation. Ask the reviewer to restate the decision, look for a
+counterexample and identify a check that would expose it. Report this as an
+independent Arx review once complete. Keep read-only work in chat.
+
+If fresh context is unavailable, continue the normal Arx checks and disclose the
+gap. Never count a self-review as independent.
+
+## Manual setup
 
 Contributors can install the full [plugin][egm] locally. Copying just the skills
 omits reviewer instructions and standards. For Codex CLI, these commands pin the
@@ -28,17 +66,14 @@ codex plugin list --marketplace egm
 Start a fresh session. Read the selected skill and host guide from the installed
 bundle and check that its reviewers and standards are readable. Use the names
 shown by the skill picker. Codex may show `egm-review` as `egm:egm-review`.
-Change host settings only with explicit permission.
 
-## Choose the review
+## Choose the plugin workflow
 
 Start at the repository root with a saved Markdown file. Record its revision and
 the code commit. Use a new ignored directory under `plans/egm/` for each run.
 Confirm it stays inside the checkout and that the host can write reports there
-and launch read-only reviewers without the parent conversation. If a
-prerequisite is missing, report it and stop the EGM step. Never label a
-self-review as independent. A fresh conversation can still share files and
-project instructions.
+and launch read-only reviewers without the parent conversation. A fresh
+conversation can still share files and project instructions.
 
 **ArxEP.** Select the installed `egm-review` skill. For example, to review the
 proposal without requiring an implementation plan, supply this prompt.
@@ -82,9 +117,11 @@ Write only the reports in that directory. Leave the plan unchanged.
 
 ## Return findings to the author
 
-Respect the plugin's checkpoints. Report the target revision, report path,
-completed and missing reviewers and any unverified claims. A skipped stage,
-failed reviewer or unreadable input leaves that part unverified.
+For substantive work, say what ran, what was reused or why review was skipped.
+Include the scope, revision, report path if any and open findings. A skipped
+stage, failed reviewer or unreadable input leaves that part unverified. A design
+decision that blocks correct implementation still needs resolution even when
+review tooling is unavailable.
 
 Verify each material finding against the caller. For M1, the optional
 `module_name` on `find_module_sources` preserves the planned two-argument call.

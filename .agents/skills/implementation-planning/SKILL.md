@@ -113,9 +113,10 @@ and its own changes. Check that every acceptance case has an owner and that the
 integrated result proves the original workflow. Keep unresolved decisions beside
 the first step they block.
 
-For a requested [Elephant-Goldfish review](../arx-egm-review/SKILL.md), check
-the saved plan before implementation. Trace each confirmed gap to the first
-affected milestone and its acceptance check.
+Before handing off the plan, apply the
+[Elephant-Goldfish review rules](../arx-egm-review/SKILL.md) automatically,
+including for plans in chat or issue comments. Trace each confirmed gap to the
+first affected milestone and its acceptance check.
 
 When resuming, compare merged signatures and tests with the plan. If they
 differ, explain why and reconcile the affected callers, checks and remaining
