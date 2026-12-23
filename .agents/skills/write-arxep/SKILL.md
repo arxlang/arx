@@ -36,7 +36,11 @@ document structure.
    Separate decisions needed for acceptance from future work. An engineering
    task list belongs in a later plan. Consult relevant external proposals for
    precedents and explain where their assumptions differ.
-5. Trace each example from its declaration to the observable result. Check the
+5. Once the draft explains the decision and alternatives, apply the
+   [Elephant-Goldfish review rules](../arx-egm-review/SKILL.md) automatically.
+   Compare the fresh reader's account with the intended behavior and flag
+   discrepancies before seeking a decision.
+6. Trace each example from its declaration to the observable result. Check the
    near miss, compatibility costs, links and numbering. From the repository root
    run `makim docs.check` and `makim docs.build`; open the generated proposal
    from its index or sidebar. Apply the repository pre-push gate when
