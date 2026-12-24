@@ -429,6 +429,42 @@ def test_method_list_borrows_reject_invalid_operands(
         ArxBuilder().translate(Parser().parse(Lexer().lex()))
 
 
+@pytest.mark.parametrize(
+    ("index", "uses_cache"),
+    [
+        ("base + k", True),
+        ("base + k * 2 - 1", True),
+        ("base + offset()", False),
+    ],
+)
+def test_text_query_cache_for_arithmetic_index(
+    index: str, uses_cache: bool
+) -> None:
+    """
+    title: Reuse query metadata only for side-effect-free index expressions.
+    parameters:
+      index: The index expression to lower.
+      uses_cache: Whether the query should reuse the receiver's cache slot.
+    """
+    ArxIO.string_to_buffer(
+        "```\ntitle: Text indexing with arithmetic\n```\n"
+        "fn offset() -> i32:\n"
+        "  return 1\n"
+        "fn main() -> i32:\n"
+        '  text: str = "aé😀z"\n'
+        "  base: i32 = 0\n"
+        "  k: i32 = 1\n"
+        f'  assert text[{index}] == "é"\n'
+        "  return 0\n"
+    )
+    builder = ArxBuilder()
+    text = builder.translate(Parser().parse(Lexer().lex()))
+    assert ('call i32 @"irx_text_cached_index"' in text) is uses_cache
+    assert ('call i32 @"irx_text_index"' in text) is not uses_cache
+    assert ("string_copy_empty_ptr" in text) is not uses_cache
+    llvm.parse_assembly(text).verify()
+
+
 @pytest.mark.skipif(shutil.which("clang") is None, reason="requires clang")
 def test_text_query_cache_handles_foreign_writes(tmp_path: Path) -> None:
     """
@@ -447,6 +483,9 @@ def test_text_query_cache_handles_foreign_writes(tmp_path: Path) -> None:
         "  assert len(text) == 6\n"
         '  assert text[5] == "e"\n'
         '  assert text[erase_and_index(text)] == "v"\n'
+        "  assert len(text) == 0\n"
+        '  text = "e" + "value"\n'
+        '  assert text[0 + erase_and_index(text)] == "v"\n'
         "  assert len(text) == 0\n"
         "  return 0\n"
     )

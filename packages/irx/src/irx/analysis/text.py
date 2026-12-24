@@ -32,6 +32,35 @@ from irx.typecheck import typechecked
 
 @private
 @typechecked
+def is_cache_safe_index(
+    analyzer: SemanticAnalyzerCore, expression: astx.AST
+) -> bool:
+    """
+    title: Recognize integer index expressions without side effects.
+    summary: Allow integer arithmetic, but retain the receiver snapshot for
+      calls, assignments and other expressions that could mutate it.
+    parameters:
+      analyzer: Semantic analyzer resolving the operation.
+      expression: Evaluated index expression.
+    returns: Whether the index can be evaluated without mutating the receiver.
+    """
+    if not is_integer_type(analyzer._expr_type(expression)):
+        return False
+    if isinstance(expression, astx.Identifier | astx.LiteralInteger):
+        return True
+    if isinstance(expression, astx.BinaryOp) and expression.op_code in {
+        "+",
+        "-",
+        "*",
+    }:
+        return is_cache_safe_index(
+            analyzer, expression.lhs
+        ) and is_cache_safe_index(analyzer, expression.rhs)
+    return False
+
+
+@private
+@typechecked
 def plan_text_query_cache(
     analyzer: SemanticAnalyzerCore,
     kind: TextOperationKind,
@@ -52,8 +81,8 @@ def plan_text_query_cache(
         return False
     if kind not in {TextOperationKind.LENGTH, TextOperationKind.INDEX}:
         return False
-    if kind is TextOperationKind.INDEX and not isinstance(
-        evaluations[1], astx.Identifier | astx.LiteralInteger
+    if kind is TextOperationKind.INDEX and not is_cache_safe_index(
+        analyzer, evaluations[1]
     ):
         return False
     receiver = evaluations[0]
