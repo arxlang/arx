@@ -73,7 +73,7 @@ fn test_boolean_and_string_paths() -> none:
 fn test_numeric_casts_and_widths() -> none:
   ```
   title: test_numeric_casts_and_widths
-  summary: Covers numeric casts and contextual scientific floating literals.
+  summary: Covers numeric casts, scientific literals, and digit separators.
   ```
   assert widened_total() == 40
   large: f64 = 1e300
@@ -87,6 +87,10 @@ fn test_numeric_casts_and_widths() -> none:
   assert underflow == 0.0
   negative_zero: f64 = -1e-1000000000
   assert (1.0 / negative_zero) < 0.0
+  minimum: i32 = -2_147_483_648
+  assert minimum + 2147483647 == -1
+  separated: f64 = 1_000.2_5e1_0
+  assert separated == 1000.25e10
   contextual: f64 = (16777216.0 + 1.0) - 16777216.0
   assert contextual == 1.0
   rounded: f32 = (16777216.0 + 1.0) - 16777216.0

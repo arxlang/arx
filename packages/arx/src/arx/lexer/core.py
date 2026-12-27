@@ -427,8 +427,9 @@ class Lexer:
         title: Get the next token.
         summary: Skip blank and comment-only lines before emitting indentation.
           Trailing whitespace or comments produce only EOF, not indentation.
-          Floating literals retain exact decimal values and source spelling;
-          malformed exponents fail before parsing.
+          Numeric literals retain exact values and source spelling, including
+          digit separators; malformed exponents and separators fail before
+          parsing.
         returns: The next token from standard input.
         """
         buffer_was_replaced = (
@@ -541,6 +542,7 @@ class Lexer:
 
             while self.last_char.isdigit() or self.last_char in {
                 ".",
+                "_",
                 "e",
                 "E",
             }:
@@ -577,6 +579,17 @@ class Lexer:
                             "one digit",
                             token_location,
                             code="ARX-LEX-NUMBER-EXPONENT-001",
+                        )
+                elif self.last_char == "_":
+                    follows_digit = num_str[-1].isdigit()
+                    num_str += self.last_char
+                    self.last_char = self.advance()
+                    if not follows_digit or not self.last_char.isdigit():
+                        raise LexerError(
+                            "Invalid number separator: '_' must be between "
+                            "two digits",
+                            token_location,
+                            code="ARX-LEX-NUMBER-SEPARATOR-001",
                         )
                 num_str += self.last_char
                 if len(num_str) > MAX_NUMERIC_LITERAL_CHARS:

@@ -695,13 +695,14 @@ def test_lexer_rejects_excessive_nesting(
 
 
 @pytest.mark.parametrize(
-    "source", ["12345", ".1234", "1.234", "1e123", "1E+12", "1e-12"]
+    "source",
+    ["12345", ".1234", "1.234", "1e123", "1E+12", "1e-12", "1_234"],
 )
 def test_lexer_rejects_oversized_numeric_literal(
     monkeypatch: pytest.MonkeyPatch, source: str
 ) -> None:
     """
-    title: Numeric token size includes the mantissa, marker, sign, and digits.
+    title: Numeric token size includes every character of its spelling.
     parameters:
       monkeypatch: Fixture for temporarily replacing dependencies and settings.
       source: Numeric source spelling.
@@ -838,6 +839,10 @@ def test_lexer_docstring_only_two_ticks_before_content() -> None:
         "1e400",
         "1e-1000000000",
         "1.000000059604644830901776231257827021181583404541015625e0",
+        "1_000.2_5",
+        ".5_0",
+        "1_0.",
+        "1_0e-1_0",
     ],
 )
 def test_lexer_float_literal_round_trip(
@@ -871,6 +876,7 @@ def test_lexer_float_literal_round_trip(
         "1E",
         "1E+",
         "1E-",
+        "1e_5",
         ".5e",
         "5.e+",
         "1.5e-",
@@ -893,6 +899,49 @@ def test_lexer_rejects_invalid_exponents(source: str) -> None:
         lexer.get_token()
     assert error.value.code == "ARX-LEX-NUMBER-EXPONENT-001"
     assert (error.value.location.line, error.value.location.col) == (2, 3)
+
+
+@pytest.mark.parametrize(
+    "source,value",
+    [("1_000", 1000), ("0_0", 0), ("9_223_372_036_854_775_808", 2**63)],
+)
+def test_lexer_integer_separators(source: str, value: int) -> None:
+    """
+    title: Separated integers keep their exact value and source spelling.
+    parameters:
+      source: Numeric source spelling.
+      value: Expected integer payload.
+    """
+    ArxIO.string_to_buffer(f"_1 {source}")
+    lexer = Lexer()
+    assert lexer.get_token() == Token(TokenKind.identifier, "_1")
+    token = lexer.get_token()
+    assert token == Token(TokenKind.int_literal, value)
+    assert token.source_text == source
+    assert lexer.get_token().kind is TokenKind.eof
+    assert load_syntax_manifest().data["numbers"]["underscores"] == {
+        "allowed": True,
+        "placement": "between_digits",
+    }
+
+
+@pytest.mark.parametrize(
+    "source",
+    ["1_", "1__0", "1_a", "1_.5", "1._5", "1.5_", ".5_", "1_e5", "1e5_"],
+)
+def test_lexer_rejects_misplaced_separators(source: str) -> None:
+    """
+    title: Separators outside two digits fail at the start of the literal.
+    parameters:
+      source: Numeric source spelling.
+    """
+    ArxIO.string_to_buffer(f"é {source}")
+    lexer = Lexer()
+    assert lexer.get_token().kind is TokenKind.identifier
+    with pytest.raises(LexerError, match="Invalid number separator") as error:
+        lexer.get_token()
+    assert error.value.code == "ARX-LEX-NUMBER-SEPARATOR-001"
+    assert (error.value.location.line, error.value.location.col) == (1, 3)
 
 
 def test_lexer_decimal_range_error_without_decimal_trap() -> None:

@@ -77,6 +77,7 @@ Supported forms:
 - decimal floats with one dot: `3.14`, `.5`, `5.`
 - scientific floats with `e` or `E` and an optional exponent sign: `1e3`,
   `1.5e-3`, `.5E+2`, `5.e2`
+- single underscores between digits: `1_000`, `3.141_592`, `1e1_0`
 
 Scientific notation always produces a floating literal, even without a decimal
 point. Exponents require at least one digit; `1e`, `1e+`, and `1e-` are lexical
@@ -84,10 +85,14 @@ errors. Floating literals retain their exact decimal value until semantic
 analysis selects the contextual type (or `f32` without a context). Overflow in
 that type is rejected; underflow uses normal rounding, including signed zero.
 
+Underscores do not change a literal's value or type. A leading, trailing, or
+repeated underscore, or one next to a dot or exponent marker, is not a
+separator: `1_`, `1__0`, `1_.5`, and `1_e5` are lexical errors, while `_1` is an
+identifier.
+
 Not supported:
 
 - hexadecimal, binary, or octal prefixes
-- separators such as `1_000`
 - literal suffixes such as `42u32`
 
 Multiple dots are invalid, and `.` by itself is punctuation rather than a
