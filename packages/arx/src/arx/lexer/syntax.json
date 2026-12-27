@@ -93,7 +93,7 @@
   "numbers": {
     "formats": ["decimal_integer", "decimal_float"],
     "bases": [10],
-    "underscores": { "allowed": false },
+    "underscores": { "allowed": true, "placement": "between_digits" },
     "suffixes": [],
     "exponent": {
       "allowed": true,

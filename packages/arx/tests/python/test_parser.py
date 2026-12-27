@@ -864,6 +864,7 @@ def test_compound_assignment_rejects_invalid_surface_contexts(
         "1e3 1.0E+3",
         "1.000000059604644830901776231257827021181583404541015625e0",
         "1e400 1e-1000000000",
+        "1_000.2_5 1_0e-1_0",
     ],
 )
 def test_parse_float_expr(source: str) -> None:
