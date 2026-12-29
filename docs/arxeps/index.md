@@ -13,10 +13,10 @@ request.
 
 ## Proposal index
 
-| ArxEP | Title                                         | Type            | Status |
-| ----- | --------------------------------------------- | --------------- | ------ |
-| 0001  | [Arx syntax baseline][baseline]               | Informational   | Draft  |
-| 0002  | [Templates and type annotations][annotations] | Standards Track | Draft  |
+| ArxEP | Title                                         | Type            | Status   |
+| ----- | --------------------------------------------- | --------------- | -------- |
+| 0001  | [Arx syntax baseline][baseline]               | Informational   | Draft    |
+| 0002  | [Templates and type annotations][annotations] | Standards Track | Accepted |
 
 ## Earlier discussions
 

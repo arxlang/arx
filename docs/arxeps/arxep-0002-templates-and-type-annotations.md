@@ -1,10 +1,12 @@
 # ArxEP 0002 — Templates and type annotations
 
 - **Author** Ivan Ogasawara
-- **Status** Draft
+- **Status** Accepted
 - **Type** Standards Track
 - **Created** 2026-12-09
-- **Resolution** Pending community review.
+- **Resolution** [Accepted for implementation by the author in PR
+  #325][decision] without the
+  [usual seven-day community final call](workflow.md#call-for-acceptance).
 
 ## Abstract
 
@@ -21,7 +23,8 @@ explicit call such as `Box![str]("arx")` use it to supply arguments. Nesting
 uses ordinary brackets, as in `list![callable[..., i32]]`. A union can open its
 own context with `![i16 | i32]`. Simple types such as `i32` stand alone.
 Callable inputs come first and the result comes last. The examples below
-describe proposed behavior.
+describe the accepted design. The current compiler does not yet implement the
+new syntax.
 
 ## Motivation
 
@@ -1060,10 +1063,13 @@ against existing callers. [Current class contracts][classes] · [PR
   method can forward the same binding in `Window![T, N]`. [Window declaration
   and caller][window] · [Tensor arithmetic][tensor-at]
 
-## Open decisions
+## Decision and evidence
 
-The language rules above are proposed decisions. Three native demonstrations
-would establish whether the proposed contracts hold before acceptance.
+The [native experiments][decision] showed that a recovered object can keep its
+identity after its creator exits, that forwarding can preserve the selected
+defaults, and that a lookup can keep a receiver alive across replacement. They
+used a fixed set of checked conversions and a bounded hash table. The general
+implementation must meet the same requirements.
 
 1. Return an owned object through `Any`, let the handler go out of scope, and
    recover it through another reference. Compare discard, successful recovery,
@@ -1080,17 +1086,23 @@ would establish whether the proposed contracts hold before acceptance.
    original entry again. A missing key must fail before argument evaluation. A
    list alone cannot demonstrate this lookup and lifetime contract.
 
-Include near misses for the clarified contracts when evaluating these examples:
-reject a write through a differently specialized alias; recover an owned
-`Window` through a broad view and observe its original width and final release;
-compare numeric conversion with `Any` recovery inside the same generic body;
-reject unequal known repeated dimensions and check runtime mismatches before
-entry; distinguish a union alias bound from an unrestricted union argument; and
-check passing modes and loan cleanup or reject an unsupported indirect call
-before target entry. These are proposed acceptance cases, not evidence that the
-implementation already supports them.
+The same checks apply to nearby cases. Reject a write through a differently
+specialized alias. Recover an owned `Window` through a broad view and observe
+its original width and final release. Compare numeric conversion with `Any`
+recovery inside the same generic body. Reject unequal known repeated dimensions
+and check runtime mismatches before entry. Distinguish a union alias bound from
+an unrestricted union argument. Check passing modes and loan cleanup or reject
+an unsupported indirect call before target entry.
 
 ## Future work
+
+**Revisit the `![` spelling.** Keep `![` as the outer type-context opener for
+now. Before migrating existing source, compare it with marking only explicit
+calls. The parser must still distinguish specialization in `Box![T](x)` from
+indexing followed by a call in `Box[T](x)`, without looking up `Box`. Prefix
+negation in `![true, false][j]` must also remain unambiguous. A spelling change
+that produces the same syntax tree can preserve the rules for type binding,
+ownership and dispatch.
 
 Variadic template parameters (type, literal and signature packs) and pack
 expansion are deferred. Signature-changing decorators, heterogeneous pipelines,
@@ -1114,8 +1126,10 @@ files are separate work and are not prerequisites for this proposal.
 - [Draft proposal review, PR #313][review]
 - [Type promises and input-first callables, PR #317][promise-review]
 - [Deferral of variadic template parameters, PR #321][pack-deferral]
+- [Template and callable guarantees, PR #322][guarantees]
 - [Issue #297, existing templates and callable design][issue]
-- The proposal is open for discussion. A final call has not been announced.
+- [Issue #323, implementation plan][plan]
+- [Native experiments and acceptance for implementation, PR #325][decision]
 
 ## References
 
@@ -1160,6 +1174,8 @@ files are separate work and are not prerequisites for this proposal.
 - 2026-12-14 — Clarified invariant generic storage, specialization identity,
   consistent parameter binding, union alias bounds, casts after substitution and
   callable passing modes.
+- 2026-12-14 — Accepted the design for implementation and left the spelling of
+  the outer type-context opener for follow-up.
 
 [baseline]: arxep-0001-arx-syntax.md
 [cpp-overload]: https://eel.is/c++draft/over.over
@@ -1204,6 +1220,9 @@ files are separate work and are not prerequisites for this proposal.
 [review]: https://github.com/arxlang/arx/pull/313
 [promise-review]: https://github.com/arxlang/arx/pull/317
 [pack-deferral]: https://github.com/arxlang/arx/pull/321
+[guarantees]: https://github.com/arxlang/arx/pull/322
+[plan]: https://github.com/arxlang/arx/issues/323#issuecomment-7717592713
+[decision]: https://github.com/arxlang/arx/pull/325
 [issue]: https://github.com/arxlang/arx/issues/297
 [pep695]: https://peps.python.org/pep-0695/
 [typing]:

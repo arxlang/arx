@@ -26,6 +26,7 @@ from irx.builder.diagnostics import (
     require_lowered_value,
     require_semantic_metadata,
 )
+from irx.builder.list_storage import owns_receivers
 from irx.builder.lowering.file import FileVisitorMixin
 from irx.builder.runtime import safe_pop
 from irx.builder.state import CleanupAction, ExceptionTarget
@@ -423,6 +424,30 @@ class ClassVisitorMixin(FileVisitorMixin):
                         instance,
                         [zero, ir.Constant(integer, item.field.storage_index)],
                     )
+                    if kind is ResourceKind.LIST and owns_receivers(
+                        item.field.member.type_
+                    ):
+                        # An inherited list owns bound receivers. Finish the
+                        # remaining fields even if a receiver finalizer fails.
+                        token = self.exception_call("cleanup_enter", [context])
+                        status = self._llvm.ir_builder.call(
+                            self.require_runtime_symbol(
+                                "list", "irx_list_callable_destroy"
+                            ),
+                            [
+                                self.class_raw(address),
+                                context,
+                                details,
+                                self.require_runtime_symbol(
+                                    "class", "irx_class_release"
+                                ),
+                            ],
+                        )
+                        self._llvm.ir_builder.call(
+                            record, [status, details, first, error]
+                        )
+                        self.exception_call("cleanup_leave", [context, token])
+                        continue
                     if kind is ResourceKind.LIST:
                         self._llvm.ir_builder.call(
                             self.require_runtime_symbol(
