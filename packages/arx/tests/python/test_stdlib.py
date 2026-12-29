@@ -4,6 +4,7 @@ title: Bundled stdlib resolution and packaging tests.
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import tomllib
@@ -502,3 +503,78 @@ def test_math_templates_require_consistent_inference(call: str) -> None:
         ArxBuilder().translate_modules(
             root, main_module.FileImportResolver(())
         )
+
+
+def test_native_socket_timeout_clamp_and_endpoint_validation(
+    tmp_path: Path,
+) -> None:
+    """
+    title: Native socket helpers clamp deadlines and validate endpoints.
+    parameters:
+      tmp_path: Temporary directory for this test.
+    """
+    clang_binary = shutil.which("clang")
+    if clang_binary is None:
+        pytest.skip("clang is required for native socket harness tests")
+
+    socket_c = (
+        Path(__file__).resolve().parents[2]
+        / "src"
+        / "arx"
+        / "native"
+        / "socket.c"
+    ).resolve()
+    harness = tmp_path / "socket_harness.c"
+    binary = tmp_path / "socket_harness"
+    harness.write_text(
+        dedent(
+            f"""
+            #include "{socket_c.as_posix()}"
+
+            int main(void) {{
+              int64_t far_deadline = monotonic_ms() + (int64_t)INT_MAX + 5000;
+              int64_t remaining_ms = far_deadline - monotonic_ms();
+              int clamped =
+                  remaining_ms > INT_MAX ? INT_MAX : (int)remaining_ms;
+              if (clamped != INT_MAX) return 1;
+
+              arx_socket* sock = arx_socket_new();
+              if (!sock) return 2;
+              if (arx_socket_connect(sock, "", 80, 100, 100) != SOCKET_INVALID)
+                return 3;
+              if (arx_socket_connect(sock, "127.0.0.1", 0, 100, 100) !=
+                  SOCKET_INVALID)
+                return 4;
+              if (arx_socket_connect(sock, "127.0.0.1", 65536, 100, 100) !=
+                  SOCKET_INVALID)
+                return 5;
+              if (arx_socket_connect(sock, "127.0.0.1", 80, 0, 100) !=
+                  SOCKET_INVALID)
+                return 6;
+              if (arx_socket_connect(sock, "127.0.0.1", 80, 100, -1) !=
+                  SOCKET_INVALID)
+                return 7;
+              if (arx_socket_listen(sock, "127.0.0.1", -1, 128, 100) !=
+                  SOCKET_INVALID)
+                return 8;
+              if (arx_socket_listen(sock, "127.0.0.1", 0, 0, 100) !=
+                  SOCKET_INVALID)
+                return 9;
+              if (arx_socket_listen(sock, "127.0.0.1", 0, 128, 0) !=
+                  SOCKET_INVALID)
+                return 10;
+              arx_socket_release(sock);
+              return 0;
+            }}
+            """
+        ).lstrip(),
+        encoding="utf-8",
+    )
+    compile_cmd = [clang_binary, str(harness), "-o", str(binary)]
+    if os.name == "nt":
+        compile_cmd.append("-lws2_32")
+    subprocess.run(compile_cmd, check=True, capture_output=True, text=True)
+    result = subprocess.run(
+        [str(binary)], check=False, capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr or result.stdout

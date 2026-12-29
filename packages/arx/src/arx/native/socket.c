@@ -180,7 +180,8 @@ static int32_t wait_ready(socket_fd fd, bool write, int64_t deadline) {
     int64_t now = monotonic_ms();
     if (now < 0 || deadline < 0) return SOCKET_OS_ERROR;
     if (now >= deadline) return SOCKET_TIMEOUT;
-    int remaining = (int)(deadline - now);
+    int64_t remaining_ms = deadline - now;
+    int remaining = remaining_ms > INT_MAX ? INT_MAX : (int)remaining_ms;
 #ifdef _WIN32
     fd_set ready, failed;
     FD_ZERO(&ready);
@@ -234,7 +235,12 @@ static bool bind_listener(socket_fd fd, const struct addrinfo* address,
 static int32_t open_endpoint(arx_socket* state, const char* host, int32_t port,
                              bool listening, int32_t backlog,
                              int32_t connect_timeout_ms, int32_t io_timeout_ms) {
-  if (!host) return SOCKET_INVALID;
+  const int32_t min_port = listening ? 0 : 1;
+  if (!host || host[0] == '\0' || port < min_port || port > 65535 ||
+      connect_timeout_ms <= 0 || io_timeout_ms <= 0 ||
+      (listening && backlog <= 0)) {
+    return SOCKET_INVALID;
+  }
   int32_t status = start_network(state);
   if (status != SOCKET_OK) return status;
   char service[12];
